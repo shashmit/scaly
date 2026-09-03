@@ -64,6 +64,168 @@
 /* Rows must not straddle a page cut. The slicer measures these. */
 .invoice-tpl__row { break-inside: avoid; }
 
+/* ---------- Classic ----------
+   Moved here from styles.css, where these rules were scoped to the on-screen
+   `.invoice-preview` wrapper. `apps/web/src/lib/pdf.ts` renders this same
+   template inside `.invoice-tpl-print-stage`, which never carries that
+   wrapper class, so `.invoice-preview`-scoped rules silently dropped out of
+   every downloaded PDF (most visibly the footer: no centering, no
+   margin-top: auto bottom anchor, no hairline). Re-scoped to
+   `.invoice-tpl--classic`, which the template's own root div always carries
+   in every context (preview, viewer, Inbox, PDF stage), so the rule now
+   travels with the template instead of with one particular frame. */
+.invoice-tpl--classic .invoice-preview-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 3rem;
+  margin-bottom: 3rem;
+}
+
+.invoice-tpl--classic .invoice-preview-date-column {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.invoice-tpl--classic .invoice-preview-dates {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.4rem 1rem;
+  text-align: right;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.invoice-tpl--classic .invoice-preview-addresses {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3rem;
+  margin-bottom: 3rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--tpl-rule);
+}
+
+.invoice-tpl--classic .invoice-preview-addresses--shipping {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.invoice-tpl--classic .invoice-preview-items {
+  width: 100%;
+  margin-bottom: 2rem;
+  border-collapse: collapse;
+}
+
+.invoice-tpl--classic .invoice-preview-totals {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2rem;
+}
+
+.invoice-tpl--classic .invoice-preview-notes {
+  margin-top: 4rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--tpl-rule);
+}
+
+.invoice-tpl--classic .preview-footer {
+  margin-top: auto;
+  padding-top: 2rem;
+  text-align: center;
+}
+
+.invoice-tpl--classic .preview-footer::before {
+  content: "";
+  display: block;
+  border-top: 1px solid var(--tpl-rule);
+  margin-bottom: 1.5rem;
+}
+
+/* Panel variants: the side panel already sits inside the History workspace,
+   so print-sized gutters there were the source of the inflated whitespace.
+   Each selector below adds one class over its unscoped counterpart above
+   (.invoice-page-shell--panel + .invoice-tpl--classic + the target class),
+   so it wins on specificity regardless of source order. */
+.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-top {
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-addresses {
+  gap: 2rem;
+  margin-bottom: 2rem;
+  padding-bottom: 1.5rem;
+}
+
+.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-items {
+  margin-bottom: 1.25rem;
+}
+
+.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-totals {
+  margin-top: 1.25rem;
+}
+
+.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-notes {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+}
+
+/* This one was previously dead: styles.css declared it at (0,2,0) specificity
+   (`.invoice-page-shell--panel .preview-footer`) and a same-specificity,
+   later-declared rule (`.invoice-preview .preview-footer { margin-top: auto }`)
+   always won regardless of container width, so the panel never actually got
+   a compact footer margin. Re-scoping adds a class over the unscoped footer
+   rule above, so this is now live. Deliberately kept: it matches every other
+   panel override in this section (all of them trade the full-page's generous
+   spacing for a compact one), and a bottom-anchored `margin-top: auto` footer
+   is exactly the kind of print-sized gutter the surrounding comments already
+   call out as wrong for the History side panel.
+   Specificity: old .invoice-page-shell--panel .preview-footer = (0,2,0);
+   new .invoice-page-shell--panel .invoice-tpl--classic .preview-footer =
+   (0,3,0), which now legitimately beats the (0,2,0) unscoped footer rule
+   above regardless of order. */
+.invoice-page-shell--panel .invoice-tpl--classic .preview-footer {
+  margin-top: 2rem;
+}
+
+/* Narrow-container collapse. These share selectors with rules declared
+   unconditionally above; @container adds no specificity, so the override
+   only wins here because it is ordered after the base declaration in this
+   file (the reverse of the old styles.css layout, where the container query
+   physically preceded the rule it was meant to override and therefore lost
+   the tie on `gap`/`text-align`/`grid-template-columns` whenever the
+   container query actually matched). */
+@container (max-width: 520px) {
+  .invoice-tpl--classic .invoice-preview-top {
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .invoice-tpl--classic .invoice-preview-date-column {
+    width: 100%;
+    text-align: left;
+  }
+
+  .invoice-tpl--classic .invoice-preview-dates {
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+    text-align: left;
+  }
+
+  .invoice-tpl--classic .invoice-preview-dates > :nth-child(even) {
+    text-align: right;
+  }
+
+  .invoice-tpl--classic .invoice-preview-addresses--shipping {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+
+@container (max-width: 390px) {
+  .invoice-tpl--classic .invoice-preview-items {
+    min-width: 440px;
+  }
+}
+
 /* ---------- Modern ---------- */
 /* The one template that sets `padding` directly. It must stay edge-to-edge in
    every context, and the panel/responsive rules only set variables, so nothing

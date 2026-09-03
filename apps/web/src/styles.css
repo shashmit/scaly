@@ -1135,31 +1135,6 @@ svg text {
   .invoice-header-primary {
     flex: 1 1 auto;
   }
-
-  .invoice-preview-top {
-    flex-direction: column;
-    gap: 1.25rem;
-  }
-
-  .invoice-preview-date-column {
-    width: 100%;
-    text-align: left;
-  }
-
-  .invoice-preview-dates {
-    grid-template-columns: minmax(0, 1fr) auto;
-    width: 100%;
-    text-align: left;
-  }
-
-  .invoice-preview-dates > :nth-child(even) {
-    text-align: right;
-  }
-
-  .invoice-preview-addresses--shipping {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
-  }
 }
 
 @container (max-width: 390px) {
@@ -1173,10 +1148,6 @@ svg text {
   .invoice-view-primary-actions,
   .invoice-view-utility-actions {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .invoice-preview-items {
-    min-width: 440px;
   }
 }
 
@@ -1777,104 +1748,14 @@ svg text {
   flex: 1;
 }
 
-.invoice-preview-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 3rem;
-  margin-bottom: 3rem;
-}
-
-.invoice-preview-date-column {
-  flex-shrink: 0;
-  text-align: right;
-}
-
-.invoice-preview-dates {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 0.4rem 1rem;
-  text-align: right;
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-
-.invoice-preview-addresses {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 3rem;
-  margin-bottom: 3rem;
-  padding-bottom: 2rem;
-  border-bottom: 1px solid var(--tpl-rule);
-}
-
-.invoice-preview-addresses--shipping {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.invoice-preview-items {
-  width: 100%;
-  margin-bottom: 2rem;
-  border-collapse: collapse;
-}
-
-.invoice-preview-totals {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 2rem;
-}
-
-.invoice-preview-notes {
-  margin-top: 4rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--tpl-rule);
-}
-
 /* The side-panel preview already sits within the History workspace. Reusing
-   the print-sized gutters here was the source of the inflated whitespace. */
+   the print-sized gutters here was the source of the inflated whitespace.
+   Classic's own internal layout (top/addresses/items/totals/notes/footer)
+   lives in templates/invoice-templates.css, scoped to .invoice-tpl--classic,
+   so it reaches the print stage as well as this on-screen frame. */
 .invoice-page-shell--panel .invoice-preview {
   min-height: 0;
   box-shadow: none;
-}
-
-.invoice-page-shell--panel .invoice-preview-top {
-  gap: 1.5rem;
-  margin-bottom: 2rem;
-}
-
-.invoice-page-shell--panel .invoice-preview-addresses {
-  gap: 2rem;
-  margin-bottom: 2rem;
-  padding-bottom: 1.5rem;
-}
-
-.invoice-page-shell--panel .invoice-preview-items {
-  margin-bottom: 1.25rem;
-}
-
-.invoice-page-shell--panel .invoice-preview-totals {
-  margin-top: 1.25rem;
-}
-
-.invoice-page-shell--panel .invoice-preview-notes {
-  margin-top: 2rem;
-  padding-top: 1.25rem;
-}
-
-.invoice-page-shell--panel .preview-footer {
-  margin-top: 2rem;
-}
-
-.invoice-preview .preview-footer {
-  margin-top: auto;
-  padding-top: 2rem;
-  text-align: center;
-}
-
-.invoice-preview .preview-footer::before {
-  content: "";
-  display: block;
-  border-top: 1px solid var(--tpl-rule);
-  margin-bottom: 1.5rem;
 }
 
 .floating-chat-dock {
