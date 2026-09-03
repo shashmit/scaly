@@ -206,7 +206,7 @@
 .ledger-cell { border: 1px solid var(--tpl-ink); padding: 0.75rem 0.9rem; vertical-align: top; width: 50%; }
 .ledger-cell--meta { text-align: right; }
 .ledger-title { font-size: 1.2rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.5rem; }
-.ledger-meta { width: auto; margin-left: auto; font-family: var(--tpl-mono); font-size: 0.75rem; }
+.ledger-cell--meta .ledger-meta { width: auto; margin-left: auto; font-family: var(--tpl-mono); font-size: 0.75rem; }
 .ledger-meta th { text-align: right; color: var(--tpl-muted); font-weight: 500; padding: 0.1rem 0.75rem 0.1rem 0; }
 .ledger-meta td { text-align: right; padding: 0.1rem 0; }
 .ledger-label { font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tpl-muted); margin-bottom: 0.35rem; }
