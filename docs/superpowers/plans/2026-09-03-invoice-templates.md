@@ -214,7 +214,7 @@ export function pickRecurringTemplate(
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run: `bun test convex/lib/invoiceTemplate.test.ts`
-Expected: PASS, 11 tests.
+Expected: PASS, 9 tests.
 
 - [ ] **Step 5: Commit**
 
@@ -854,7 +854,7 @@ export function buildInvoiceView(input: BuildInvoiceViewInput): InvoiceView {
 - [ ] **Step 4: Run the tests to verify they pass**
 
 Run from `apps/web`: `bun test src/lib/invoiceView.test.js`
-Expected: PASS, 13 tests.
+Expected: PASS, 14 tests.
 
 - [ ] **Step 5: Commit**
 
@@ -1190,12 +1190,18 @@ Expected: PASS, 4 tests. Bun transpiles the `.tsx` import.
   --tpl-serif: 'Fraunces', Georgia, serif;
   --tpl-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
+  /* Padding is driven by two variables, never set directly on a template, so
+     the panel and responsive overrides below win over per-template values
+     regardless of source order. Modern is the one exception and says why. */
+  --tpl-block: 2.5rem;
+  --tpl-inline: 2.5rem;
+
   color: var(--tpl-ink);
   background: var(--tpl-paper);
   font-family: var(--tpl-sans);
   font-size: 0.9rem;
   line-height: 1.5;
-  padding: 2.5rem;
+  padding: var(--tpl-block) var(--tpl-inline);
   width: 100%;
   min-height: 100%;
   box-sizing: border-box;
@@ -1207,12 +1213,21 @@ Expected: PASS, 4 tests. Bun transpiles the `.tsx` import.
 .invoice-tpl table { width: 100%; border-collapse: collapse; }
 
 /* The side panel already sits inside the History workspace; print gutters
-   there were the source of the inflated whitespace. */
-.invoice-page-shell--panel .invoice-tpl { padding: 1.5rem; }
+   there were the source of the inflated whitespace. These moved out of
+   styles.css so the whole padding cascade lives in one file. */
+.invoice-page-shell--panel .invoice-tpl { --tpl-block: 1.5rem; --tpl-inline: 1.5rem; }
 
-/* Off-screen PDF stage: fixed A4 width, never visible. */
+@container (max-width: 720px) {
+  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1.25rem; --tpl-inline: 1.25rem; }
+}
+@container (max-width: 390px) {
+  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1rem; --tpl-inline: 1rem; font-size: 0.82rem; }
+}
+
+/* Off-screen PDF stage: absolute, not fixed — html2canvas mis-places fixed
+   elements once content runs past the viewport. */
 .invoice-tpl-print-stage {
-  position: fixed;
+  position: absolute;
   left: -10000px;
   top: 0;
   width: 794px;
@@ -1282,17 +1297,31 @@ In `apps/web/src/styles.css`, replace the `.invoice-preview { ... }` block (star
   min-height: 800px;
   width: 100%;
   position: relative;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
+/* No `overflow: hidden` here. At @container (max-width: 390px) the classic
+   items table takes min-width: 440px and must stay scrollable by the
+   .invoice-preview-scroll ancestor; clipping it here would hide the columns
+   instead. Modern's edge-to-edge band therefore meets the frame with square
+   corners, which is the cheaper trade. */
 
 .invoice-preview > .invoice-tpl {
   flex: 1;
 }
 ```
 
-Then in the three panel padding rules, change the selector `.invoice-page-shell--panel .invoice-preview` to `.invoice-page-shell--panel .invoice-tpl` and remove the `box-shadow: none;` and `min-height: 0;` lines from the first one only if they were inside that block; keep `min-height: 0` by adding a separate rule:
+Then strip the panel padding out of `styles.css` entirely — do NOT retarget those selectors to `.invoice-tpl`. `invoice-templates.css` is imported after `styles.css`, so a `.invoice-tpl` padding rule left behind in `styles.css` would be overridden by the unconditional base rule in the new file and the responsive ladder would silently stop working. The new stylesheet already carries the whole ladder as `--tpl-block` / `--tpl-inline` overrides.
+
+There are three `.invoice-page-shell--panel .invoice-preview { ... }` rules. Find them:
+
+```bash
+grep -n "invoice-page-shell--panel .invoice-preview {" apps/web/src/styles.css
+```
+
+Expected: three hits, at approximately lines 1836 (`min-height: 0; padding: 1.5rem; box-shadow: none;`), 1123 (`padding: 1.25rem;`) and 1181 (`padding: 1rem; font-size: 0.82rem;`).
+
+- In the first, delete the `padding` declaration and keep the rest:
 
 ```css
 .invoice-page-shell--panel .invoice-preview {
@@ -1301,11 +1330,9 @@ Then in the three panel padding rules, change the selector `.invoice-page-shell-
 }
 ```
 
-The three padding rules to retarget are at approximately lines 1836 (`padding: 1.5rem`), 1123 (`padding: 1.25rem`) and 1181 (`padding: 1rem; font-size: 0.82rem`). Verify each with:
+- In the second and third, the whole rule is padding (plus a `font-size` in the third, which the new stylesheet's `@container (max-width: 390px)` block now carries). Delete both rules outright.
 
-```bash
-grep -n "invoice-page-shell--panel .invoice-preview {" apps/web/src/styles.css
-```
+After this, `grep -n "invoice-page-shell--panel .invoice-preview" apps/web/src/styles.css` should show exactly one rule, and no `padding` anywhere in it.
 
 Finally, in the classic-only rules between `.invoice-preview-top` and `.invoice-preview .preview-footer::before` (approximately lines 1782 to 1881), replace `var(--border-color)` with `var(--tpl-rule)`:
 
@@ -1454,10 +1481,13 @@ Append to `invoice-templates.css`:
 
 ```css
 /* ---------- Modern ---------- */
+/* The one template that sets `padding` directly. It must stay edge-to-edge in
+   every context, and the panel/responsive rules only set variables, so nothing
+   competes with this declaration except the `.invoice-tpl` base rule, which
+   appears earlier in the file. Children inset themselves by --tpl-inline, so
+   they still narrow with the panel. */
 .invoice-tpl--modern { padding: 0; }
-.invoice-tpl--modern > * { padding-left: 2.5rem; padding-right: 2.5rem; }
-.invoice-page-shell--panel .invoice-tpl--modern { padding: 0; }
-.invoice-page-shell--panel .invoice-tpl--modern > * { padding-left: 1.5rem; padding-right: 1.5rem; }
+.invoice-tpl--modern > * { padding-left: var(--tpl-inline); padding-right: var(--tpl-inline); }
 
 .modern-band {
   background: var(--tpl-ink);
@@ -1638,8 +1668,7 @@ Append to `invoice-templates.css`:
 
 ```css
 /* ---------- Minimal ---------- */
-.invoice-tpl--minimal { padding: 3.5rem 3rem; font-size: 0.85rem; }
-.invoice-page-shell--panel .invoice-tpl--minimal { padding: 1.75rem 1.5rem; }
+.invoice-tpl--minimal { --tpl-block: 3.5rem; --tpl-inline: 3rem; font-size: 0.85rem; }
 
 .minimal-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 3.5rem; }
 .minimal-number { font-family: var(--tpl-mono); font-size: 0.95rem; letter-spacing: 0.08em; color: var(--tpl-muted); }
@@ -1795,8 +1824,7 @@ Append to `invoice-templates.css`:
 
 ```css
 /* ---------- Bold ---------- */
-.invoice-tpl--bold { padding: 2.75rem 2.5rem; }
-.invoice-page-shell--panel .invoice-tpl--bold { padding: 1.5rem; }
+.invoice-tpl--bold { --tpl-block: 2.75rem; --tpl-inline: 2.5rem; }
 
 .bold-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 4px solid var(--tpl-ink); padding-bottom: 0.75rem; margin-bottom: 2rem; }
 .bold-wordmark { font-size: 4rem; font-weight: 800; letter-spacing: -0.05em; line-height: 0.9; text-transform: uppercase; }
@@ -1956,8 +1984,7 @@ Append to `invoice-templates.css`:
 
 ```css
 /* ---------- Ledger ---------- */
-.invoice-tpl--ledger { padding: 2rem; font-size: 0.78rem; line-height: 1.4; }
-.invoice-page-shell--panel .invoice-tpl--ledger { padding: 1.25rem; }
+.invoice-tpl--ledger { --tpl-block: 2rem; --tpl-inline: 2rem; font-size: 0.78rem; line-height: 1.4; }
 
 .ledger-header { border: 1px solid var(--tpl-ink); margin-bottom: 1.25rem; }
 .ledger-cell { border: 1px solid var(--tpl-ink); padding: 0.75rem 0.9rem; vertical-align: top; width: 50%; }
@@ -2106,8 +2133,7 @@ Append to `invoice-templates.css`:
 
 ```css
 /* ---------- Editorial ---------- */
-.invoice-tpl--editorial { background: #fbf6ea; padding: 3rem 3rem 2.5rem; font-size: 0.88rem; }
-.invoice-page-shell--panel .invoice-tpl--editorial { padding: 1.75rem 1.5rem; }
+.invoice-tpl--editorial { background: #fbf6ea; --tpl-block: 3rem; --tpl-inline: 3rem; font-size: 0.88rem; }
 
 .editorial-head { text-align: center; margin-bottom: 1.25rem; }
 .editorial-name { font-family: var(--tpl-serif); font-weight: 500; font-size: 2.1rem; letter-spacing: -0.01em; line-height: 1.1; margin: 0 0 0.5rem; }
@@ -2470,11 +2496,33 @@ export function sliceIntoPages(contentHeight: number, pageHeight: number, rows: 
   while (last + pageHeight < contentHeight) {
     let cut = last + pageHeight;
     const straddled = rows.find((r) => r.top < cut && r.bottom > cut);
-    if (straddled && straddled.top > last) cut = straddled.top;
+    // Nudge up to the row's top so it prints whole — but only when the row
+    // fits on a page at all. A row taller than a page can never be rescued,
+    // and nudging to its top would push every later cut back to the same
+    // place, emitting a run of near-empty pages.
+    if (straddled && straddled.top > last && straddled.bottom - straddled.top <= pageHeight) {
+      cut = straddled.top;
+    }
     cuts.push(cut);
     last = cut;
   }
   return cuts;
+}
+
+/**
+ * Resolve once React has committed the template into the stage. Bounded so a
+ * render that never commits fails the capture instead of hanging the download.
+ */
+function waitForMount(stage: HTMLElement, maxFrames = 60): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let frames = 0;
+    const tick = () => {
+      if (stage.querySelector(".invoice-tpl")) return resolve();
+      if (++frames > maxFrames) return reject(new Error("Invoice template did not render"));
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
 }
 
 /** Row rectangles relative to the stage, for the slicer. */
@@ -2557,11 +2605,11 @@ export const generateInvoicePDF = async (invoice: any, business?: Business | nul
   const root = createRoot(stage);
 
   try {
-    // flushSync is not needed: awaiting a macrotask after render lets React
-    // commit, then fonts.ready guarantees the first PDF of a session is not
-    // drawn in a fallback face.
     root.render(createElement(Template, { view }));
-    await new Promise((r) => setTimeout(r, 0));
+    // A bare setTimeout(0) is not a commit guarantee under React 18's
+    // concurrent root — wait for the node to actually exist. fonts.ready then
+    // keeps the first PDF of a session from being drawn in a fallback face.
+    await waitForMount(stage);
     if (document.fonts?.ready) await document.fonts.ready;
 
     const doc = await renderNodeToPdf(stage);
@@ -2578,7 +2626,10 @@ export const generateInvoicePDF = async (invoice: any, business?: Business | nul
 Run from `apps/web`: `bun test src/lib/pdf.test.js && bunx tsc --noEmit -p tsconfig.json`
 Expected: 6 tests pass. Typecheck clean. If `document.fonts` is flagged, `lib` already includes `DOM`; the optional chaining handles older browsers.
 
-Note for the slicer test "never nudges above the previous cut": with rows `[{1400, 2600}]` and page 1000, cut 2 wants 2000, the row straddles, top 1400 > last 1000, so the cut is 1400. Cut 3 wants 2400, the row straddles, top 1400 is not greater than last 1400, so the cut stays 2400. Result `[0, 1000, 1400, 2400]`, strictly increasing.
+Two of the slicer tests are worth tracing by hand before you trust a green run:
+
+- "a row taller than a page": rows `[{100, 2500}]`, page 1000. The row is 2400 tall, so the fits-on-a-page guard rejects the nudge every time and the cuts stay `[0, 1000, 2000]`. Without that guard the first cut would collapse to 100 and the PDF would emit a run of near-empty pages — that is the bug the guard exists for.
+- "never nudges above the previous cut": rows `[{1400, 2600}]`, page 1000. Also taller than a page, so no nudge fires and the cuts are `[0, 1000, 2000]` — strictly increasing, which is all the test asserts.
 
 - [ ] **Step 6: Manual PDF check**
 
