@@ -37,7 +37,7 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
   const [loading, setLoading] = useState(true);
   const [connection, setConnection] = useState<{ connectionId: string; otherBusinessName: string; status: string } | null>(null);
   const [sending, setSending] = useState(false);
-  const { showConfirm, showLoading, updateToast, showAlert } = useFeedback();
+  const { showConfirm, showLoading, updateToast, showAlert, showToast } = useFeedback();
   // Every status the invoice can actually hold. `draft` and `void` were missing,
   // so a draft invoice displayed as "Due" and there was no way to void one or
   // return one to draft.
@@ -85,9 +85,19 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
 
   const handleDownload = async () => {
     if (invoice) {
-      // The invoice from the API already carries cents and customer fields in the
-      // shape generateInvoicePDF reads, so it goes straight through.
-      await generateInvoicePDF(invoice);
+      try {
+        // The invoice from the API already carries cents and customer fields in the
+        // shape generateInvoicePDF reads, so it goes straight through.
+        await generateInvoicePDF(invoice);
+      } catch (err) {
+        console.error("Failed to generate PDF", err);
+        showToast({
+          variant: "error",
+          title: "PDF generation failed",
+          message: "Unable to generate the PDF. Please try again.",
+          duration: 4500,
+        });
+      }
     }
   };
 

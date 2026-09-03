@@ -90,7 +90,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   // Template is frozen once an invoice is issued; the picker locks then.
   const [editingStatus, setEditingStatus] = useState<string>("draft");
   const templateLocked = Boolean(invoiceId) && editingStatus !== "draft";
-  const { showConfirm, showLoading, updateToast, showAlert } = useFeedback();
+  const { showConfirm, showLoading, updateToast, showAlert, showToast } = useFeedback();
 
   const { register, control, handleSubmit, watch, formState: { errors }, setValue, reset } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceSchema),
@@ -248,7 +248,31 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       })),
     };
 
-    await generateInvoicePDF(pdfData, selectedBusiness);
+    try {
+      await generateInvoicePDF(pdfData, selectedBusiness);
+    } catch (err) {
+      console.error("Failed to generate PDF", err);
+      showToast({
+        variant: "error",
+        title: "PDF generation failed",
+        message: "Unable to generate the PDF. Please try again.",
+        duration: 4500,
+      });
+    }
+  };
+
+  const handleDownloadCreatedPDF = async () => {
+    try {
+      await generateInvoicePDF(createdInvoiceData);
+    } catch (err) {
+      console.error("Failed to generate PDF", err);
+      showToast({
+        variant: "error",
+        title: "PDF generation failed",
+        message: "Unable to generate the PDF. Please try again.",
+        duration: 4500,
+      });
+    }
   };
 
   const handleDelete = async () => {
@@ -471,7 +495,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
             {!createdInvoiceData?.isRecurring && (
             <button 
               className="secondaryButton"
-              onClick={() => { void generateInvoicePDF(createdInvoiceData); }}
+              onClick={() => void handleDownloadCreatedPDF()}
             >
               Download PDF
             </button>
