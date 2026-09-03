@@ -130,3 +130,36 @@
   padding-top: 2rem; padding-bottom: 2rem;
   font-size: 0.75rem; color: var(--tpl-faint); text-align: center;
 }
+
+/* ---------- Minimal ---------- */
+.invoice-tpl--minimal { --tpl-block: 3.5rem; --tpl-inline: 3rem; font-size: 0.85rem; }
+
+.minimal-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 3.5rem; }
+.minimal-number { font-family: var(--tpl-mono); font-size: 0.95rem; letter-spacing: 0.08em; color: var(--tpl-muted); }
+.minimal-dates { text-align: right; font-family: var(--tpl-mono); font-size: 0.78rem; }
+.minimal-dates span { color: var(--tpl-faint); margin-right: 0.75rem; }
+
+.minimal-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; margin-bottom: 3.5rem; }
+.minimal-parties--three { grid-template-columns: 1fr 1fr 1fr; }
+.minimal-label { font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tpl-faint); margin-bottom: 0.6rem; }
+.minimal-strong { font-weight: 600; }
+.minimal-pre { white-space: pre-line; }
+.minimal-note { font-size: 0.78rem; color: var(--tpl-muted); margin-top: 0.4rem; }
+.minimal-placeholder { color: var(--tpl-faint); font-style: italic; }
+
+.minimal-table th {
+  font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tpl-faint);
+  font-weight: 500; text-align: left; padding: 0 0 0.75rem;
+}
+.minimal-table td { padding: 0.8rem 0; vertical-align: top; }
+.minimal-table .num { text-align: right; font-family: var(--tpl-mono); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.minimal-table th:nth-child(2) { width: 10%; }
+.minimal-table th:nth-child(3), .minimal-table th:nth-child(4) { width: 20%; }
+
+.minimal-totals { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--tpl-rule-strong); }
+.minimal-totals__small p { font-family: var(--tpl-mono); font-size: 0.78rem; color: var(--tpl-muted); margin-bottom: 0.3rem; }
+.minimal-totals__small span { display: inline-block; width: 6rem; color: var(--tpl-faint); }
+.minimal-totals__big { text-align: right; }
+.minimal-total { font-size: 2.4rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.minimal-notes { margin-top: 3.5rem; color: var(--tpl-muted); }
