@@ -1,7 +1,7 @@
 export const resolveApiBaseUrl = (
   configuredUrl: string | undefined,
   isDevelopment: boolean
-) => isDevelopment ? "" : configuredUrl;
+) => isDevelopment ? "" : configuredUrl ?? "";
 
 const API_URL = resolveApiBaseUrl(
   import.meta.env.VITE_API_URL,
