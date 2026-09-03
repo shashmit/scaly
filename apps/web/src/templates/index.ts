@@ -1,0 +1,53 @@
+import type { ReactElement } from "react";
+import type { InvoiceView } from "../lib/invoiceView";
+import { ClassicTemplate } from "./ClassicTemplate";
+
+/**
+ * Mirrors convex/lib/invoiceTemplate.ts. Duplicated rather than imported so the
+ * web bundle does not pull in convex/values; index.test.js asserts they match.
+ */
+export const INVOICE_TEMPLATE_IDS = [
+  "classic",
+  "modern",
+  "minimal",
+  "bold",
+  "ledger",
+  "editorial",
+] as const;
+
+export type InvoiceTemplateId = (typeof INVOICE_TEMPLATE_IDS)[number];
+export const DEFAULT_TEMPLATE_ID: InvoiceTemplateId = "classic";
+
+export interface InvoiceTemplateProps {
+  view: InvoiceView;
+}
+export type InvoiceTemplateComponent = (props: InvoiceTemplateProps) => ReactElement;
+
+export interface InvoiceTemplateEntry {
+  id: InvoiceTemplateId;
+  name: string;
+  description: string;
+  component: InvoiceTemplateComponent;
+}
+
+// Tasks 6-10 replace the ClassicTemplate placeholders one by one.
+export const INVOICE_TEMPLATES: readonly InvoiceTemplateEntry[] = [
+  { id: "classic", name: "Classic", description: "The original Scaly layout. Quiet and familiar.", component: ClassicTemplate },
+  { id: "modern", name: "Modern", description: "Ink header band, filled table header. Corporate.", component: ClassicTemplate },
+  { id: "minimal", name: "Minimal", description: "Whitespace, one hairline, a very large total.", component: ClassicTemplate },
+  { id: "bold", name: "Bold", description: "Oversized wordmark with a terracotta total.", component: ClassicTemplate },
+  { id: "ledger", name: "Ledger", description: "Dense bordered grid. Fits long item lists.", component: ClassicTemplate },
+  { id: "editorial", name: "Editorial", description: "Centered serif header on cream paper.", component: ClassicTemplate },
+];
+
+export function resolveTemplateId(id: unknown): InvoiceTemplateId {
+  return (INVOICE_TEMPLATE_IDS as readonly string[]).includes(id as string)
+    ? (id as InvoiceTemplateId)
+    : DEFAULT_TEMPLATE_ID;
+}
+
+/** Unknown or absent -> the classic entry. Never throws. */
+export function resolveTemplate(id: unknown): InvoiceTemplateEntry {
+  const resolved = resolveTemplateId(id);
+  return INVOICE_TEMPLATES.find((t) => t.id === resolved) ?? INVOICE_TEMPLATES[0];
+}

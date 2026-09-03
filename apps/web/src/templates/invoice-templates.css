@@ -1,0 +1,65 @@
+/* apps/web/src/templates/invoice-templates.css */
+
+/* Fixed palette. Templates never read the app theme, so a template looks the
+   same in light mode, dark mode and inside the off-screen PDF capture. */
+.invoice-tpl {
+  --tpl-ink: #12173f;
+  --tpl-muted: #61657f;
+  --tpl-faint: #8b8ea3;
+  --tpl-rule: #e3ddd1;
+  --tpl-rule-strong: #b8b0a0;
+  --tpl-paper: #fffdf8;
+  --tpl-cream: #f6e4be;
+  --tpl-terracotta: #d4581c;
+  --tpl-forest: #1b5233;
+  --tpl-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --tpl-serif: 'Fraunces', Georgia, serif;
+  --tpl-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Padding is driven by two variables, never set directly on a template, so
+     the panel and responsive overrides below win over per-template values
+     regardless of source order. Modern is the one exception and says why. */
+  --tpl-block: 2.5rem;
+  --tpl-inline: 2.5rem;
+
+  color: var(--tpl-ink);
+  background: var(--tpl-paper);
+  font-family: var(--tpl-sans);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  padding: var(--tpl-block) var(--tpl-inline);
+  width: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.invoice-tpl p { margin: 0; }
+.invoice-tpl table { width: 100%; border-collapse: collapse; }
+
+/* The side panel already sits inside the History workspace; print gutters
+   there were the source of the inflated whitespace. These moved out of
+   styles.css so the whole padding cascade lives in one file. */
+.invoice-page-shell--panel .invoice-tpl { --tpl-block: 1.5rem; --tpl-inline: 1.5rem; }
+
+@container (max-width: 720px) {
+  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1.25rem; --tpl-inline: 1.25rem; }
+}
+@container (max-width: 390px) {
+  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1rem; --tpl-inline: 1rem; font-size: 0.82rem; }
+}
+
+/* Off-screen PDF stage: absolute, not fixed — html2canvas mis-places fixed
+   elements once content runs past the viewport. */
+.invoice-tpl-print-stage {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 794px;
+  pointer-events: none;
+}
+.invoice-tpl-print-stage .invoice-tpl { min-height: 1123px; }
+
+/* Rows must not straddle a page cut. The slicer measures these. */
+.invoice-tpl__row { break-inside: avoid; }
