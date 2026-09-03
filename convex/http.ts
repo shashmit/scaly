@@ -1,6 +1,7 @@
 import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
+import { verifySvixSignature } from "./lib/svix";
 
 const http = httpRouter();
 
@@ -9,15 +10,30 @@ http.route({
   method: "POST",
   handler: httpAction(async (ctx, request) => {
     const payloadString = await request.text();
-    // const headerPayload = request.headers;
+
+    const secret = process.env.CLERK_WEBHOOK_SECRET;
+    if (!secret) {
+      // Fail closed. Accepting unsigned payloads because the secret is missing
+      // is what made this endpoint an unauthenticated way to create and delete
+      // user records.
+      console.error("CLERK_WEBHOOK_SECRET is not set; rejecting webhook");
+      return new Response("Webhook not configured", { status: 500 });
+    }
+
+    const verification = await verifySvixSignature({
+      body: payloadString,
+      secret,
+      svixId: request.headers.get("svix-id"),
+      svixTimestamp: request.headers.get("svix-timestamp"),
+      svixSignature: request.headers.get("svix-signature"),
+    });
+
+    if (!verification.ok) {
+      console.error(`Rejected Clerk webhook: ${verification.reason}`);
+      return new Response("Invalid signature", { status: 401 });
+    }
 
     try {
-      // In a real implementation, you MUST verify the Svix signature here.
-      // const svix_id = headerPayload.get("svix-id");
-      // const svix_timestamp = headerPayload.get("svix-timestamp");
-      // const svix_signature = headerPayload.get("svix-signature");
-      // ... verify using svix.Webhook(webhookSecret).verify(payloadString, headers)
-
       const result = JSON.parse(payloadString);
       const type = result.type;
       const data = result.data;
@@ -27,8 +43,8 @@ http.route({
         case "user.updated":
           await ctx.runMutation(internal.users.upsertFromClerk, {
             clerkUserId: data.id,
-            name: `${data.first_name} ${data.last_name}`.trim(),
-            email: data.email_addresses[0]?.email_address || "",
+            name: `${data.first_name ?? ""} ${data.last_name ?? ""}`.trim(),
+            email: data.email_addresses?.[0]?.email_address || "",
           });
           break;
         case "user.deleted":

@@ -1,6 +1,8 @@
 import express from "express";
 import cors from "cors";
 import { customersRouter } from "./routes/customers";
+import { businessesRouter } from "./routes/businesses";
+import { connectionsRouter } from "./routes/connections";
 import { invoicesRouter } from "./routes/invoices";
 import { recurringRouter } from "./routes/recurring";
 import { paymentsRouter } from "./routes/payments";
@@ -27,6 +29,8 @@ app.get("/health", (req, res) => {
 
 // API routes with user context validation
 app.use("/api/customers", validateUserContext, customersRouter);
+app.use("/api/businesses", validateUserContext, businessesRouter);
+app.use("/api/connections", validateUserContext, connectionsRouter);
 app.use("/api/invoices", validateUserContext, invoicesRouter);
 app.use("/api/recurring", validateUserContext, recurringRouter);
 app.use("/api/payments", validateUserContext, paymentsRouter);

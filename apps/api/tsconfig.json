@@ -9,9 +9,14 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "outDir": "./dist",
-    "rootDir": "./src"
+    // Typecheck-only: this app runs from source via bun and has no build script,
+    // so outDir/rootDir were dead config. rootDir in particular broke the check,
+    // because the generated Convex api pulls files from ../../convex into the
+    // program and they sit outside any rootDir under apps/api.
+    "noEmit": true
   },
-  "include": ["src/**/*"],
+  // The generated Convex api pulls convex/actions/rates.ts into this program,
+  // which imports an untyped package. convex/types.d.ts declares it.
+  "include": ["src/**/*", "../../convex/types.d.ts"],
   "exclude": ["node_modules"]
 }

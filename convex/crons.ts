@@ -15,4 +15,12 @@ crons.daily(
   api.actions.rates.fetchRates
 );
 
+// Runs after recurring generation so freshly created invoices are evaluated in
+// the same cycle.
+crons.daily(
+  "mark-overdue-invoices",
+  { hourUTC: 2, minuteUTC: 0 },
+  internal.invoices.markOverdue
+);
+
 export default crons;

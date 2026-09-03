@@ -1,9 +1,10 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import type { Doc } from "./_generated/dataModel";
+import { requireUser } from "./lib/auth";
 
 export const record = mutation({
   args: {
-    userId: v.id("users"),
     invoiceId: v.id("invoices"),
     amountCents: v.number(),
     paidAt: v.string(),
@@ -11,16 +12,20 @@ export const record = mutation({
     reference: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
     if (!invoice) {
       throw new Error("Invoice not found");
     }
     
-    if (invoice.userId !== args.userId) {
+    if (invoice.userId !== user._id) {
        throw new Error("Access denied");
     }
 
-    const paymentId = await ctx.db.insert("payments", args);
+    const paymentId = await ctx.db.insert("payments", {
+      ...args,
+      userId: user._id,
+    });
 
     const payments = await ctx.db
       .query("payments")
@@ -39,11 +44,11 @@ export const record = mutation({
 export const listByInvoice = query({
   args: {
     invoiceId: v.id("invoices"),
-    userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.userId !== args.userId) {
+    if (!invoice || invoice.userId !== user._id) {
       throw new Error("Invoice not found or access denied");
     }
     
@@ -54,68 +59,38 @@ export const listByInvoice = query({
   },
 });
 
-export const getRevenueAnalytics = query({
-  args: {
-    userId: v.id("users"),
-  },
-  handler: async (ctx, args) => {
-    // Fetch all payments for the user
-    const payments = await ctx.db
-      .query("payments")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
-      .collect();
-
-    // Group by month
-    const monthlyData: Record<string, { revenue: number; count: number }> = {};
-    const today = new Date();
-    const currentYear = today.getFullYear();
-    
-    // Initialize last 12 months
-    for (let i = 0; i < 12; i++) {
-      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-      const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      monthlyData[monthKey] = { revenue: 0, count: 0 };
-    }
-
-    for (const payment of payments) {
-      // Assuming paidAt is ISO string or YYYY-MM-DD
-      const date = new Date(payment.paidAt);
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      
-      if (monthlyData[monthKey]) {
-        monthlyData[monthKey].revenue += payment.amountCents;
-        monthlyData[monthKey].count += 1;
-      }
-    }
-
-    return Object.entries(monthlyData)
-      .map(([month, data]) => ({
-        month,
-        revenue: data.revenue,
-        count: data.count,
-      }))
-      .sort((a, b) => b.month.localeCompare(a.month)); // Descending order
-  },
-});
-
 export const getRevenueAnalyticsComputed = query({
-  args: {
-    userId: v.id("users"),
-  },
-  handler: async (ctx, args) => {
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+
+    // Only the 12 months this query actually reports on. Previously it collected
+    // every payment AND every invoice the user had ever had, then discarded
+    // anything outside the window.
+    const today = new Date();
+    const windowStart = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 11, 1)
+    )
+      .toISOString()
+      .slice(0, 10);
+
     const payments = await ctx.db
       .query("payments")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .withIndex("by_user_paidAt", (q) =>
+        q.eq("userId", user._id).gte("paidAt", windowStart)
+      )
       .collect();
 
-    const invoices = await ctx.db
-      .query("invoices")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
-      .collect();
-    const invoiceMap = new Map(invoices.map(i => [i._id, i]));
+    // Point reads for just the invoices these payments reference, rather than
+    // loading the whole invoice table to build a lookup map.
+    const invoiceMap = new Map<string, Doc<"invoices">>();
+    for (const payment of payments) {
+      if (invoiceMap.has(payment.invoiceId)) continue;
+      const invoice = await ctx.db.get(payment.invoiceId);
+      if (invoice) invoiceMap.set(payment.invoiceId, invoice);
+    }
 
-    const user = await ctx.db.get(args.userId);
-    const userCurrency = user?.defaultCurrency || "USD";
+    const userCurrency = user.defaultCurrency || "USD";
     
     const rates = await ctx.db.query("rates").collect();
     const rateMap = new Map(rates.map(r => [r.currency, r.rate]));
@@ -125,7 +100,6 @@ export const getRevenueAnalyticsComputed = query({
     const convertToUserCurrency = (centsUSD: number) => Math.round(centsUSD * userRate);
 
     const monthlyData: Record<string, { revenue: number; count: number }> = {};
-    const today = new Date();
 
     for (let i = 0; i < 12; i++) {
       const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
@@ -135,6 +109,8 @@ export const getRevenueAnalyticsComputed = query({
 
     for (const payment of payments) {
       const invoice = invoiceMap.get(payment.invoiceId);
+      // Orphaned payment (its invoice was deleted). invoices.remove now refuses
+      // to delete an invoice that has payments, so this cannot recur.
       if (!invoice) continue;
 
       // Convert payment amount to USD

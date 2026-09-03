@@ -1,75 +1,86 @@
 import { Request, Response, NextFunction } from "express";
-import { ClerkExpressRequireAuth, StrictAuthProp, createClerkClient } from "@clerk/clerk-sdk-node";
-import { convexClient } from "../lib/convex";
+import { verifyToken } from "@clerk/clerk-sdk-node";
+import type { ConvexHttpClient } from "convex/browser";
+import { convexForToken } from "../lib/convex";
 import { api } from "../../../../convex/_generated/api";
 import { ApiError } from "./errorHandler";
 
-declare global {
-  namespace Express {
-    interface Request extends StrictAuthProp {}
-  }
-}
-
 export interface UserRequest extends Request {
-  userId?: string; // Convex User ID (Id<"users">)
-  clerkUserId?: string; // Clerk User ID
+  /** Convex client bound to this caller's verified identity. */
+  convex?: ConvexHttpClient;
+  /** Clerk user id from the verified token (`sub`). */
+  clerkUserId?: string;
 }
 
-const requireAuth = ClerkExpressRequireAuth();
-const clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+const secretKey = process.env.CLERK_SECRET_KEY;
 
-const extractContext = async (
+/**
+ * Authenticates the request and attaches an identity-bound Convex client.
+ *
+ * The client sends a Clerk JWT minted from the "convex" template, so the SAME
+ * token authenticates here and at Convex. Convex verifies it independently (see
+ * convex/auth.config.ts) and every function derives the user from it, which is
+ * why no route passes a userId any more — there is nothing left for a caller to
+ * forge.
+ *
+ * Replaces ClerkExpressRequireAuth, which threw an error shape the error handler
+ * did not recognise, so every unauthenticated request returned 500 instead of
+ * 401.
+ */
+export const validateUserContext = async (
   req: UserRequest,
-  res: Response,
+  _res: Response,
   next: NextFunction
 ) => {
   try {
-    // req.auth is populated by ClerkExpressRequireAuth
-    const { userId: clerkUserId } = req.auth;
-
-    if (!clerkUserId) {
-      return next(new ApiError(401, "Unauthenticated"));
+    if (!secretKey) {
+      return next(
+        new ApiError(503, "Server is not configured: CLERK_SECRET_KEY is missing")
+      );
     }
 
-    // Resolve Clerk User ID to Convex User ID
-    let user = await convexClient.query(api.users.getByClerkId, {
-      clerkUserId,
-    });
+    const header = req.headers.authorization;
+    if (!header?.startsWith("Bearer ")) {
+      return next(new ApiError(401, "Missing bearer token"));
+    }
+    const token = header.slice("Bearer ".length).trim();
+    if (!token) {
+      return next(new ApiError(401, "Missing bearer token"));
+    }
 
-    if (!user) {
-      // Fallback: If user missing, fetch from Clerk and sync (Development/Robustness)
-      try {
-        const clerkUser = await clerkClient.users.getUser(clerkUserId);
-        const name = `${clerkUser.firstName} ${clerkUser.lastName}`.trim();
-        const email = clerkUser.emailAddresses[0]?.emailAddress || "";
-
-        await convexClient.mutation(api.users.syncUser, {
-          clerkUserId,
-          name,
-          email,
-        });
-
-        // Fetch again after sync
-        user = await convexClient.query(api.users.getByClerkId, {
-          clerkUserId,
-        });
-      } catch (syncError) {
-        console.error("Failed to sync user from Clerk:", syncError);
-        // Continue to 404 if sync failed
+    let clerkUserId: string;
+    try {
+      const payload = await verifyToken(token, { secretKey });
+      if (!payload.sub) {
+        return next(new ApiError(401, "Token has no subject"));
       }
+      clerkUserId = payload.sub;
+    } catch {
+      // Deliberately not forwarding the verifier's message — it can describe key
+      // material and token internals.
+      return next(new ApiError(401, "Invalid or expired token"));
     }
 
-    if (!user) {
-      return next(new ApiError(404, "User not found in database. Ensure webhook sync is working."));
+    const convex = convexForToken(token);
+
+    // Provision on first request so a valid identity never 404s. Convex derives
+    // the Clerk id, name and email from the token itself, so this cannot be used
+    // to create or modify anyone else's account.
+    try {
+      await convex.mutation(api.users.ensure, {});
+    } catch (err: any) {
+      return next(
+        new ApiError(
+          502,
+          `Could not resolve the account for this identity: ${err?.message ?? "unknown error"}`
+        )
+      );
     }
 
-    req.userId = user._id;
+    req.convex = convex;
     req.clerkUserId = clerkUserId;
-    
     next();
   } catch (err) {
     next(err);
   }
 };
-
-export const validateUserContext = [requireAuth, extractContext];

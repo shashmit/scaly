@@ -1,7 +1,27 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { recurringApi, customersApi } from "./lib/api";
 import { Loader } from "./components/Loader";
 import { useFeedback } from "./components/Feedback";
+import { EmptyState } from "./components/EmptyState";
+import { MoreHorizontal, Pause, Pencil, Play, Save, Square, Trash2, X } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
+
+export type RecurringActionId = "edit" | "pause" | "resume" | "restart" | "stop" | "save" | "cancel" | "delete";
+
+export const recurringActionIds = (status: string, editing: boolean): RecurringActionId[] => {
+  if (editing) return ["save", "cancel", "delete"];
+  if (status === "paused") return ["edit", "resume", "stop"];
+  if (status === "cancelled") return ["edit", "restart"];
+  return ["edit", "pause", "stop"];
+};
+
+const RECURRING_PAGE_CLASS = "page page-padded page-content-wide recurring-page";
 
 export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
   const [recurring, setRecurring] = useState<any[]>([]);
@@ -157,138 +177,149 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
     return lineItems.reduce((sum, item) => sum + (item.quantity * item.unitPriceCents), 0) / 100;
   };
 
-  if (loading) return <Loader label="Loading schedules..." />;
-  if (error) return <div style={{ padding: '2rem', color: 'var(--text-error)' }}>Error: {error}</div>;
+  if (loading) {
+    return (
+      <div className={RECURRING_PAGE_CLASS}>
+        <Loader label="Loading schedules..." />
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className={RECURRING_PAGE_CLASS}>
+        <div style={{ padding: '2rem', color: 'var(--text-error)' }}>Error: {error}</div>
+      </div>
+    );
+  }
 
   return (
-    <div className="page page-padded page-content">
-      <header className="header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', gap: '1rem' }}>
+    <div className={RECURRING_PAGE_CLASS}>
+      <header className="header">
         <div>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>Recurring Invoices</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>Manage your automated invoice schedules</p>
+          <p className="header-subtitle">Schedules · {recurring.length} {recurring.length === 1 ? "retainer" : "retainers"}</p>
+          <h1 className="header-title">Recurring</h1>
+          <p className="header-lede">Invoices Scaly sends on a schedule, without you.</p>
         </div>
       </header>
 
       {recurring.length === 0 ? (
-        <div className="card empty-state">
-          <p>No recurring invoices found.</p>
-          <p>Create a new invoice and select "Enable Recurring Schedule" to get started.</p>
+        <div className="card" style={{ padding: 0 }}>
+          <EmptyState
+            icon="clock"
+            title="Nothing repeats yet"
+            body='Create an invoice and tick "Repeat this invoice" — Scaly will send it on schedule from then on.'
+          />
         </div>
       ) : (
-        <div className="card" style={{ overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-subtle)', textAlign: 'left' }}>
-                <th style={{ padding: '1rem', fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Customer</th>
-                <th style={{ padding: '1rem', fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Amount</th>
-                <th style={{ padding: '1rem', fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Interval</th>
-                <th style={{ padding: '1rem', fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Next Run</th>
-                <th style={{ padding: '1rem', fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Status</th>
-                <th style={{ padding: '1rem', fontWeight: 600, fontSize: '0.875rem', color: 'var(--text-secondary)' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recurring.map(item => (
-                <tr key={item._id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                  <td style={{ padding: '1rem' }}>
-                    <div style={{ fontWeight: 500 }}>{getCustomerName(item.customerId)}</div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{item.lineItems.length} items</div>
-                  </td>
-                  <td style={{ padding: '1rem' }}>
-                    {new Intl.NumberFormat('en-US', { style: 'currency', currency: item.currency }).format(getAmount(item.lineItems))}
-                  </td>
-                  <td style={{ padding: '1rem' }}>
-                    {editingId === item._id ? (
-                       <select 
-                         value={editForm.interval}
-                         onChange={e => setEditForm({...editForm, interval: e.target.value})}
-                        style={{ padding: '0.25rem', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-card)', color: 'var(--text-main)' }}
-                       >
-                         <option value="weekly">Weekly</option>
-                         <option value="monthly">Monthly</option>
-                         <option value="quarterly">Quarterly</option>
-                         <option value="biannually">Biannually</option>
-                         <option value="yearly">Yearly</option>
-                       </select>
-                    ) : (
-                       <span style={{ textTransform: 'capitalize' }}>{item.interval}</span>
-                    )}
-                  </td>
-                  <td style={{ padding: '1rem' }}>
-                    {editingId === item._id ? (
-                       <input 
-                         type="date"
-                         value={editForm.nextRunDate}
-                         onChange={e => setEditForm({...editForm, nextRunDate: e.target.value})}
-                        style={{ padding: '0.25rem', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-card)', color: 'var(--text-main)' }}
-                       />
-                    ) : (
-                       <span>{item.nextRunDate}</span>
-                    )}
-                  </td>
-                  <td style={{ padding: '1rem' }}>
-                    <span className={`status-pill ${item.status}`}>
-                      {item.status.toUpperCase()}
-                    </span>
-                  </td>
-                  <td style={{ padding: '1rem' }}>
-                    {editingId === item._id ? (
-                      <div style={{ display: 'flex', gap: '0.5rem' }}>
-                        <button onClick={saveEdit} style={{ color: 'var(--accent-blue)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 500 }}>Save</button>
-                        <button onClick={() => setEditingId(null)} style={{ color: 'var(--text-secondary)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel</button>
-                        <button onClick={() => deleteRecurring(item._id)} style={{ color: 'var(--text-error)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>
-                      </div>
-                    ) : (
-                      <div style={{ display: 'flex', gap: '1rem' }}>
-                        <button 
-                          onClick={() => startEditing(item)}
-                          style={{ color: 'var(--accent-blue)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.9rem' }}
-                        >
-                          Edit
-                        </button>
-                        
-                        {item.status === 'active' && (
-                          <button 
-                            onClick={() => handleStatusChange(item._id, 'paused')}
-                            style={{ color: 'var(--text-warning)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.9rem' }}
-                          >
-                            Pause
-                          </button>
-                        )}
-                        
-                        {item.status === 'paused' && (
-                          <button 
-                            onClick={() => handleStatusChange(item._id, 'active')}
-                            style={{ color: 'var(--text-success)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.9rem' }}
-                          >
-                            Resume
-                          </button>
-                        )}
-
-                        {item.status === 'cancelled' && (
-                          <button 
-                            onClick={() => handleStatusChange(item._id, 'active')}
-                            style={{ color: 'var(--text-success)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.9rem' }}
-                          >
-                            Restart
-                          </button>
-                        )}
-
-                        {item.status !== 'cancelled' && (
-                          <button 
-                            onClick={() => handleStop(item._id)}
-                            style={{ color: 'var(--text-error)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.9rem' }}
-                          >
-                            Stop
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
+        <div className="card recurring-table-card">
+          <div className="table-container recurring-table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Customer</th>
+                  <th>Amount</th>
+                  <th>Interval</th>
+                  <th>Next run</th>
+                  <th>Status</th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {recurring.map(item => (
+                  <tr key={item._id} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                    <td>
+                      <div style={{ fontWeight: 500 }}>{getCustomerName(item.customerId)}</div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{item.lineItems.length} items</div>
+                    </td>
+                    <td className="td-num" style={{ fontWeight: 500 }}>
+                      {new Intl.NumberFormat('en-US', { style: 'currency', currency: item.currency }).format(getAmount(item.lineItems))}
+                    </td>
+                    <td>
+                      {editingId === item._id ? (
+                        <select
+                          value={editForm.interval}
+                          onChange={e => setEditForm({...editForm, interval: e.target.value})}
+                          style={{ padding: '0.25rem', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-card)', color: 'var(--text-main)' }}
+                        >
+                          <option value="weekly">Weekly</option>
+                          <option value="monthly">Monthly</option>
+                          <option value="quarterly">Quarterly</option>
+                          <option value="biannually">Biannually</option>
+                          <option value="yearly">Yearly</option>
+                        </select>
+                      ) : (
+                        <span style={{ textTransform: 'capitalize' }}>{item.interval}</span>
+                      )}
+                    </td>
+                    <td>
+                      {editingId === item._id ? (
+                        <input
+                          type="date"
+                          value={editForm.nextRunDate}
+                          onChange={e => setEditForm({...editForm, nextRunDate: e.target.value})}
+                          style={{ padding: '0.25rem', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-card)', color: 'var(--text-main)' }}
+                        />
+                      ) : (
+                        <span className="mono">{item.nextRunDate}</span>
+                      )}
+                    </td>
+                    <td>
+                      <span className={`status-pill ${item.status}`}>
+                        {item.status}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="invoice-more-trigger"
+                            aria-label={`More actions for ${getCustomerName(item.customerId)}`}
+                          >
+                            <MoreHorizontal aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
+                          {recurringActionIds(item.status, editingId === item._id).map((actionId) => (
+                            <Fragment key={actionId}>
+                              {(actionId === "stop" || actionId === "delete") && <DropdownMenuSeparator />}
+                              <DropdownMenuItem
+                                className={`invoice-action-menu-item ${actionId === "stop" || actionId === "delete" ? "invoice-action-menu-danger" : ""}`}
+                                onSelect={() => {
+                                  if (actionId === "edit") startEditing(item);
+                                  else if (actionId === "pause") void handleStatusChange(item._id, "paused");
+                                  else if (actionId === "resume" || actionId === "restart") void handleStatusChange(item._id, "active");
+                                  else if (actionId === "stop") void handleStop(item._id);
+                                  else if (actionId === "save") void saveEdit();
+                                  else if (actionId === "cancel") setEditingId(null);
+                                  else void deleteRecurring(item._id);
+                                }}
+                              >
+                                {actionId === "edit" && <Pencil aria-hidden="true" />}
+                                {actionId === "pause" && <Pause aria-hidden="true" />}
+                                {(actionId === "resume" || actionId === "restart") && <Play aria-hidden="true" />}
+                                {actionId === "stop" && <Square aria-hidden="true" />}
+                                {actionId === "save" && <Save aria-hidden="true" />}
+                                {actionId === "cancel" && <X aria-hidden="true" />}
+                                {actionId === "delete" && <Trash2 aria-hidden="true" />}
+                                {actionId === "edit" ? "Edit schedule" :
+                                  actionId === "pause" ? "Pause schedule" :
+                                  actionId === "resume" ? "Resume schedule" :
+                                  actionId === "restart" ? "Restart schedule" :
+                                  actionId === "stop" ? "Stop schedule" :
+                                  actionId === "save" ? "Save changes" :
+                                  actionId === "cancel" ? "Cancel editing" : "Delete schedule"}
+                              </DropdownMenuItem>
+                            </Fragment>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

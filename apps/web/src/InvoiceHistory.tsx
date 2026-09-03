@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoicesApi } from "./lib/api";
 import { Loader } from "./components/Loader";
 import { ViewInvoice } from "./ViewInvoice";
+import { EmptyState } from "./components/EmptyState";
 
 export function InvoiceHistory() {
   const [invoices, setInvoices] = useState<any[]>([]);
@@ -63,17 +64,18 @@ export function InvoiceHistory() {
   if (error) return <div style={{ padding: "2rem", color: "red" }}>Error: {error}</div>;
 
   return (
-    <div className="page page-padded page-content">
-      <header className="header">
+    <div className="page page-padded page-content history-page">
+      <header className="header history-header">
         <div>
-          <h1 className="header-title">Invoice History</h1>
-          <p className="header-subtitle">All invoices with pagination</p>
+          <p className="header-subtitle">Archive · page {currentIndex + 1}</p>
+          <h1 className="header-title">History</h1>
+          <p className="header-lede">Every invoice you've ever created.</p>
         </div>
         <div className="header-actions">
           <button className="secondaryButton" onClick={handlePrev} disabled={currentIndex === 0}>
             Prev
           </button>
-          <span className="text-muted text-sm">Page {currentIndex + 1}</span>
+          <span className="text-muted text-sm mono">Page {currentIndex + 1}</span>
           <button className="secondaryButton" onClick={handleNext} disabled={isDone || !nextCursor}>
             Next
           </button>
@@ -81,10 +83,10 @@ export function InvoiceHistory() {
       </header>
 
       {selectedInvoiceId ? (
-        <div className="split-view">
-          <div className="split-panel" style={{ width: "450px" }}>
-            <div className="card" style={{ overflow: "hidden", height: "100%" }}>
-              <div className="table-container" style={{ height: "100%", overflow: "auto" }}>
+        <div className="split-view history-split-view">
+          <div className="split-panel history-list-panel">
+            <div className="card history-list-card">
+              <div className="table-container history-table-scroll">
                 <table className="table">
                   <thead>
                     <tr>
@@ -97,11 +99,16 @@ export function InvoiceHistory() {
                   </thead>
                   <tbody>
                     {invoices.map((invoice) => (
-                      <tr key={invoice._id} onClick={() => setSelectedInvoiceId(invoice._id)} style={{ cursor: "pointer" }}>
-                        <td>{invoice.invoiceNumber}</td>
-                        <td>{invoice.customerName || "Unknown"}</td>
-                        <td>{invoice.issueDate}</td>
-                        <td>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
+                      <tr
+                        key={invoice._id}
+                        className={invoice._id === selectedInvoiceId ? "history-row history-row--selected" : "history-row"}
+                        onClick={() => setSelectedInvoiceId(invoice._id)}
+                        aria-current={invoice._id === selectedInvoiceId ? "true" : undefined}
+                      >
+                        <td className="td-num">{invoice.invoiceNumber}</td>
+                        <td style={{ fontWeight: 500 }}>{invoice.customerName || "Unknown"}</td>
+                        <td className="td-num" style={{ color: "var(--text-secondary)" }}>{invoice.issueDate}</td>
+                        <td className="td-num" style={{ fontWeight: 500 }}>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
                         <td>
                           <span className={`status-pill ${invoice.statusClass}`}>
                             {invoice.statusLabel}
@@ -121,7 +128,7 @@ export function InvoiceHistory() {
               </div>
             </div>
           </div>
-          <div className="split-panel" style={{ flex: 1 }}>
+          <div className="split-panel history-detail-panel">
             <ViewInvoice
               invoiceId={selectedInvoiceId}
               onBack={() => setSelectedInvoiceId(null)}
@@ -132,7 +139,7 @@ export function InvoiceHistory() {
           </div>
         </div>
       ) : (
-        <div className="card" style={{ overflow: "hidden" }}>
+        <div className="card history-list-card">
           <div className="table-container">
             <table className="table">
               <thead>
@@ -146,11 +153,11 @@ export function InvoiceHistory() {
               </thead>
               <tbody>
                 {invoices.map((invoice) => (
-                  <tr key={invoice._id} onClick={() => setSelectedInvoiceId(invoice._id)} style={{ cursor: "pointer" }}>
-                    <td>{invoice.invoiceNumber}</td>
-                    <td>{invoice.customerName || "Unknown"}</td>
-                    <td>{invoice.issueDate}</td>
-                    <td>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
+                  <tr key={invoice._id} className="history-row" onClick={() => setSelectedInvoiceId(invoice._id)}>
+                    <td className="td-num">{invoice.invoiceNumber}</td>
+                    <td style={{ fontWeight: 500 }}>{invoice.customerName || "Unknown"}</td>
+                    <td className="td-num" style={{ color: "var(--text-secondary)" }}>{invoice.issueDate}</td>
+                    <td className="td-num" style={{ fontWeight: 500 }}>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
                     <td>
                       <span className={`status-pill ${invoice.statusClass}`}>
                         {invoice.statusLabel}
@@ -160,8 +167,8 @@ export function InvoiceHistory() {
                 ))}
                 {invoices.length === 0 && (
                   <tr>
-                    <td colSpan={5} style={{ textAlign: "center", padding: "2rem", color: "var(--text-secondary)" }}>
-                      No invoices found.
+                    <td colSpan={5} style={{ padding: 0 }}>
+                      <EmptyState icon="tram" title="No invoices yet" body="Create your first invoice and it will appear here." />
                     </td>
                   </tr>
                 )}

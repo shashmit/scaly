@@ -1,0 +1,1311 @@
+/* ---------------------------------------------------------------------------
+   Landing page. Fixed palette taken from the hero illustration; it does not
+   follow the dashboard's light/dark theme. Every class is prefixed `lp-`.
+   --------------------------------------------------------------------------- */
+
+.lp {
+  --lp-cobalt: #1a2fb8;
+  --lp-cobalt-deep: #0f1e9a;
+  --lp-cream: #f6e4be;
+  --lp-cream-deep: #e9cf9d;
+  --lp-orange: #d4581c;
+  --lp-green: #1b5233;
+  --lp-green-deep: #134126;
+  --lp-ink: #12173f;
+  --lp-ink-soft: rgba(18, 23, 63, 0.62);
+  --lp-display: "Fraunces", Georgia, serif;
+  --lp-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --lp-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  min-height: 100vh;
+  background: var(--lp-cobalt);
+  color: var(--lp-cream);
+  font-family: var(--lp-body);
+  -webkit-font-smoothing: antialiased;
+  scroll-behavior: smooth;
+}
+
+.lp h1,
+.lp h2,
+.lp h3,
+.lp p,
+.lp ul {
+  margin: 0;
+}
+
+.lp-mono {
+  font-family: var(--lp-mono);
+  font-feature-settings: "tnum";
+}
+
+/* Hero ----------------------------------------------------------------- */
+
+.lp-hero {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.lp-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+}
+
+/* Tiled fractal noise, blended over the scene for the stippled print look. */
+.lp-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n' x='0' y='0' width='100%25' height='100%25'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncA type='linear' slope='1.4' intercept='-0.2'/></feComponentTransfer></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  background-size: 240px 240px;
+}
+
+/* Darkened edges pull the eye to the ticket and lift the cards off the hills. */
+.lp-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 85% 75% at 50% 42%, transparent 52%, rgba(6, 10, 50, 0.42) 100%);
+}
+
+/* The birds cross the sky slowly, and come back. */
+.lp-birds {
+  animation: lp-drift 52s ease-in-out infinite alternate;
+}
+
+.lp-nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1.5rem clamp(1.25rem, 4vw, 3rem);
+}
+
+.lp-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--lp-cream);
+  text-decoration: none;
+  font-family: var(--lp-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variation-settings: "opsz" 24;
+}
+
+.lp-navlinks {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.lp-navlink {
+  color: var(--lp-cream);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(246, 228, 190, 0.45);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.lp-navlink:hover {
+  background: rgba(246, 228, 190, 0.12);
+  border-color: rgba(246, 228, 190, 0.8);
+}
+
+.lp-stage {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 1rem clamp(1rem, 4vw, 3rem) 4rem;
+}
+
+/* The ticket ------------------------------------------------------------ */
+
+.lp-ticket {
+  position: relative;
+  width: min(480px, 100%);
+  background: var(--lp-cream);
+  color: var(--lp-ink);
+  border-radius: 28px;
+  padding: 2.25rem 2.25rem 1.75rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  box-shadow:
+    0 50px 90px -28px rgba(6, 10, 50, 0.75),
+    0 12px 30px -14px rgba(6, 10, 50, 0.5),
+    0 0 0 1px rgba(18, 23, 63, 0.06) inset,
+    0 0 0 8px rgba(246, 228, 190, 0.16);
+  animation: lp-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* A soft cobalt-to-transparent glow sitting just behind the ticket, so it
+   reads as the thing everything else on the page is orbiting. */
+.lp-ticket::before {
+  content: "";
+  position: absolute;
+  inset: -60px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(246, 228, 190, 0.35), transparent 70%);
+  filter: blur(10px);
+}
+
+.lp-eyebrow {
+  font-size: 0.7rem;
+  text-wrap: balance;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lp-ink-soft);
+}
+
+.lp-title {
+  font-family: var(--lp-display);
+  font-weight: 500;
+  font-size: clamp(1.9rem, 4.2vw, 2.6rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  font-variation-settings: "opsz" 72;
+}
+.lp-title em {
+  font-style: italic;
+  font-weight: 600;
+  color: var(--lp-orange);
+}
+
+.lp-lede {
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--lp-ink-soft);
+  max-width: 36ch;
+}
+
+/* Perforation between the message and the action, like a ticket stub. */
+.lp-tear {
+  width: calc(100% + 4.5rem);
+  height: 0;
+  margin: 0.5rem 0 0.25rem;
+  border-top: 2px dashed rgba(18, 23, 63, 0.28);
+  position: relative;
+}
+.lp-tear::before,
+.lp-tear::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--lp-cobalt);
+  box-shadow: inset 0 0 0 8px rgba(246, 228, 190, 0.16);
+}
+.lp-tear::before {
+  left: -10px;
+}
+.lp-tear::after {
+  right: -10px;
+}
+
+.lp-signin {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  justify-content: center;
+  padding: 1rem 1.5rem;
+  border-radius: 16px;
+  background: var(--lp-ink);
+  color: var(--lp-cream);
+  font-family: var(--lp-body);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+  box-shadow: 0 10px 24px -12px rgba(18, 23, 63, 0.6);
+}
+.lp-signin svg {
+  transition: transform 0.18s ease;
+}
+.lp-signin:hover {
+  background: var(--lp-cobalt);
+  transform: translateY(-1px);
+}
+.lp-signin:hover svg {
+  transform: translateX(3px);
+}
+.lp-signin:active {
+  transform: translateY(0);
+}
+.lp-signin:focus-visible,
+.lp-navlink:focus-visible,
+.lp-wordmark:focus-visible {
+  outline: 3px solid var(--lp-orange);
+  outline-offset: 3px;
+}
+
+.lp-fineprint {
+  font-size: 0.8rem;
+  color: var(--lp-ink-soft);
+}
+
+/* Ticket, open: the button gives way to Clerk's form in place ------------- */
+
+.lp-ticket--open {
+  width: min(560px, 100%);
+}
+.lp-ticket--open .lp-tear {
+  margin-bottom: 0.5rem;
+}
+
+.lp-ticket-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  animation: lp-rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.lp-back {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border-radius: 999px;
+  color: var(--lp-ink-soft);
+  font-family: var(--lp-body);
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.lp-back:hover {
+  color: var(--lp-ink);
+  background: rgba(18, 23, 63, 0.06);
+}
+.lp-back:focus-visible {
+  outline: 3px solid var(--lp-orange);
+  outline-offset: 2px;
+}
+
+/* Clerk element hooks (see CLERK_APPEARANCE in Landing.tsx). Clerk renders
+   into the normal DOM, so these are ordinary global rules. */
+.lp-ck-root,
+.lp-ck-box,
+.lp-ck-card {
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+.lp-ck-box {
+  box-shadow: none !important;
+  border: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+.lp-ck-card {
+  margin: 0 !important;
+  padding: 0.5rem 0 0 !important;
+  gap: 1.5rem !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+.lp-ck-hide {
+  display: none !important;
+}
+.lp-ck-header {
+  gap: 0.25rem !important;
+}
+.lp-ck-main {
+  width: 100% !important;
+}
+.lp-ck-form {
+  gap: 1.25rem !important;
+}
+.lp-ck-field-row {
+  gap: 0.5rem !important;
+}
+.lp-ck-title {
+  font-family: var(--lp-display) !important;
+  font-weight: 600 !important;
+  font-size: 1.25rem !important;
+  letter-spacing: -0.01em !important;
+  color: var(--lp-ink) !important;
+}
+/* The ticket's own headline already does the welcoming. */
+.lp-ck-subtitle {
+  display: none !important;
+}
+.lp-ck-label {
+  font-family: var(--lp-mono) !important;
+  font-size: 0.66rem !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--lp-ink-soft) !important;
+}
+.lp-ck-input {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-height: 48px !important;
+  background: #fcf3df !important;
+  border: 1.5px solid rgba(18, 23, 63, 0.22) !important;
+  border-radius: 12px !important;
+  padding: 0 0.95rem !important;
+  font-size: 0.95rem !important;
+  color: var(--lp-ink) !important;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+.lp-ck-input:focus {
+  border-color: var(--lp-ink) !important;
+  box-shadow: 0 0 0 3px rgba(212, 88, 28, 0.25) !important;
+}
+.lp-ck-primary {
+  min-height: 52px !important;
+  background: var(--lp-ink) !important;
+  color: var(--lp-cream) !important;
+  border-radius: 16px !important;
+  padding: 0.9rem 1.25rem !important;
+  font-size: 1rem !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: -0.005em !important;
+  box-shadow: 0 10px 24px -12px rgba(18, 23, 63, 0.6) !important;
+  transition: background 0.18s ease, transform 0.18s ease !important;
+}
+.lp-ck-primary:hover {
+  background: var(--lp-cobalt) !important;
+  transform: translateY(-1px);
+}
+.lp-ck-primary:focus-visible {
+  outline: 3px solid var(--lp-orange) !important;
+  outline-offset: 3px !important;
+  box-shadow: none !important;
+}
+.lp-ck-social {
+  min-height: 48px !important;
+  background: transparent !important;
+  border: 1.5px solid rgba(18, 23, 63, 0.22) !important;
+  border-radius: 12px !important;
+  color: var(--lp-ink) !important;
+  padding: 0.65rem 0.85rem !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+.lp-ck-social:hover {
+  background: rgba(18, 23, 63, 0.06) !important;
+  border-color: rgba(18, 23, 63, 0.4) !important;
+}
+.lp-ck-divider-line {
+  background: rgba(18, 23, 63, 0.18) !important;
+}
+.lp-ck-divider-text {
+  font-family: var(--lp-mono) !important;
+  font-size: 0.66rem !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--lp-ink-soft) !important;
+}
+.lp-ck-footer {
+  display: none !important;
+}
+.lp-ck-footer-link {
+  display: inline-flex !important;
+  align-items: center !important;
+  min-height: 40px !important;
+  padding: 0 0.25rem !important;
+  color: var(--lp-orange) !important;
+  font-weight: 600 !important;
+  font-size: 0.8rem !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+}
+.lp-ck-footer-link:hover {
+  text-decoration: underline !important;
+}
+.lp-ck-identity {
+  background: rgba(18, 23, 63, 0.06) !important;
+  border: 1.5px solid rgba(18, 23, 63, 0.18) !important;
+  border-radius: 999px !important;
+  color: var(--lp-ink) !important;
+}
+.lp-auth-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 40px;
+  color: var(--lp-ink-soft);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.lp-auth-switch button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lp-orange);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.lp-auth-switch button:hover {
+  text-decoration: underline;
+}
+.lp-auth-switch button:focus-visible {
+  outline: 3px solid var(--lp-orange);
+  outline-offset: 2px;
+}
+
+/* Floating feature cards --------------------------------------------------- */
+
+.lp-float {
+  position: absolute;
+  z-index: 1;
+  width: 260px;
+  animation: lp-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform: translateY(var(--py, 0px));
+  transition: transform 0.05s linear;
+  will-change: transform;
+}
+.lp-float--a {
+  left: calc(50% - 300px - clamp(220px, 20vw, 300px));
+  top: 12%;
+  animation-delay: 0.15s;
+}
+.lp-float--b {
+  right: calc(50% - 300px - clamp(220px, 20vw, 300px));
+  top: 16%;
+  animation-delay: 0.25s;
+}
+.lp-float--c {
+  left: calc(50% - 280px - clamp(220px, 20vw, 300px));
+  bottom: 14%;
+  animation-delay: 0.35s;
+}
+.lp-float--d {
+  right: calc(50% - 280px - clamp(220px, 20vw, 300px));
+  bottom: 18%;
+  animation-delay: 0.45s;
+}
+
+.lp-card {
+  position: relative;
+  background: rgba(246, 228, 190, 0.96);
+  color: var(--lp-ink);
+  border-radius: 18px;
+  padding: 0.9rem 1rem 1rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  box-shadow: 0 24px 50px -24px rgba(6, 10, 50, 0.7);
+  transform: rotate(var(--r, 0deg));
+  animation: lp-bob 7s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.lp-card-label {
+  display: block;
+  font-family: var(--lp-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lp-ink-soft);
+  margin-bottom: 0.55rem;
+}
+
+.lp-bubble {
+  background: var(--lp-ink);
+  color: var(--lp-cream);
+  border-radius: 14px 14px 14px 4px;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.55rem;
+}
+.lp-mini {
+  border: 1.5px solid rgba(18, 23, 63, 0.18);
+  border-radius: 10px;
+  padding: 0.5rem 0.6rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.lp-mini-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.lp-mini-row b {
+  font-family: var(--lp-mono);
+  font-weight: 500;
+}
+.lp-mini-row--muted {
+  color: var(--lp-ink-soft);
+  font-size: 0.72rem;
+}
+
+.lp-inv-head {
+  display: flex;
+  justify-content: space-between;
+  padding-right: 4.75rem;
+  color: var(--lp-ink-soft);
+  font-size: 0.75rem;
+}
+.lp-inv-amt {
+  font-family: var(--lp-display);
+  font-weight: 600;
+  font-size: 1.7rem;
+  letter-spacing: -0.02em;
+  margin: 0.2rem 0 0.1rem;
+}
+.lp-inv-foot {
+  color: var(--lp-ink-soft);
+  font-size: 0.72rem;
+}
+.lp-stamp {
+  position: absolute;
+  right: 0.7rem;
+  top: 0.45rem;
+  padding: 0.15rem 0.6rem;
+  border: 3px double var(--lp-green);
+  color: var(--lp-green);
+  border-radius: 6px;
+  font-family: var(--lp-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transform: rotate(-12deg);
+  opacity: 0.9;
+}
+
+.lp-rec-title {
+  font-weight: 600;
+  margin-bottom: 0.55rem;
+}
+.lp-rec-strip {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.lp-pill {
+  font-family: var(--lp-mono);
+  font-size: 0.68rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(18, 23, 63, 0.22);
+  color: var(--lp-ink-soft);
+}
+.lp-pill--done {
+  background: var(--lp-green);
+  border-color: var(--lp-green);
+  color: var(--lp-cream);
+}
+.lp-pill--next {
+  border-color: var(--lp-orange);
+  color: var(--lp-orange);
+}
+
+.lp-client {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.lp-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--lp-cobalt);
+  color: var(--lp-cream);
+  display: grid;
+  place-items: center;
+  font-family: var(--lp-display);
+  font-weight: 600;
+  font-size: 0.9rem;
+  flex: none;
+}
+.lp-client-name {
+  font-weight: 600;
+}
+.lp-client-meta,
+.lp-client-mail {
+  color: var(--lp-ink-soft);
+  font-size: 0.72rem;
+}
+.lp-client-mail {
+  margin-top: 0.55rem;
+}
+
+/* How it works -------------------------------------------------------------
+   A real sequence (draft, review, get paid), so numbering earns its keep. */
+
+.lp-how {
+  background: var(--lp-cobalt-deep);
+  color: var(--lp-cream);
+  padding: clamp(4rem, 9vw, 7rem) clamp(1.25rem, 4vw, 3rem);
+}
+.lp-how-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.lp-how .lp-h2,
+.lp-how .lp-what-lede {
+  color: var(--lp-cream);
+}
+.lp-how .lp-what-lede {
+  opacity: 0.75;
+}
+
+.lp-steps {
+  list-style: none;
+  margin: 3rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.lp-step {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.75rem 0;
+  border-top: 1px solid rgba(246, 228, 190, 0.18);
+}
+.lp-step:last-child {
+  border-bottom: 1px solid rgba(246, 228, 190, 0.18);
+}
+.lp-step-num {
+  font-size: 1.1rem;
+  color: var(--lp-orange);
+  letter-spacing: 0.04em;
+}
+.lp-step-body h3 {
+  font-family: var(--lp-display);
+  font-weight: 600;
+  font-size: 1.3rem;
+  letter-spacing: -0.01em;
+  margin-bottom: 0.35rem;
+}
+.lp-step-body p {
+  color: rgba(246, 228, 190, 0.72);
+  line-height: 1.55;
+  font-size: 0.95rem;
+  max-width: 52ch;
+}
+.lp-step-icon {
+  display: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(246, 228, 190, 0.1);
+  color: var(--lp-cream);
+  flex: none;
+}
+.lp-step-icon svg {
+  width: 28px;
+  height: 28px;
+}
+@media (min-width: 640px) {
+  .lp-step-icon {
+    display: grid;
+  }
+}
+
+/* What's inside ------------------------------------------------------------ */
+
+.lp-what {
+  background: var(--lp-cream);
+  color: var(--lp-ink);
+  padding: clamp(4rem, 9vw, 7rem) clamp(1.25rem, 4vw, 3rem);
+}
+.lp-what-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+.lp-h2 {
+  font-family: var(--lp-display);
+  font-weight: 500;
+  font-size: clamp(2rem, 4.5vw, 3rem);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  font-variation-settings: "opsz" 96;
+}
+.lp-what .lp-what-lede {
+  margin-top: 0.75rem;
+  color: var(--lp-ink-soft);
+  font-size: 1.05rem;
+  max-width: 44ch;
+}
+.lp-grid {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+.lp-what .lp-grid {
+  margin-top: 3rem;
+}
+.lp-feature {
+  min-width: 0;
+  min-height: 500px;
+  padding: clamp(1.5rem, 2.5vw, 2rem);
+  border-radius: 20px;
+  background: rgba(255, 252, 245, 0.62);
+  display: grid;
+  grid-template-rows: minmax(220px, 1fr) auto;
+  overflow: hidden;
+}
+.lp-feature-art {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0.25rem 0.25rem 1.75rem;
+}
+.lp-feature-art img {
+  display: block;
+  width: min(100%, 310px);
+  height: auto;
+  object-fit: contain;
+}
+.lp-feature-copy {
+  align-self: end;
+}
+.lp-feature-label {
+  display: block;
+  color: var(--lp-ink-soft);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.lp-feature h3 {
+  font-family: var(--lp-display);
+  font-weight: 600;
+  font-size: clamp(1.4rem, 2vw, 1.65rem);
+  letter-spacing: -0.01em;
+  line-height: 1.08;
+  margin: 0.65rem 0 0.55rem;
+  text-wrap: balance;
+}
+.lp-feature p {
+  color: var(--lp-ink-soft);
+  line-height: 1.6;
+  font-size: 0.96rem;
+  max-width: 38ch;
+  text-wrap: pretty;
+}
+.lp-feature--wide {
+  grid-column: 1 / -1;
+  min-height: 380px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  grid-template-rows: 1fr;
+  align-items: center;
+  padding: clamp(2rem, 5vw, 4rem);
+  background: rgba(255, 252, 245, 0.78);
+}
+.lp-feature--wide .lp-feature-art {
+  padding: 0 3rem 0 0;
+}
+.lp-feature--wide .lp-feature-art img {
+  width: min(100%, 540px);
+}
+.lp-feature--wide .lp-feature-copy {
+  align-self: center;
+}
+.lp-feature--wide h3 {
+  font-size: clamp(1.8rem, 3.3vw, 2.7rem);
+}
+.lp-feature--wide p {
+  font-size: 1.05rem;
+  max-width: 42ch;
+}
+
+@media (max-width: 900px) {
+  .lp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lp-feature--wide {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 0.8fr);
+  }
+  .lp-feature--wide .lp-feature-art {
+    padding-right: 1.5rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .lp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lp-what .lp-grid {
+    margin-top: 2.25rem;
+  }
+  .lp-feature,
+  .lp-feature--wide {
+    grid-column: auto;
+    min-height: 460px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(220px, 1fr) auto;
+    padding: 1.5rem;
+  }
+  .lp-feature--wide .lp-feature-art {
+    padding: 0.25rem 0.25rem 1.75rem;
+  }
+  .lp-feature--wide .lp-feature-copy {
+    align-self: end;
+  }
+  .lp-feature--wide h3 {
+    font-size: 1.65rem;
+  }
+  .lp-feature--wide p {
+    font-size: 0.96rem;
+  }
+}
+
+/* Closing CTA ---------------------------------------------------------------
+   A second sign-in, for anyone who scrolled past the first one. */
+
+.lp-cta {
+  background: var(--lp-cobalt);
+  color: var(--lp-cream);
+  padding: clamp(4.5rem, 10vw, 8rem) clamp(1.25rem, 4vw, 3rem);
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.lp-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 15% 20%, rgba(246, 228, 190, 0.14), transparent 40%),
+    radial-gradient(circle at 85% 80%, rgba(212, 88, 28, 0.22), transparent 45%);
+  pointer-events: none;
+}
+.lp-cta-inner {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+}
+.lp-cta-eyebrow {
+  color: rgba(246, 228, 190, 0.7);
+}
+.lp-cta-title {
+  font-family: var(--lp-display);
+  font-weight: 500;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  font-variation-settings: "opsz" 96;
+}
+.lp-cta-title em {
+  font-style: italic;
+  font-weight: 600;
+  color: var(--lp-orange);
+}
+.lp-signin--cta {
+  width: auto;
+  padding: 1rem 2rem;
+  background: var(--lp-cream);
+  color: var(--lp-ink);
+  box-shadow: 0 20px 40px -18px rgba(6, 10, 50, 0.6);
+}
+.lp-signin--cta:hover {
+  background: #fff;
+}
+
+/* Footer ------------------------------------------------------------------ */
+
+.lp-foot {
+  background: var(--lp-green-deep);
+  color: var(--lp-cream);
+  padding: 2rem clamp(1.25rem, 4vw, 3rem);
+}
+.lp-foot-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.lp-wordmark--foot {
+  font-size: 1.2rem;
+}
+.lp-foot-note {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+/* Motion ------------------------------------------------------------------ */
+
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes lp-bob {
+  0%,
+  100% {
+    transform: rotate(var(--r, 0deg)) translateY(0);
+  }
+  50% {
+    transform: rotate(var(--r, 0deg)) translateY(-9px);
+  }
+}
+@keyframes lp-drift {
+  from {
+    transform: translate(-40px, 6px);
+  }
+  to {
+    transform: translate(120px, -14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-ticket,
+  .lp-ticket-form,
+  .lp-float,
+  .lp-card {
+    animation: none;
+  }
+  .lp-float {
+    transform: none;
+  }
+  .lp-birds {
+    animation: none;
+  }
+  .lp {
+    scroll-behavior: auto;
+  }
+}
+
+/* Responsive -------------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  .lp-float {
+    width: 230px;
+  }
+  .lp-float--a,
+  .lp-float--c {
+    left: 1.5rem;
+  }
+  .lp-float--b,
+  .lp-float--d {
+    right: 1.5rem;
+  }
+}
+
+@media (max-width: 900px) {
+  .lp-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-content: start;
+    gap: 1.25rem;
+    padding-bottom: 3rem;
+  }
+  .lp-ticket {
+    order: -1;
+    width: 100%;
+    max-width: 480px;
+    padding: 1.75rem 1.5rem 1.5rem;
+  }
+  .lp-tear {
+    width: calc(100% + 3rem);
+  }
+  .lp-float {
+    position: static;
+    width: 100%;
+    max-width: 480px;
+    transform: none;
+  }
+  .lp-card {
+    transform: none;
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   DOCUMENTATION (/document)
+   Same poster palette as the landing, but a reading surface: cream page, ink
+   text, sticky contents rail. Scoped under `.doc` so it can't reach the hero.
+   --------------------------------------------------------------------------- */
+
+.doc {
+  background: var(--lp-cream);
+  color: var(--lp-ink);
+  min-height: 100vh;
+  scroll-behavior: smooth;
+}
+
+/* The nav sits on cream here, not on the cobalt sky. */
+.doc-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(246, 228, 190, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(18, 23, 63, 0.12);
+}
+.doc-nav .lp-wordmark { color: var(--lp-ink); }
+.doc-nav .lp-navlink {
+  color: var(--lp-ink);
+  border-color: rgba(18, 23, 63, 0.28);
+}
+.doc-nav .lp-navlink:hover {
+  background: rgba(18, 23, 63, 0.07);
+  border-color: rgba(18, 23, 63, 0.55);
+}
+
+.doc-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(2.5rem, 5vw, 4rem) clamp(1.25rem, 4vw, 3rem) 5rem;
+  align-items: start;
+}
+
+/* Contents rail ---------------------------------------------------------- */
+
+.doc-toc {
+  position: sticky;
+  top: 92px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.doc-toc-title { color: rgba(18, 23, 63, 0.55); }
+.doc-toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  /* A hairline the active marker sits on, so the rail reads as a route. */
+  border-left: 1px solid rgba(18, 23, 63, 0.16);
+}
+.doc-toc-link {
+  display: block;
+  padding: 0.4rem 0 0.4rem 0.9rem;
+  margin-left: -1px;
+  border-left: 2px solid transparent;
+  color: var(--lp-ink-soft);
+  text-decoration: none;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.doc-toc-link:hover { color: var(--lp-ink); }
+.doc-toc-link--active {
+  color: var(--lp-ink);
+  font-weight: 600;
+  border-left-color: var(--lp-orange);
+}
+.doc-toc-link:focus-visible {
+  outline: 3px solid var(--lp-orange);
+  outline-offset: 2px;
+}
+
+/* Body ------------------------------------------------------------------- */
+
+.doc-main { max-width: 68ch; }
+.doc-eyebrow { color: rgba(18, 23, 63, 0.55); letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.7rem; }
+.doc-h1 {
+  font-family: var(--lp-display);
+  font-weight: 500;
+  font-size: clamp(2.1rem, 4.5vw, 3rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variation-settings: "opsz" 96;
+  margin: 0.4rem 0 0;
+}
+.doc-lede {
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--lp-ink-soft);
+  margin-top: 1rem;
+  max-width: 58ch;
+}
+
+.doc-section {
+  /* scroll-margin keeps the sticky nav from covering a jumped-to heading. */
+  scroll-margin-top: 88px;
+  padding-top: clamp(2.5rem, 5vw, 3.5rem);
+}
+.doc-section + .doc-section { border-top: 1px solid rgba(18, 23, 63, 0.12); margin-top: clamp(2.5rem, 5vw, 3.5rem); }
+.doc-section-eyebrow { color: var(--lp-orange); }
+.doc-h2 {
+  font-family: var(--lp-display);
+  font-weight: 600;
+  font-size: clamp(1.5rem, 2.8vw, 2rem);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0.25rem 0 1rem;
+  font-variation-settings: "opsz" 48;
+}
+.doc-h3 {
+  font-family: var(--lp-display);
+  font-weight: 600;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+  margin: 2rem 0 0.6rem;
+}
+.doc-main p { line-height: 1.65; margin: 0 0 1rem; }
+.doc-main p:last-child { margin-bottom: 0; }
+.doc-main strong { font-weight: 600; }
+.doc-main em { font-style: italic; }
+
+/* Steps ------------------------------------------------------------------ */
+
+.doc-steps {
+  list-style: none;
+  margin: 1.25rem 0 1.5rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.doc-step {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  gap: 0.9rem;
+  padding: 0.9rem 0;
+  border-top: 1px solid rgba(18, 23, 63, 0.1);
+}
+.doc-step:last-child { border-bottom: 1px solid rgba(18, 23, 63, 0.1); }
+.doc-step-num { color: var(--lp-ink-soft); font-size: 0.85rem; padding-top: 0.15rem; }
+.doc-steps--accent .doc-step-num { color: var(--lp-orange); font-weight: 500; }
+.doc-step-title { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; }
+.doc-step-body { margin: 0; color: var(--lp-ink-soft); font-size: 0.925rem; }
+
+/* Callouts --------------------------------------------------------------- */
+
+.doc-callout {
+  margin: 1.5rem 0;
+  padding: 1rem 1.15rem;
+  border-radius: 14px;
+  border-left: 3px solid;
+  background: rgba(18, 23, 63, 0.04);
+}
+.doc-callout--info { border-left-color: var(--lp-cobalt); }
+.doc-callout--warn { border-left-color: var(--lp-orange); background: rgba(212, 88, 28, 0.07); }
+.doc-callout-title {
+  margin: 0 0 0.3rem;
+  font-family: var(--lp-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.doc-callout--info .doc-callout-title { color: var(--lp-cobalt); }
+.doc-callout--warn .doc-callout-title { color: #a8441a; }
+.doc-callout-body { margin: 0 !important; font-size: 0.925rem; color: var(--lp-ink); }
+
+/* Tables ----------------------------------------------------------------- */
+
+.doc-table-wrap { overflow-x: auto; margin: 1.25rem 0 1.5rem; }
+.doc-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.doc-table th {
+  text-align: left;
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  font-family: var(--lp-mono);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lp-ink-soft);
+  border-bottom: 1px solid rgba(18, 23, 63, 0.2);
+  white-space: nowrap;
+}
+.doc-table td {
+  padding: 0.6rem 0.9rem 0.6rem 0;
+  border-bottom: 1px solid rgba(18, 23, 63, 0.1);
+  vertical-align: top;
+}
+.doc-table td:first-child { font-weight: 500; }
+
+/* Bits ------------------------------------------------------------------- */
+
+.doc-example {
+  margin: 1.25rem 0;
+  padding: 0.9rem 1.1rem;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--lp-ink);
+  color: var(--lp-cream);
+}
+.doc-example .eyebrow { color: rgba(246, 228, 190, 0.6); }
+.doc-example-text { margin: 0.3rem 0 0 !important; font-size: 0.95rem; }
+
+.doc-chip {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(26, 47, 184, 0.1);
+  color: var(--lp-cobalt);
+  font-size: 0.85em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.doc-chip.mono { font-family: var(--lp-mono); letter-spacing: 0.04em; font-weight: 500; }
+
+.doc-cta { margin-top: 2rem; }
+.doc-cta .lp-signin--cta { text-decoration: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .doc { scroll-behavior: auto; }
+}
+
+@media (max-width: 900px) {
+  .doc-shell { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .doc-toc {
+    position: static;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid rgba(18, 23, 63, 0.12);
+  }
+  .doc-toc-list { flex-direction: row; flex-wrap: wrap; gap: 0.25rem 0.75rem; border-left: 0; }
+  .doc-toc-link { padding: 0.2rem 0; border-left: 0; border-bottom: 2px solid transparent; margin: 0; }
+  .doc-toc-link--active { border-left-color: transparent; border-bottom-color: var(--lp-orange); }
+}

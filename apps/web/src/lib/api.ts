@@ -1,4 +1,12 @@
-const API_URL = import.meta.env.VITE_API_URL;
+export const resolveApiBaseUrl = (
+  configuredUrl: string | undefined,
+  isDevelopment: boolean
+) => isDevelopment ? "" : configuredUrl;
+
+const API_URL = resolveApiBaseUrl(
+  import.meta.env.VITE_API_URL,
+  import.meta.env.DEV
+);
 
 // Auth configuration
 let getAuthToken: () => Promise<string | null> = async () => null;
@@ -66,6 +74,34 @@ const createQueryString = (params?: Record<string, string | number | boolean | n
 };
 
 // Customer API
+export const businessesApi = {
+  list: () =>
+    apiRequest<{ businesses: any[]; defaultBusinessId: string | null }>(
+      "/api/businesses"
+    ),
+  create: (data: any) =>
+    apiRequest<{ businessId: string }>("/api/businesses", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  regenerateCode: (id: string) =>
+    apiRequest<{ connectCode: string }>(`/api/businesses/${id}/code/regenerate`, { method: "POST" }),
+  update: (id: string, data: any) =>
+    apiRequest(`/api/businesses/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  setDefault: (id: string) =>
+    apiRequest(`/api/businesses/${id}/default`, { method: "POST" }),
+  archive: (id: string, archived = true) =>
+    apiRequest(`/api/businesses/${id}/archive`, {
+      method: "POST",
+      body: JSON.stringify({ archived }),
+    }),
+  delete: (id: string) =>
+    apiRequest(`/api/businesses/${id}`, { method: "DELETE" }),
+};
+
 export const customersApi = {
   list: (search?: string) => apiRequest<{ customers: any[] }>(`/api/customers${search ? `?search=${encodeURIComponent(search)}` : ""}`),
   get: (id: string) => apiRequest<{ customer: any }>(`/api/customers/${id}`),
@@ -101,6 +137,16 @@ export const invoicesApi = {
     method: "PUT",
     body: JSON.stringify(data),
   }),
+  send: (id: string) =>
+    apiRequest<{ sentAt: string; recipientBusinessName: string }>(`/api/invoices/${id}/send`, { method: "POST" }),
+  inbox: (params?: { cursor?: string | null; limit?: number }) => {
+    const query = createQueryString(params as Record<string, string | number | null | undefined>);
+    return apiRequest<{ invoices: any[]; cursor?: string; isDone: boolean }>(`/api/invoices/inbox${query}`);
+  },
+  inboxCount: () => apiRequest<{ count: number }>("/api/invoices/inbox/count"),
+  getReceived: (id: string) => apiRequest<{ invoice: any }>(`/api/invoices/inbox/${id}`),
+  markReceivedPaid: (id: string) =>
+    apiRequest(`/api/invoices/inbox/${id}/paid`, { method: "POST" }),
   updateStatus: (id: string, status: string) => apiRequest(`/api/invoices/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
@@ -136,6 +182,28 @@ export const paymentsApi = {
   }),
 };
 
+// Connections between businesses (share a code, invoice each other in-app).
+export const connectionsApi = {
+  connect: (code: string, businessId?: string) =>
+    apiRequest<{ connectionId: string; customerId: string; businessName: string; alreadyConnected: boolean }>(
+      "/api/connections",
+      { method: "POST", body: JSON.stringify({ code, businessId }) }
+    ),
+  list: () =>
+    apiRequest<{
+      connections: Array<{
+        connectionId: string;
+        status: "active" | "revoked";
+        myBusinessId: string;
+        myBusinessName: string;
+        otherBusinessId: string;
+        otherBusinessName: string;
+        myCustomerId: string;
+      }>;
+    }>("/api/connections"),
+  revoke: (id: string) => apiRequest(`/api/connections/${id}`, { method: "DELETE" }),
+};
+
 // Dashboard API
 export const dashboardApi = {
   getMetrics: () => apiRequest<{ kpisByType: Record<string, any>; totals: any; currency: string }>("/api/dashboard/metrics"),
@@ -151,27 +219,77 @@ export const usersApi = {
   }),
 };
 
+// Mirrors invoiceProposalSchema in apps/api/src/lib/ai/schemas.ts. The server
+// re-validates on confirm, so this type is for editor support, not trust.
+export interface InvoiceProposalLineItem {
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+}
+
+export interface InvoiceProposal {
+  /** The sender, when the user named one. Omitted means the account default. */
+  businessName?: string;
+  customerName: string;
+  currency: string;
+  issueDate?: string;
+  dueDate?: string;
+  lineItems: InvoiceProposalLineItem[];
+  taxCents?: number;
+  discountCents?: number;
+  note?: string;
+}
+
+export const proposalTotalCents = (proposal: InvoiceProposal) => {
+  const subtotal = proposal.lineItems.reduce(
+    (sum, item) => sum + item.quantity * item.unitPriceCents,
+    0
+  );
+  return subtotal + (proposal.taxCents ?? 0) - (proposal.discountCents ?? 0);
+};
+
 export const chatApi = {
+  // One call per message. The assistant decides via tool calling whether this is
+  // a data question or an invoice request, and returns a proposal when it drafts
+  // one. Nothing is written until confirmInvoice is called.
   send: (data: { message: string; conversationId?: string | null }) =>
-    apiRequest<{ conversationId: string; message: string }>("/api/ai/chat", {
-      method: "POST",
-      body: JSON.stringify(data),
-    }),
-  createInvoice: (data: { message: string; conversationId?: string | null }) =>
     apiRequest<{
       conversationId: string;
-      created: boolean;
-      intent: "invoice" | "other";
       message: string;
-      invoice?: {
+      proposal?: InvoiceProposal;
+      /** Names resolved to ids server-side, so the editor can prefill directly. */
+      resolved?: {
+        businessId?: string;
+        customerId?: string;
+        /** Set when the match was not exact, so the UI can say what it picked. */
+        matchedCustomerName?: string;
+        matchedBusinessName?: string;
+        fuzzy?: boolean;
+      };
+    }>("/api/ai/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        message: data.message,
+        conversationId: data.conversationId ?? undefined,
+      }),
+    }),
+  confirmInvoice: (data: {
+    conversationId: string;
+    proposal: InvoiceProposal;
+    /** The ids shown on the draft card, so the invoice matches what was reviewed. */
+    resolved?: { businessId?: string; customerId?: string };
+  }) =>
+    apiRequest<{
+      conversationId: string;
+      message: string;
+      invoice: {
         id: string;
         invoiceNumber: string;
         customerName: string;
-        title: string;
         totalCents: number;
         currency: string;
       };
-    }>("/api/ai/invoice", {
+    }>("/api/ai/invoice/confirm", {
       method: "POST",
       body: JSON.stringify(data),
     }),

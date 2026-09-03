@@ -1,3 +1,5 @@
+import { EmptyState } from "./components/EmptyState";
+
 export type WidgetType = "kpi_outstanding" | "kpi_due" | "kpi_overdue" | "kpi_paid" | "kpi_month_revenue" | "kpi_transactions" | "kpi_avg_transaction" | "kpi_forecast_next" | "recent_invoices" | "revenue_trend";
 
 export const WIDGET_LABELS: Record<WidgetType, string> = {
@@ -33,63 +35,57 @@ export interface WidgetProps {
   userCurrency: string;
 }
 
-export function KPIWidget({ label, value, trend, icon, onClick, isClickable }: { label: string, value: string, trend: string, icon: React.ReactNode, onClick?: () => void, isClickable?: boolean }) {
+export type KpiTone = "info" | "success" | "warning" | "danger" | "brand";
+
+/** "+0%" is not good news — only a real move gets a colour. */
+function deltaClass(trend: string) {
+  const n = parseFloat(trend.replace(/[^0-9.+-]/g, ""));
+  if (!Number.isFinite(n) || n === 0) return "";
+  return n > 0 ? "kpi-delta-pill--up" : "kpi-delta-pill--down";
+}
+
+export function KPIWidget({
+  label,
+  value,
+  trend,
+  icon,
+  tone = "info",
+  onClick,
+  isClickable,
+}: {
+  label: string;
+  value: string;
+  trend: string;
+  icon: React.ReactNode;
+  tone?: KpiTone;
+  onClick?: () => void;
+  isClickable?: boolean;
+}) {
   return (
-    <div 
+    <div
       className={`card kpi-card ${isClickable ? "clickable" : ""}`}
-      style={{ 
-        cursor: isClickable ? 'pointer' : 'default',
-        height: '100%',
-        position: 'relative',
-        overflow: 'hidden'
-      }}
+      style={{ height: "100%" }}
       onClick={onClick}
+      role={isClickable ? "button" : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      onKeyDown={isClickable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } } : undefined}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-        <h3 style={{ 
-          color: "var(--text-secondary)", 
-          fontSize: "0.85rem", 
-          fontWeight: 500, 
-          margin: 0,
-        }}>
-          {label}
-        </h3>
-        {icon && <div style={{ opacity: 0.7, transform: 'scale(0.9)' }}>{icon}</div>}
+      <div className="kpi-head">
+        <h3 className="kpi-label">{label}</h3>
+        {icon && <div className={`kpi-icon kpi-icon--${tone}`}>{icon}</div>}
       </div>
 
-      <div style={{ marginTop: 'auto' }}>
-        <span style={{ 
-          fontSize: "2rem", 
-          fontWeight: 700, 
-          letterSpacing: '-0.03em',
-          lineHeight: 1.1,
-          display: 'block',
-          marginBottom: '0.25rem'
-        }}>
-          {value}
-        </span>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-           <span style={{ 
-            fontSize: "0.75rem", 
-            color: trend.includes("+") ? "var(--text-success)" : trend.includes("-") ? "var(--text-error)" : "var(--text-secondary)",
-            fontWeight: 600,
-            background: trend.includes("+") ? "var(--bg-success)" : trend.includes("-") ? "var(--bg-error)" : "var(--bg-subtle)",
-            padding: '2px 6px',
-            borderRadius: '4px'
-          }}>
-            {trend}
-          </span>
-          <span style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}>
-            from last month
-          </span>
-        </div>
+      <span className="kpi-value">{value}</span>
+
+      <div className="kpi-delta">
+        <span className={`kpi-delta-pill ${deltaClass(trend)}`}>{trend}</span>
+        <span>vs last month</span>
       </div>
     </div>
   );
 }
 
-export function RecentInvoicesWidget({ invoices, selectedInvoices = [], toggleSelection, toggleSelectAll, onNewInvoice, onDownloadSelected, onViewInvoice, onEditInvoice, userCurrency }: WidgetProps) {
+export function RecentInvoicesWidget({ invoices, selectedInvoices = [], toggleSelection, toggleSelectAll, onNewInvoice, onDownloadSelected, onViewInvoice, onEditInvoice }: WidgetProps) {
   const fmtCurrency = (cents: number, currency: string) => {
     return new Intl.NumberFormat("en-US", {
       style: "currency",
@@ -98,9 +94,12 @@ export function RecentInvoicesWidget({ invoices, selectedInvoices = [], toggleSe
   };
 
   return (
-    <div className="card" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <div className="card" style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       <div className="card-header">
-        <h2>Recent Invoices</h2>
+        <div>
+          <span className="eyebrow">Latest activity</span>
+          <h2 style={{ margin: "0.2rem 0 0" }}>Recent invoices</h2>
+        </div>
         <div style={{ display: "flex", gap: "0.5rem" }}>
           {selectedInvoices.length > 0 && onDownloadSelected ? (
             <button className="secondaryButton" onClick={onDownloadSelected}>
@@ -118,119 +117,181 @@ export function RecentInvoicesWidget({ invoices, selectedInvoices = [], toggleSe
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
-              New Invoice
+              New invoice
             </button>
           )}
         </div>
       </div>
 
-      <div className="table-container" style={{ flex: 1, overflow: 'auto' }}>
-        <table className="table">
-          <thead>
-            <tr>
-              <th style={{ width: "40px" }}>
-                <input 
-                  type="checkbox" 
-                  checked={invoices.length > 0 && selectedInvoices.length === invoices.length}
-                  onChange={toggleSelectAll}
-                />
-              </th>
-              <th>Invoice</th>
-              <th>Client</th>
-              <th>Date</th>
-              <th>Amount</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((invoice) => (
-              <tr key={invoice._id}>
-                <td>
-                  <input 
-                    type="checkbox" 
-                    checked={selectedInvoices.includes(invoice._id)}
-                    onChange={() => toggleSelection && toggleSelection(invoice._id)}
-                  />
-                </td>
-                <td>{invoice.invoiceNumber}</td>
-                <td>{invoice.customerName || "Unknown"}</td>
-                <td>{invoice.issueDate}</td>
-                <td>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
-                <td>
-                  <span className={`status-pill ${invoice.statusClass}`}>
-                    {invoice.statusLabel}
-                  </span>
-                </td>
-                <td>
-                  <div className="table-actions">
-                    <button 
-                      className="ghostButton" 
-                      style={{ padding: "0.25rem 0.5rem", fontSize: "0.8rem" }}
-                      onClick={() => onViewInvoice && onViewInvoice(invoice._id)}
-                    >
-                      View
-                    </button>
-                    <button 
-                      className="ghostButton" 
-                      style={{ padding: "0.25rem 0.5rem", fontSize: "0.8rem" }}
-                      onClick={() => onEditInvoice && onEditInvoice(invoice._id)}
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {invoices.length === 0 && (
+      {invoices.length === 0 ? (
+        <EmptyState
+          icon="tram"
+          title="Nothing on the road yet"
+          body="Your first invoice will show up here the moment you send it."
+          action={onNewInvoice && (
+            <button className="primaryButton" onClick={onNewInvoice}>Create your first invoice</button>
+          )}
+        />
+      ) : (
+        <div className="table-container" style={{ flex: 1, overflow: "auto" }}>
+          <table className="table">
+            <thead>
               <tr>
-                <td colSpan={7} style={{ textAlign: "center", padding: "2rem", color: "var(--text-secondary)" }}>
-                  No invoices found. Create one to get started.
-                </td>
+                <th style={{ width: "40px" }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Select all invoices"
+                    checked={invoices.length > 0 && selectedInvoices.length === invoices.length}
+                    onChange={toggleSelectAll}
+                  />
+                </th>
+                <th>Invoice</th>
+                <th>Client</th>
+                <th>Date</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {invoices.map((invoice) => (
+                <tr key={invoice._id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${invoice.invoiceNumber}`}
+                      checked={selectedInvoices.includes(invoice._id)}
+                      onChange={() => toggleSelection && toggleSelection(invoice._id)}
+                    />
+                  </td>
+                  <td className="td-num">{invoice.invoiceNumber}</td>
+                  <td style={{ fontWeight: 500 }}>{invoice.customerName || "Unknown"}</td>
+                  <td className="td-num" style={{ color: "var(--text-secondary)" }}>{invoice.issueDate}</td>
+                  <td className="td-num" style={{ fontWeight: 500 }}>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
+                  <td>
+                    <span className={`status-pill ${invoice.statusClass}`}>
+                      {invoice.statusLabel}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="table-actions">
+                      <button
+                        className="ghostButton"
+                        style={{ padding: "0.25rem 0.5rem", fontSize: "0.8rem" }}
+                        onClick={() => onViewInvoice && onViewInvoice(invoice._id)}
+                      >
+                        View
+                      </button>
+                      <button
+                        className="ghostButton"
+                        style={{ padding: "0.25rem 0.5rem", fontSize: "0.8rem" }}
+                        onClick={() => onEditInvoice && onEditInvoice(invoice._id)}
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
 
-export function RevenueTrendWidget({ metrics, onClick, isClickable }: { metrics: any; onClick?: () => void; isClickable?: boolean }) {
-  // Mock trend data if not available (since metrics might not have full history yet)
-  // In a real app, we'd pass the full analytics data here.
-  
+export function RevenueTrendWidget({
+  chartData = [],
+  maxRevenue = 1,
+  trend,
+  onClick,
+  isClickable,
+}: {
+  chartData?: Array<{ month: string; revenue: number }>;
+  maxRevenue?: number;
+  trend?: string;
+  onClick?: () => void;
+  isClickable?: boolean;
+}) {
+  // Same geometry as the full RevenueAnalytics chart, scaled to the widget's
+  // 300x100 viewBox. Points come from the monthly series the analytics query
+  // already returns, so an empty account draws nothing rather than a mock curve.
+  const hasRevenue = chartData.some((d) => d.revenue > 0);
+  const width = 300;
+  const height = 100;
+  const getX = (i: number) => (i * width) / Math.max(chartData.length - 1, 1);
+  const getY = (revenue: number) => height - (revenue / Math.max(maxRevenue, 1)) * (height - 10);
+
+  const points = chartData.map((d, i) => ({ x: getX(i), y: getY(d.revenue) }));
+  const linePath = points.length
+    ? points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ")
+    : "";
+  const areaPath = points.length
+    ? `${linePath} V${height} H${points[0].x} Z`
+    : "";
+
+  const isDown = trend?.startsWith("-") ?? false;
+
   return (
-    <div 
-      className={`card ${isClickable ? "clickable" : ""}`} 
-      style={{ 
-        height: '100%', 
-        display: 'flex', 
-        flexDirection: 'column',
-        cursor: isClickable ? 'pointer' : 'default',
-        padding: 0, // Reset padding to allow chart to bleed
-        overflow: 'hidden'
+    <div
+      className={`card ${isClickable ? "clickable" : ""}`}
+      style={{
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        padding: 0,
+        overflow: "hidden",
       }}
       onClick={onClick}
     >
-      <div style={{ padding: '1.25rem 1.25rem 0 1.25rem' }}>
-        <h2 style={{ fontSize: '1rem', fontWeight: 600, margin: 0 }}>Revenue Trend</h2>
-        <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0 0' }}>
-          Revenue is trending <span style={{ color: 'var(--text-success)', fontWeight: 600 }}>up by 12%</span>
+      <div style={{ padding: "1.25rem 1.25rem 0 1.25rem" }}>
+        <span className="eyebrow">Last 12 months</span>
+        <h2 style={{ margin: "0.2rem 0 0" }}>Revenue trend</h2>
+        <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", margin: "0.35rem 0 0 0" }}>
+          {!hasRevenue ? (
+            "No revenue recorded yet"
+          ) : trend ? (
+            <>
+              Trending{" "}
+              <span style={{ color: isDown ? "var(--text-error)" : "var(--text-success)", fontWeight: 600 }}>
+                {isDown ? "down" : "up"} {trend.replace(/^[+-]/, "")}
+              </span>{" "}
+              this month
+            </>
+          ) : (
+            "Monthly revenue"
+          )}
         </p>
       </div>
-      
-      <div style={{ flex: 1, position: 'relative', minHeight: '120px', marginTop: '1rem' }}>
-         <svg width="100%" height="100%" viewBox="0 0 300 100" preserveAspectRatio="none" style={{ display: 'block' }}>
-           <defs>
-             <linearGradient id="trendGradient" x1="0" x2="0" y1="0" y2="1">
-               <stop offset="0%" stopColor="var(--accent-blue)" stopOpacity="0.2" />
-               <stop offset="100%" stopColor="var(--accent-blue)" stopOpacity="0" />
-             </linearGradient>
-           </defs>
-           <path d="M0,80 C50,80 50,60 100,70 C150,80 150,40 200,50 C250,60 250,20 300,10 V100 H0 Z" fill="url(#trendGradient)" />
-           <path d="M0,80 C50,80 50,60 100,70 C150,80 150,40 200,50 C250,60 250,20 300,10" fill="none" stroke="var(--accent-blue)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
-         </svg>
+
+      <div style={{ flex: 1, position: "relative", minHeight: "120px", marginTop: "1rem" }}>
+        {hasRevenue ? (
+          <svg width="100%" height="100%" viewBox="0 0 300 100" preserveAspectRatio="none" style={{ display: "block" }}>
+            <defs>
+              <linearGradient id="trendGradient" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--cobalt)" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="var(--cobalt)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <path d={areaPath} fill="url(#trendGradient)" />
+            <path d={linePath} fill="none" stroke="var(--cobalt)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+          </svg>
+        ) : (
+          <div
+            style={{
+              height: "100%",
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "center",
+              color: "var(--text-tertiary)",
+              fontSize: "0.8125rem",
+              paddingBottom: "1.1rem",
+            }}
+          >
+            Record a payment to see your trend
+          </div>
+        )}
       </div>
     </div>
   );

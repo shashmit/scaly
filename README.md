@@ -27,8 +27,8 @@ Built with a high-performance modern stack:
   - Clerk (Authentication)
   - React Hook Form + Zod
 - **AI & Logic**:
-  - Vercel AI SDK
-  - OpenAI Integration
+  - Vercel AI SDK (tool calling + zod-validated structured output)
+  - OpenRouter (provider-agnostic model access)
 
 ## 📂 Project Structure
 
@@ -57,7 +57,8 @@ This project is a monorepo managed by Bun workspaces:
 2. **Environment Setup**:
    - Configure `.env.local` for `apps/web` with Clerk publishable key and Convex
      URL.
-   - Configure `.env` for `apps/api` with OpenAI API key and Clerk secret key.
+   - Configure `.env` for `apps/api` — see `apps/api/.env.example`. Needs
+     `CONVEX_URL`, Clerk keys, and `OPENROUTER_API_KEY` for the AI routes.
    - Initialize Convex with `bunx convex dev`.
 
 3. **Run Development Servers**:

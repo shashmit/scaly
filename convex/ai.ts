@@ -1,16 +1,17 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { requireUser } from "./lib/auth";
 
 export const listChatRuns = query({
   args: {
-    userId: v.id("users"),
     conversationId: v.string(),
   },
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
     return await ctx.db
       .query("aiRuns")
       .withIndex("by_user_conversation", (q) =>
-        q.eq("userId", args.userId).eq("conversationId", args.conversationId)
+        q.eq("userId", user._id).eq("conversationId", args.conversationId)
       )
       .order("asc")
       .collect();
@@ -19,7 +20,6 @@ export const listChatRuns = query({
 
 export const createChatRun = mutation({
   args: {
-    userId: v.id("users"),
     conversationId: v.string(),
     model: v.string(),
     input: v.string(),
@@ -29,8 +29,10 @@ export const createChatRun = mutation({
     error: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
     return await ctx.db.insert("aiRuns", {
       ...args,
+      userId: user._id,
       kind: "chat",
     });
   },

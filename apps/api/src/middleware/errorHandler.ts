@@ -26,7 +26,16 @@ export function errorHandler(
     });
   }
 
-  // Convex errors
+  // A Convex function threw on purpose (ownership, validation, a business
+  // rule). The useful sentence is after "Uncaught Error:"; the request id and
+  // stack around it are noise to the person reading the toast. These are the
+  // caller's mistake, so 400, not 500.
+  const ruleError = /Uncaught Error: ([^\n]+)/.exec(err.message);
+  if (ruleError) {
+    return res.status(400).json({ error: ruleError[1].trim() });
+  }
+
+  // Convex infrastructure errors
   if (err.message.includes("Convex")) {
     return res.status(502).json({
       error: "Backend service error",

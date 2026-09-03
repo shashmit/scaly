@@ -1,6 +1,5 @@
 import { Router } from "express";
 import { z } from "zod";
-import { convexClient } from "../lib/convex";
 import { ApiError } from "../middleware/errorHandler";
 import { UserRequest } from "../middleware/validateUserContext";
 import { api } from "../../../../convex/_generated/api";
@@ -18,6 +17,11 @@ const createCustomerSchema = z.object({
   gstNumber: z.string().optional(),
   paymentTermsDays: z.number().int().positive().optional(),
   currency: z.string().length(3).optional(),
+  // Whether each address prints on the invoice. Absent means show.
+  showBillingAddress: z.boolean().optional(),
+  showShippingAddress: z.boolean().optional(),
+  // Free-text extra details printed under Bill To on the invoice.
+  message: z.string().max(800).optional(),
 });
 
 const updateCustomerSchema = createCustomerSchema.partial();
@@ -26,8 +30,7 @@ const updateCustomerSchema = createCustomerSchema.partial();
 router.get("/", async (req: UserRequest, res, next) => {
   try {
     const search = req.query.search as string | undefined;
-    const customers = await convexClient.query(api.customers.list, {
-      userId: req.userId! as Id<"users">,
+    const customers = await req.convex!.query(api.customers.list, {
       search,
     });
     res.json({ customers });
@@ -39,9 +42,8 @@ router.get("/", async (req: UserRequest, res, next) => {
 // Get customer by ID
 router.get("/:id", async (req: UserRequest, res, next) => {
   try {
-    const customer = await convexClient.query(api.customers.get, {
+    const customer = await req.convex!.query(api.customers.get, {
       customerId: req.params.id as any,
-      userId: req.userId! as Id<"users">,
     });
     
     if (!customer) {
@@ -59,8 +61,7 @@ router.post("/", async (req: UserRequest, res, next) => {
   try {
     const data = createCustomerSchema.parse(req.body);
     
-    const customerId = await convexClient.mutation(api.customers.create, {
-      userId: req.userId! as Id<"users">,
+    const customerId = await req.convex!.mutation(api.customers.create, {
       ...data,
     });
     
@@ -79,9 +80,8 @@ router.patch("/:id", async (req: UserRequest, res, next) => {
   try {
     const data = updateCustomerSchema.parse(req.body);
     
-    await convexClient.mutation(api.customers.update, {
+    await req.convex!.mutation(api.customers.update, {
       customerId: req.params.id as any,
-      userId: req.userId! as Id<"users">,
       ...data,
     });
     
@@ -98,9 +98,8 @@ router.patch("/:id", async (req: UserRequest, res, next) => {
 // Delete customer
 router.delete("/:id", async (req: UserRequest, res, next) => {
   try {
-    await convexClient.mutation(api.customers.remove, {
+    await req.convex!.mutation(api.customers.remove, {
       customerId: req.params.id as any,
-      userId: req.userId! as Id<"users">,
     });
     
     res.json({ message: "Customer deleted successfully" });

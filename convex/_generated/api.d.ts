@@ -8,11 +8,19 @@
  * @module
  */
 
+import type * as actions_rates from "../actions/rates.js";
 import type * as ai from "../ai.js";
+import type * as businesses from "../businesses.js";
+import type * as connections from "../connections.js";
 import type * as crons from "../crons.js";
 import type * as customers from "../customers.js";
 import type * as http from "../http.js";
 import type * as invoices from "../invoices.js";
+import type * as lib_auth from "../lib/auth.js";
+import type * as lib_connectCode from "../lib/connectCode.js";
+import type * as lib_invoiceNumber from "../lib/invoiceNumber.js";
+import type * as lib_svix from "../lib/svix.js";
+import type * as migrations from "../migrations.js";
 import type * as payments from "../payments.js";
 import type * as rates from "../rates.js";
 import type * as recurring from "../recurring.js";
@@ -25,11 +33,19 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  "actions/rates": typeof actions_rates;
   ai: typeof ai;
+  businesses: typeof businesses;
+  connections: typeof connections;
   crons: typeof crons;
   customers: typeof customers;
   http: typeof http;
   invoices: typeof invoices;
+  "lib/auth": typeof lib_auth;
+  "lib/connectCode": typeof lib_connectCode;
+  "lib/invoiceNumber": typeof lib_invoiceNumber;
+  "lib/svix": typeof lib_svix;
+  migrations: typeof migrations;
   payments: typeof payments;
   rates: typeof rates;
   recurring: typeof recurring;

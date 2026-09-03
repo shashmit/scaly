@@ -1,14 +1,15 @@
 import { useState, useEffect } from "react";
-import { invoicesApi, dashboardApi, customersApi, configureAuth, usersApi, chatApi } from "./lib/api";
-import { 
-  SignedIn, 
-  SignedOut, 
-  SignInButton, 
-  UserButton, 
-  useAuth, 
+import { Routes, Route, Navigate } from "react-router-dom";
+import { invoicesApi, dashboardApi, customersApi, configureAuth, usersApi, chatApi, proposalTotalCents, type InvoiceProposal } from "./lib/api";
+import {
+  SignedIn,
+  SignedOut,
+  useClerk,
+  useAuth,
 } from "@clerk/clerk-react";
 
 import { ViewInvoice } from "./ViewInvoice";
+import type { InvoicePrefill } from "./CreateInvoice";
 import { InvoiceHistory } from "./InvoiceHistory";
 import { generateInvoicePDF } from "./lib/pdf";
 import { RevenueAnalytics } from "./RevenueAnalytics";
@@ -24,9 +25,20 @@ import { Sidebar } from './components/Sidebar';
 import { Loader } from './components/Loader';
 import { useFeedback } from "./components/Feedback";
 import { CreateInvoice } from "./CreateInvoice";
-import { SettingsModal } from "./SettingsModal";
+import { Settings } from "./Settings";
+import { Inbox } from "./Inbox";
+import { Document } from "./Document";
 import { RecurringInvoices } from "./RecurringInvoices";
 import { Customers } from "./Customers";
+import { Landing } from "./landing/Landing";
+
+export function shouldShowDashboardCustomization(view: string, selectedInvoiceId: string | null) {
+  return view !== "view" || !selectedInvoiceId;
+}
+
+export function shouldShowFloatingChat(view: string) {
+  return view !== "create" && view !== "edit";
+}
 
 export function App() {
   useEffect(() => {
@@ -37,33 +49,49 @@ export function App() {
   }, []);
 
   return (
-    <>
-      <SignedIn>
-        <Dashboard />
-      </SignedIn>
-      <SignedOut>
-        <div className="auth-screen">
-          <div className="auth-card">
-            <h1>Welcome to Scaly</h1>
-            <p className="text-muted">Sign in to manage your invoices</p>
-          <SignInButton mode="modal">
-            <button className="primaryButton">Sign In</button>
-          </SignInButton>
-          </div>
-        </div>
-      </SignedOut>
-    </>
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <>
+            <SignedIn>
+              <Navigate to="/dashboard" replace />
+            </SignedIn>
+            <SignedOut>
+              <Landing />
+            </SignedOut>
+          </>
+        }
+      />
+      <Route
+        path="/dashboard/*"
+        element={
+          <>
+            <SignedIn>
+              <Dashboard />
+            </SignedIn>
+            <SignedOut>
+              <Navigate to="/" replace />
+            </SignedOut>
+          </>
+        }
+      />
+      {/* Public on purpose: the manual is useful before you have an account,
+          and it's the page you send someone when sharing a connect code. */}
+      <Route path="/document" element={<Document />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
 
 function Dashboard() {
   const { getToken, isLoaded } = useAuth();
+  const clerk = useClerk();
   const { showLoading, updateToast, showConfirm, showAlert } = useFeedback();
   
-  const [view, setView] = useState<"list" | "create" | "view" | "edit" | "analytics" | "recurring" | "history" | "customers">("list");
+  const [view, setView] = useState<"list" | "create" | "view" | "edit" | "analytics" | "recurring" | "history" | "customers" | "settings" | "inbox">("list");
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([]);
-  const [showSettings, setShowSettings] = useState(false);
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const storedTheme = localStorage.getItem("scalyTheme");
@@ -79,8 +107,15 @@ function Dashboard() {
   const [customers, setCustomers] = useState<any[]>([]);
   const [dashboardKpisByType, setDashboardKpisByType] = useState<Record<string, any>>({});
   const [analyticsKpisByType, setAnalyticsKpisByType] = useState<Record<string, any>>({});
+  // The monthly revenue series behind the Revenue Trend widget. Same payload the
+  // analytics view uses, so the widget and that view can't disagree.
+  const [revenueChart, setRevenueChart] = useState<{
+    chartData: Array<{ month: string; revenue: number }>;
+    maxChartRevenue: number;
+  }>({ chartData: [], maxChartRevenue: 1 });
   const [userCurrency, setUserCurrency] = useState("USD");
   const [userName, setUserName] = useState("");
+  const [inboxCount, setInboxCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [chatInput, setChatInput] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
@@ -88,6 +123,16 @@ function Dashboard() {
     id: string;
     role: "user" | "assistant";
     content: string;
+    // Set while an AI-drafted invoice is awaiting the user's confirmation.
+    proposal?: InvoiceProposal;
+    resolved?: {
+      businessId?: string;
+      customerId?: string;
+      matchedCustomerName?: string;
+      matchedBusinessName?: string;
+      fuzzy?: boolean;
+    };
+    // Set once an invoice actually exists.
     actions?: {
       invoiceId: string;
       invoiceNumber: string;
@@ -97,14 +142,20 @@ function Dashboard() {
       currency: string;
     };
   }>>([]);
+  const [confirmingProposal, setConfirmingProposal] = useState<string | null>(null);
+  // A chat draft on its way into the invoice editor.
+  const [invoicePrefill, setInvoicePrefill] = useState<InvoicePrefill | null>(null);
   const [chatConversationId, setChatConversationId] = useState<string | null>(null);
   const [chatSending, setChatSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    configureAuth(
-      async () => await getToken()
-    );
+    // Must be the "convex" JWT template, not the default session token: the API
+    // forwards this exact token to Convex, which verifies it against
+    // convex/auth.config.ts (applicationID "convex" -> aud claim "convex").
+    // Every Convex function derives the user from it, so no user id is ever sent
+    // by the client.
+    configureAuth(async () => await getToken({ template: "convex" }));
   }, [getToken]);
 
   useEffect(() => {
@@ -138,6 +189,15 @@ function Dashboard() {
     }
   }, [isLoaded]);
 
+  const refreshInboxCount = async () => {
+    try {
+      const res = await invoicesApi.inboxCount();
+      setInboxCount(res.count);
+    } catch {
+      // Count is decoration; never block the dashboard on it.
+    }
+  };
+
   const loadData = async () => {
     try {
       setLoading(true);
@@ -155,7 +215,12 @@ function Dashboard() {
       setCustomers(customersRes.customers || []);
       setDashboardKpisByType(metricsRes.kpisByType || {});
       setAnalyticsKpisByType(analyticsRes.analyticsKpisByType || {});
+      setRevenueChart({
+        chartData: analyticsRes.chartData || [],
+        maxChartRevenue: analyticsRes.maxChartRevenue || 1,
+      });
       setUserName(userRes.user?.name || "");
+      refreshInboxCount();
       
       // Prioritize currency returned by metrics API as it represents the actual calculated values
       if (metricsRes.currency) {
@@ -180,6 +245,7 @@ function Dashboard() {
 
   const handleNewInvoice = () => {
     setSelectedInvoiceId(null);
+    setInvoicePrefill(null);
     setView("create");
   };
 
@@ -201,71 +267,131 @@ function Dashboard() {
     });
     setChatSending(true);
     try {
-      const invoiceResponse = await chatApi.createInvoice({
+      const response = await chatApi.send({
         message: trimmed,
-        conversationId: chatConversationId ?? undefined,
+        conversationId: chatConversationId,
       });
-      if (invoiceResponse.intent === "other") {
-        const response = await chatApi.send({
-          message: trimmed,
-          conversationId: invoiceResponse.conversationId,
-        });
-        const assistantMessage = {
-          id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-          role: "assistant" as const,
-          content: response.message,
-        };
-        setChatMessages(prev => [...prev, assistantMessage]);
-        setChatConversationId(response.conversationId);
-        localStorage.setItem("scalyChatConversationId", response.conversationId);
-        updateToast(toastId, {
-          variant: "success",
-          title: "Response ready",
-          message: "Scaly Assistant replied.",
-          duration: 2000,
-          persist: false,
-        });
-      } else {
-        const assistantMessage = {
-          id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-          role: "assistant" as const,
-          content: invoiceResponse.message,
-          actions: invoiceResponse.invoice
-            ? {
-                invoiceId: invoiceResponse.invoice.id,
-                invoiceNumber: invoiceResponse.invoice.invoiceNumber,
-                customerName: invoiceResponse.invoice.customerName,
-                title: invoiceResponse.invoice.title,
-                totalCents: invoiceResponse.invoice.totalCents,
-                currency: invoiceResponse.invoice.currency,
-              }
-            : undefined,
-        };
-        setChatMessages(prev => [...prev, assistantMessage]);
-        setChatConversationId(invoiceResponse.conversationId);
-        localStorage.setItem("scalyChatConversationId", invoiceResponse.conversationId);
-        updateToast(toastId, {
-          variant: invoiceResponse.created ? "success" : "warning",
-          title: invoiceResponse.created ? "Invoice created" : "Missing details",
-          message: invoiceResponse.created ? "Invoice is ready." : invoiceResponse.message,
-          duration: 2500,
-          persist: false,
-        });
-        if (invoiceResponse.created) {
-          loadData();
-        }
-      }
-    } catch (err) {
+      setChatMessages(prev => [...prev, {
+        id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        role: "assistant" as const,
+        content: response.message,
+        proposal: response.proposal,
+        resolved: response.resolved,
+      }]);
+      setChatConversationId(response.conversationId);
+      localStorage.setItem("scalyChatConversationId", response.conversationId);
+      updateToast(toastId, {
+        variant: response.proposal ? "warning" : "success",
+        title: response.proposal ? "Invoice drafted" : "Response ready",
+        message: response.proposal
+          ? "Review the draft and confirm to create it."
+          : "Scaly Assistant replied.",
+        duration: 2500,
+        persist: false,
+      });
+    } catch (err: any) {
       updateToast(toastId, {
         variant: "error",
         title: "Chat failed",
-        message: "Unable to send message.",
+        message: err?.message || "Unable to send message.",
         duration: 3500,
         persist: false,
       });
     } finally {
       setChatSending(false);
     }
+  };
+
+  /**
+   * Opens the editor with everything the assistant extracted already in place,
+   * instead of creating the invoice outright. The From/To sides come from the
+   * ids the server resolved, so the two are never swapped.
+   */
+  const handleEditProposal = (
+    proposal: InvoiceProposal,
+    resolved?: { businessId?: string; customerId?: string }
+  ) => {
+    setInvoicePrefill({
+      businessId: resolved?.businessId,
+      customerId: resolved?.customerId,
+      currency: proposal.currency,
+      issueDate: proposal.issueDate,
+      dueDate: proposal.dueDate,
+      note: proposal.note,
+      lineItems: proposal.lineItems,
+    });
+    setSelectedInvoiceId(null);
+    setView("create");
+    setChatOpen(false);
+  };
+
+  const handleConfirmProposal = async (
+    messageId: string,
+    proposal: InvoiceProposal,
+    resolved?: { businessId?: string; customerId?: string }
+  ) => {
+    if (!chatConversationId || confirmingProposal) return;
+    setConfirmingProposal(messageId);
+    const toastId = showLoading({
+      title: "Creating invoice",
+      message: `Billing ${proposal.customerName}...`,
+    });
+    try {
+      const response = await chatApi.confirmInvoice({
+        conversationId: chatConversationId,
+        proposal,
+        // Bill exactly the row shown on the card, rather than re-matching here.
+        resolved: resolved && {
+          businessId: resolved.businessId,
+          customerId: resolved.customerId,
+        },
+      });
+      setChatMessages(prev =>
+        prev.map(message =>
+          message.id === messageId
+            ? {
+                ...message,
+                proposal: undefined,
+                content: response.message,
+                actions: {
+                  invoiceId: response.invoice.id,
+                  invoiceNumber: response.invoice.invoiceNumber,
+                  customerName: response.invoice.customerName,
+                  title: proposal.lineItems[0]?.description ?? "",
+                  totalCents: response.invoice.totalCents,
+                  currency: response.invoice.currency,
+                },
+              }
+            : message
+        )
+      );
+      await loadData();
+      updateToast(toastId, {
+        variant: "success",
+        title: "Invoice created",
+        message: `${response.invoice.invoiceNumber} is ready.`,
+        duration: 3000,
+        persist: false,
+      });
+    } catch (err: any) {
+      updateToast(toastId, {
+        variant: "error",
+        title: "Could not create invoice",
+        message: err?.message || "Please try again.",
+        duration: 4500,
+        persist: false,
+      });
+    } finally {
+      setConfirmingProposal(null);
+    }
+  };
+
+  const handleDiscardProposal = (messageId: string) => {
+    setChatMessages(prev =>
+      prev.map(message =>
+        message.id === messageId ? { ...message, proposal: undefined } : message
+      )
+    );
   };
 
   const handleChatDeleteInvoice = async (invoiceId: string) => {
@@ -336,7 +462,7 @@ function Dashboard() {
       for (const id of selectedInvoices) {
         const response = await invoicesApi.get(id);
         if (response.invoice) {
-          generateInvoicePDF(response.invoice);
+          await generateInvoicePDF(response.invoice);
         }
       }
       setSelectedInvoices([]);
@@ -419,6 +545,7 @@ function Dashboard() {
   };
 
   const isSplitView = view === "view" && selectedInvoiceId;
+  const showDashboardCustomization = shouldShowDashboardCustomization(view, selectedInvoiceId);
 
   const renderContent = () => {
     if (loading && !invoices.length) {
@@ -440,6 +567,7 @@ function Dashboard() {
       return (
         <CreateInvoice 
           invoiceId={selectedInvoiceId || undefined}
+          prefill={invoicePrefill || undefined}
           onCancel={() => {
             setView("list");
             setSelectedInvoiceId(null);
@@ -459,6 +587,7 @@ function Dashboard() {
             setSelectedInvoiceId(null);
             loadData();
           }}
+          onOpenAssistant={() => setChatOpen(true)}
         />
       );
     }
@@ -479,28 +608,38 @@ function Dashboard() {
       return <InvoiceHistory />;
     }
 
+    if (view === "inbox") {
+      return <Inbox onChanged={() => { refreshInboxCount(); loadData(); }} />;
+    }
+
+    if (view === "settings") {
+      return <Settings onSaved={loadData} theme={theme} onThemeChange={setTheme} />;
+    }
+
     // Default List/Dashboard View
     return (
       <>
         <header className="header">
           <div>
-            <p className="header-subtitle">{todayDate}</p>
-            <h1 className="header-title">{getGreeting()}, {userName || "there"}</h1>
+            <p className="header-subtitle">Overview · {todayDate}</p>
+            <h1 className="header-title">{getGreeting()}, <em>{userName || "there"}</em></h1>
           </div>
           <div className="header-actions">
-            <button onClick={() => setIsCustomizing(!isCustomizing)} className={isCustomizing ? "primaryButton" : "ghostButton"}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="7" height="7" />
-                <rect x="14" y="3" width="7" height="7" />
-                <rect x="14" y="14" width="7" height="7" />
-                <rect x="3" y="14" width="7" height="7" />
-              </svg>
-              {isCustomizing ? "Done" : "Customize"}
-            </button>
+            {showDashboardCustomization && (
+              <button onClick={() => setIsCustomizing(!isCustomizing)} className={isCustomizing ? "primaryButton" : "secondaryButton"}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="14" y="14" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                </svg>
+                {isCustomizing ? "Done" : "Customize"}
+              </button>
+            )}
           </div>
         </header>
 
-        {isCustomizing && (
+        {showDashboardCustomization && isCustomizing && (
           <div className="card widget-panel" style={{ marginBottom: '2rem' }}>
             <div className="card-header">
               <h3>Add/Remove Widgets</h3>
@@ -570,6 +709,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="warning"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-warning)' }}>
                            <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
@@ -588,6 +728,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="danger"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-error)' }}>
                            <circle cx="12" cy="12" r="10" />
@@ -608,6 +749,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="info"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-info)' }}>
                            <circle cx="12" cy="12" r="9" />
@@ -627,6 +769,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="success"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-success)' }}>
                            <polyline points="20 6 9 17 4 12" />
@@ -647,6 +790,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="info"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--accent-blue)' }}>
                            <path d="M12 2v20" />
@@ -666,6 +810,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="success"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-success)' }}>
                            <rect x="3" y="4" width="18" height="14" rx="2" />
@@ -686,6 +831,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="warning"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-warning)' }}>
                            <circle cx="12" cy="12" r="9" />
@@ -706,6 +852,7 @@ function Dashboard() {
                        label={kpi.label}
                        value={getKpiDisplayValue(kpi)}
                        trend={kpi.trend}
+                       tone="brand"
                        icon={(
                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-purple)' }}>
                            <path d="M3 3v18h18" />
@@ -719,10 +866,12 @@ function Dashboard() {
               if (widgetType === 'revenue_trend') {
                  return (
                    <div key={widgetType} className="col-span-2">
-                     <RevenueTrendWidget 
-                       metrics={null} 
-                       isClickable 
-                       onClick={() => setView("analytics")} 
+                     <RevenueTrendWidget
+                       chartData={revenueChart.chartData}
+                       maxRevenue={revenueChart.maxChartRevenue}
+                       trend={analyticsKpisByType.kpi_month_revenue?.trend}
+                       isClickable
+                       onClick={() => setView("analytics")}
                      />
                    </div>
                  );
@@ -755,23 +904,17 @@ function Dashboard() {
 
   return (
     <div className="app-container">
-      <Sidebar currentView={view} onChangeView={(v) => {
-         if (v === 'create') handleNewInvoice();
-         else if (v === 'settings') setShowSettings(true);
-         else setView(v as any);
-      }} />
+      <Sidebar
+        currentView={view}
+        inboxCount={inboxCount}
+        userName={userName}
+        onSignOut={() => clerk.signOut({ redirectUrl: '/' })}
+        onChangeView={(v) => {
+          if (v === 'create') handleNewInvoice();
+          else setView(v as any);
+        }}
+      />
       <main className="main-content">
-      {showSettings && (
-        <SettingsModal 
-          onClose={() => setShowSettings(false)} 
-          onSuccess={() => {
-            setShowSettings(false);
-            loadData();
-          }} 
-          theme={theme}
-          onThemeChange={setTheme}
-        />
-      )}
       {renderContent()}
       </main>
       {chatOpen && (
@@ -790,12 +933,95 @@ function Dashboard() {
               <div className="chat-sheet-main">
                 <div className="chat-messages chat-messages-card">
                   {chatMessages.length === 0 ? (
-                    <div className="empty-state">Start a conversation from the input below.</div>
+                    <div className="empty-state"><p className="empty-state-body">Ask for an invoice in plain words — "Bill Meridian 12 hours at $95" — and Scaly drafts it for you to approve.</p></div>
                   ) : (
                     chatMessages.map(message => (
                       <div key={message.id} className={`chat-message chat-message-${message.role}`}>
                         <div className="chat-message-bubble">
                           <div>{message.content}</div>
+                          {message.proposal && (
+                            <div className="mt-2 rounded-field border border-border bg-card p-3 text-sm text-foreground">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <span className="text-[0.7rem] font-semibold uppercase tracking-wider text-warning">
+                                  Draft — not yet created
+                                </span>
+                                <strong>
+                                  {message.proposal.businessName
+                                    ? `${message.proposal.businessName} → ${message.proposal.customerName}`
+                                    : message.proposal.customerName}
+                                </strong>
+                              </div>
+                              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                                {message.proposal.lineItems.map((item, index) => (
+                                  <li key={index} className="flex justify-between gap-4">
+                                    <span>
+                                      {item.description}
+                                      {item.quantity !== 1 ? ` × ${item.quantity}` : ""}
+                                    </span>
+                                    <span className="whitespace-nowrap">
+                                      {formatCurrency(
+                                        item.quantity * item.unitPriceCents,
+                                        message.proposal!.currency
+                                      )}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                              <div className="mt-2 flex justify-between border-t border-border pt-2">
+                                <span>Total</span>
+                                <strong>
+                                  {formatCurrency(
+                                    proposalTotalCents(message.proposal),
+                                    message.proposal.currency
+                                  )}
+                                </strong>
+                              </div>
+                              {message.proposal.dueDate && (
+                                <p className="mb-0 mt-1 text-xs text-muted-foreground">
+                                  Due {message.proposal.dueDate}
+                                </p>
+                              )}
+                              {/* A loose match is never silent — you see which
+                                  existing record it landed on. */}
+                              {message.resolved?.fuzzy && (
+                                <p className="mb-0 mt-1 text-xs text-muted-foreground">
+                                  Matched to{" "}
+                                  {[
+                                    message.resolved.matchedBusinessName,
+                                    message.resolved.matchedCustomerName,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" and ")}
+                                </p>
+                              )}
+                              <div className="chat-message-actions">
+                                <button
+                                  className="primaryButton"
+                                  type="button"
+                                  disabled={confirmingProposal === message.id}
+                                  onClick={() => handleConfirmProposal(message.id, message.proposal!, message.resolved)}
+                                >
+                                  {confirmingProposal === message.id ? "Creating..." : "Create invoice"}
+                                </button>
+                                <button
+                                  className="secondaryButton"
+                                  type="button"
+                                  disabled={confirmingProposal === message.id}
+                                  onClick={() => handleEditProposal(message.proposal!, message.resolved)}
+                                >
+                                  Open in editor
+                                </button>
+                                <button
+                                  className="ghostButton"
+                                  type="button"
+                                  disabled={confirmingProposal === message.id}
+                                  onClick={() => handleDiscardProposal(message.id)}
+                                >
+                                  Discard
+                                </button>
+                              </div>
+                            </div>
+                          )}
                           {message.actions && (
                             <div className="chat-message-actions">
                               <button
@@ -849,28 +1075,30 @@ function Dashboard() {
           </div>
         </div>
       )}
-      <div className="floating-chat-dock">
-        <div className="floating-chat-input">
-          <input
-            type="text"
-            value={chatInput}
-            placeholder="Chat with Scaly..."
-            disabled={chatSending}
-            onChange={(event) => setChatInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                handleChatSend();
-              }
-            }}
-          />
-          <button className="primaryButton" type="button" onClick={handleChatSend} disabled={chatSending}>
-            Send
+      {shouldShowFloatingChat(view) && (
+        <div className="floating-chat-dock">
+          <div className="floating-chat-input">
+            <input
+              type="text"
+              value={chatInput}
+              placeholder="Chat with Scaly..."
+              disabled={chatSending}
+              onChange={(event) => setChatInput(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  handleChatSend();
+                }
+              }}
+            />
+            <button className="primaryButton" type="button" onClick={handleChatSend} disabled={chatSending}>
+              Send
+            </button>
+          </div>
+          <button className="secondaryButton" type="button" onClick={handleNewInvoice}>
+            New Invoice
           </button>
         </div>
-        <button className="secondaryButton" type="button" onClick={handleNewInvoice}>
-          New Invoice
-        </button>
-      </div>
+      )}
     </div>
   );
 }

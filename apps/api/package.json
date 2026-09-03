@@ -7,13 +7,13 @@
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^3.0.26",
     "@clerk/clerk-sdk-node": "^5.1.6",
+    "@openrouter/ai-sdk-provider": "^2.10.0",
     "ai": "^6.0.78",
     "convex": "^1.16.0",
     "cors": "^2.8.5",
     "express": "^4.18.2",
-    "zod": "^3.22.4"
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
