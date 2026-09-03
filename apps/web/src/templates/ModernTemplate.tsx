@@ -5,7 +5,7 @@ export function ModernTemplate({ view }: InvoiceTemplateProps) {
   return (
     <div className="invoice-tpl invoice-tpl--modern">
       <header className="modern-band">
-        <div className="modern-band__from">
+        <div>
           {view.hasSender ? (
             <>
               <p className="modern-band__name">{view.from.heading}</p>

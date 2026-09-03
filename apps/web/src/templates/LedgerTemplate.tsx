@@ -7,7 +7,7 @@ export function LedgerTemplate({ view }: InvoiceTemplateProps) {
       <table className="ledger-header">
         <tbody>
           <tr>
-            <td className="ledger-cell ledger-cell--from">
+            <td className="ledger-cell">
               <p className="ledger-label">From</p>
               {view.hasSender ? (
                 <>

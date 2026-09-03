@@ -427,6 +427,16 @@
 .editorial-notes { margin-top: 3rem; text-align: center; font-style: italic; color: var(--tpl-muted); max-width: 32rem; margin-left: auto; margin-right: auto; }
 .editorial-footer { margin-top: auto; padding-top: 2.5rem; text-align: center; font-family: var(--tpl-serif); font-style: italic; color: var(--tpl-faint); font-size: 0.9rem; }
 
+/* ---------------------------------------------------------------------------
+   Everything below this line is app chrome, not a template: the template
+   picker strip and one Settings page layout rule that happens to live in
+   this file. Both read the live theme tokens (--text-secondary,
+   --border-color, hsl(var(--ring)), ...) same as the rest of the app. That
+   is not a violation of this file's "templates never read the app theme"
+   rule at the top — that rule is about the six `.invoice-tpl--*` templates
+   themselves, which stay on the fixed --tpl-* palette above this line.
+   --------------------------------------------------------------------------- */
+
 /* ---------- Picker ---------- */
 .template-picker { margin-bottom: 1rem; }
 .template-picker__head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.5rem; }
