@@ -19,13 +19,14 @@ export type InvoiceTemplateId = (typeof INVOICE_TEMPLATE_IDS)[number];
 /** Every invoice saved before templates existed renders as this. */
 export const DEFAULT_TEMPLATE_ID: InvoiceTemplateId = "classic";
 
+/**
+ * Derived from INVOICE_TEMPLATE_IDS so the two can never drift apart — a
+ * hand-written list of v.literal(...) calls would pass every test and
+ * typecheck if a seventh id were added to the array above and forgotten
+ * here, then fail at runtime on save with a Convex validator error.
+ */
 export const invoiceTemplateValidator = v.union(
-  v.literal("classic"),
-  v.literal("modern"),
-  v.literal("minimal"),
-  v.literal("bold"),
-  v.literal("ledger"),
-  v.literal("editorial")
+  ...INVOICE_TEMPLATE_IDS.map((id) => v.literal(id))
 );
 
 /** Absent or unknown -> classic. Presentation must never throw on a bad id. */
