@@ -285,9 +285,9 @@
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 .template-thumb:hover:not(:disabled) .template-thumb__frame { border-color: var(--border-hover); }
-.template-thumb--selected .template-thumb__frame { border-color: hsl(var(--ring)); box-shadow: 0 0 0 3px color-mix(in srgb, hsl(var(--ring)) 25%, transparent); }
+.template-thumb--selected .template-thumb__frame { border-color: hsl(var(--ring)); box-shadow: var(--ring-shadow); }
 .template-thumb--selected .template-thumb__name { color: var(--text-main); font-weight: 600; }
-.template-thumb:focus-visible .template-thumb__frame { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.template-thumb:focus-visible .template-thumb__frame { outline: none; box-shadow: var(--ring-shadow); }
 .template-thumb__page { display: block; transform-origin: top left; pointer-events: none; }
 /* The scaled page needs a full A4 height so short samples still fill the box. */
 .template-thumb__page .invoice-tpl { min-height: 1123px; }
