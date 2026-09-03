@@ -1,105 +1,154 @@
 import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
+import html2canvas from "html2canvas";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { currencySymbol } from "./constants";
+import { loadBusinesses, type Business } from "./business";
+import { buildInvoiceView } from "./invoiceView";
+import { resolveTemplate } from "../templates";
 
-export const generateInvoicePDF = (invoice: any) => {
-  const doc = new jsPDF();
+// A4 at 96dpi. The template stylesheet's print stage is this wide too.
+const PAGE_WIDTH_PX = 794;
+const PAGE_HEIGHT_PX = Math.round((PAGE_WIDTH_PX * 297) / 210); // 1123
+const CAPTURE_SCALE = 2;
+const A4_MM = { w: 210, h: 297 };
 
-  // Header
-  doc.setFontSize(20);
-  doc.text("INVOICE", 14, 22);
-  
-  doc.setFontSize(10);
-  doc.text(`Invoice #: ${invoice.invoiceNumber}`, 14, 30);
+export interface RowRect {
+  top: number;
+  bottom: number;
+}
 
-  const pageWidth = doc.internal.pageSize.getWidth();
-  let headerY = 30;
-  if (invoice.issueDate) {
-    doc.text(`Date: ${invoice.issueDate}`, pageWidth - 14, headerY, { align: "right" });
-    headerY += 5;
+/**
+ * Where each PDF page starts, in CSS px from the top of the content. A cut
+ * that would land inside a row moves up to that row's top, unless doing so
+ * would not advance past the previous cut (a row taller than a page).
+ */
+export function sliceIntoPages(contentHeight: number, pageHeight: number, rows: RowRect[]): number[] {
+  const cuts = [0];
+  let last = 0;
+  while (last + pageHeight < contentHeight) {
+    let cut = last + pageHeight;
+    const straddled = rows.find((r) => r.top < cut && r.bottom > cut);
+    // Nudge up to the row's top so it prints whole — but only when the row
+    // fits on a page at all. A row taller than a page can never be rescued,
+    // and nudging to its top would push every later cut back to the same
+    // place, emitting a run of near-empty pages.
+    if (straddled && straddled.top > last && straddled.bottom - straddled.top <= pageHeight) {
+      cut = straddled.top;
+    }
+    cuts.push(cut);
+    last = cut;
   }
-  if (invoice.dueDate) {
-    doc.text(`Due Date: ${invoice.dueDate}`, pageWidth - 14, headerY, { align: "right" });
-    headerY += 5;
-  }
+  return cuts;
+}
 
-  // Bill To
-  doc.setFontSize(12);
-  doc.text("Bill To:", 14, 55);
-  doc.setFontSize(10);
-  doc.text(invoice.customerName || "Unknown Customer", 14, 62);
-  if (invoice.customerEmail) doc.text(invoice.customerEmail, 14, 67);
-  if (invoice.customerPhone) doc.text(invoice.customerPhone, 14, 72);
-  if (invoice.customerAddress) {
-    const splitAddress = doc.splitTextToSize(invoice.customerAddress, 80);
-    doc.text(splitAddress, 14, 77);
-  }
+/**
+ * Resolve once React has committed the template into the stage. Bounded so a
+ * render that never commits fails the capture instead of hanging the download.
+ */
+function waitForMount(stage: HTMLElement, maxFrames = 60): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let frames = 0;
+    const tick = () => {
+      if (stage.querySelector(".invoice-tpl")) return resolve();
+      if (++frames > maxFrames) return reject(new Error("Invoice template did not render"));
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
 
-  doc.setFontSize(12);
-  doc.text("Ship To:", 120, 55);
-  doc.setFontSize(10);
-  if (invoice.shippingAddress) {
-    const splitShipping = doc.splitTextToSize(invoice.shippingAddress, 70);
-    doc.text(splitShipping, 120, 62);
-  } else if (invoice.customerAddress) {
-    const splitShipping = doc.splitTextToSize(invoice.customerAddress, 70);
-    doc.text(splitShipping, 120, 62);
-  } else {
-    doc.text("Same as billing address", 120, 62);
-  }
-  
-  // Table
-  const tableColumn = ["Description", "Quantity", "Unit Price", "Amount"];
-  const tableRows: any[][] = [];
+/** Row rectangles relative to the stage, for the slicer. */
+function measureRows(stage: HTMLElement): RowRect[] {
+  const stageTop = stage.getBoundingClientRect().top;
+  return Array.from(stage.querySelectorAll<HTMLElement>(".invoice-tpl__row")).map((el) => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top - stageTop, bottom: r.bottom - stageTop };
+  });
+}
 
-  const currencySymbol = invoice.currency === "USD" ? "$" : 
-                         invoice.currency === "EUR" ? "€" : 
-                         invoice.currency === "GBP" ? "£" : invoice.currency;
+/**
+ * Capture a mounted node into an A4 jsPDF document. Isolated so a server-side
+ * renderer can replace this one function later without touching templates.
+ */
+async function renderNodeToPdf(stage: HTMLElement): Promise<jsPDF> {
+  const rows = measureRows(stage);
+  const contentHeight = stage.scrollHeight;
 
-  const formatMoney = (cents: number) => {
-    return `${currencySymbol} ${(cents / 100).toFixed(2)}`;
-  };
-
-  invoice.lineItems?.forEach((item: any) => {
-    const itemData = [
-      item.description,
-      item.quantity,
-      formatMoney(item.unitPriceCents),
-      formatMoney(item.amountCents || (item.quantity * item.unitPriceCents))
-    ];
-    tableRows.push(itemData);
+  const canvas = await html2canvas(stage, {
+    scale: CAPTURE_SCALE,
+    backgroundColor: "#ffffff",
+    useCORS: true,
+    logging: false,
+    windowWidth: PAGE_WIDTH_PX,
   });
 
-  autoTable(doc, {
-    startY: 90,
-    head: [tableColumn],
-    body: tableRows,
-    theme: "striped",
-    headStyles: { fillColor: [66, 66, 66] },
+  const cuts = sliceIntoPages(contentHeight, PAGE_HEIGHT_PX, rows);
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const pxToMm = A4_MM.w / PAGE_WIDTH_PX;
+
+  cuts.forEach((start, i) => {
+    const end = i + 1 < cuts.length ? cuts[i + 1] : contentHeight;
+    const sliceHeight = Math.max(1, end - start);
+
+    const slice = document.createElement("canvas");
+    slice.width = canvas.width;
+    slice.height = Math.round(sliceHeight * CAPTURE_SCALE);
+    const ctx = slice.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D context unavailable");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, slice.width, slice.height);
+    ctx.drawImage(
+      canvas,
+      0, Math.round(start * CAPTURE_SCALE), canvas.width, slice.height,
+      0, 0, slice.width, slice.height
+    );
+
+    if (i > 0) doc.addPage();
+    doc.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, A4_MM.w, sliceHeight * pxToMm);
   });
 
-  // Totals
-  const finalY = (doc as any).lastAutoTable.finalY || 90;
-  
-  doc.text(`Subtotal: ${formatMoney(invoice.subtotalCents)}`, 140, finalY + 10);
-  if (invoice.taxCents > 0) {
-    doc.text(`Tax: ${formatMoney(invoice.taxCents)}`, 140, finalY + 15);
-  }
-  if (invoice.discountCents > 0) {
-    doc.text(`Discount: -${formatMoney(invoice.discountCents)}`, 140, finalY + 20);
-  }
-  
-  doc.setFontSize(12);
-  doc.setFont("helvetica", "bold");
-  doc.text(`Total: ${formatMoney(invoice.totalCents)}`, 140, finalY + 30);
+  return doc;
+}
 
-  // Notes
-  if (invoice.note) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.text("Notes:", 14, finalY + 40);
-    const splitNote = doc.splitTextToSize(invoice.note, 180);
-    doc.text(splitNote, 14, finalY + 45);
+/**
+ * `business` is the sender to use for an unsaved draft. A saved invoice carries
+ * its own From snapshot, which always wins.
+ */
+export const generateInvoicePDF = async (invoice: any, business?: Business | null) => {
+  let fallback = business ?? null;
+  if (!fallback && !invoice.fromName && !invoice.businessId) {
+    // Only reached for a draft with no sender passed in: resolve the account
+    // default rather than printing a blank From block.
+    const { businesses, defaultBusinessId } = await loadBusinesses();
+    fallback = businesses.find((b) => b._id === defaultBusinessId) ?? businesses[0] ?? null;
   }
 
-  doc.save(`${invoice.invoiceNumber}.pdf`);
+  const view = buildInvoiceView({
+    invoice,
+    business: fallback,
+    currencySymbol: currencySymbol(invoice.currency),
+  });
+  const Template = resolveTemplate(invoice.template).component;
+
+  // Off screen, real DOM, real stylesheet. Detached containers do not lay out.
+  const stage = document.createElement("div");
+  stage.className = "invoice-tpl-print-stage";
+  document.body.appendChild(stage);
+  const root = createRoot(stage);
+
+  try {
+    root.render(createElement(Template, { view }));
+    // A bare setTimeout(0) is not a commit guarantee under React 18's
+    // concurrent root — wait for the node to actually exist. fonts.ready then
+    // keeps the first PDF of a session from being drawn in a fallback face.
+    await waitForMount(stage);
+    if (document.fonts?.ready) await document.fonts.ready;
+
+    const doc = await renderNodeToPdf(stage);
+    doc.save(`${invoice.invoiceNumber}.pdf`);
+  } finally {
+    root.unmount();
+    stage.remove();
+  }
 };
