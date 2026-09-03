@@ -7,7 +7,11 @@ import { ApiError } from "../middleware/errorHandler";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import type { ConvexHttpClient } from "convex/browser";
-import { agentModel, AGENT_MODEL_ID } from "../lib/ai/provider";
+import {
+  agentModel,
+  AGENT_MODEL_ID,
+  cacheOptionsForConversation,
+} from "../lib/ai/provider";
 import { createInvoiceTools } from "../lib/ai/tools";
 import { assertWithinRateLimit } from "../lib/ai/limits";
 import { bestMatch, MATCH_THRESHOLD } from "../lib/ai/match";
@@ -130,6 +134,7 @@ router.post("/chat", async (req: UserRequest, res, next) => {
       ],
       tools,
       stopWhen: stepCountIs(MAX_STEPS),
+      providerOptions: cacheOptionsForConversation(conversationId),
       // Deterministic: this is extraction and lookup, not creative writing.
       temperature: 0.2,
     });
