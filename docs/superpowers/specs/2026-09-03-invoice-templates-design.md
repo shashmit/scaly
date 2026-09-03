@@ -131,7 +131,7 @@ Placement:
 
 - **Create and edit page:** above the preview panel. Disabled with the hint "Template is locked once an invoice is issued" when the invoice being edited is not a draft.
 - **Settings:** a "Default invoice template" row next to currency and theme. Saves through the existing settings call.
-- **Recurring form:** same picker, saved on the schedule.
+- **Recurring form:** the same picker. A schedule is created from the "Repeat this invoice" checkbox on the invoice form, not from `RecurringInvoices.tsx` (which only lists, pauses and edits existing schedules), so the one picker on the create page covers both cases and the chosen template is sent on the recurring payload.
 
 ### Preselection
 
@@ -162,7 +162,7 @@ The capture and paginate steps live in one function taking a DOM node and return
 
 - Unknown or absent template id anywhere: render classic. Never throw for presentation.
 - Template change on a non-draft invoice: the API returns the mutation's error message. The picker is disabled in that state, so this only happens from a stale tab.
-- html2canvas failure: the existing toast paths in the callers already catch and report errors from `generateInvoicePDF`. No new handling.
+- html2canvas failure: `generateInvoicePDF` unmounts its off-screen stage in a `finally` and lets the error propagate, as the current jsPDF code does. The viewer and the bulk-download loop already surface it; the create page's post-save Download button discards it with `void`, which is pre-existing and out of scope here.
 - Recurring schedule with a template id the registry no longer knows: the invoice stores whatever the schedule has, and rendering falls back to classic.
 
 ## Testing
@@ -183,4 +183,4 @@ Manual check before merge, in the running app: every template on screen in light
 | Schema and backend | `convex/schema.ts`, `convex/invoices.ts`, `convex/recurring.ts`, `convex/users.ts` |
 | API | `apps/api/src/routes/invoices.ts`, `apps/api/src/routes/recurring.ts`, `apps/api/src/routes/users.ts`, one shared enum module |
 | New web modules | `apps/web/src/lib/invoiceView.ts`, `apps/web/src/templates/index.ts`, six `apps/web/src/templates/*Template.tsx`, `apps/web/src/templates/invoice-templates.css`, `apps/web/src/components/TemplatePicker.tsx` |
-| Changed web modules | `apps/web/src/InvoicePreview.tsx`, `apps/web/src/lib/pdf.ts`, `apps/web/src/CreateInvoice.tsx`, `apps/web/src/ViewInvoice.tsx`, `apps/web/src/RecurringInvoices.tsx`, `apps/web/src/Settings.tsx`, `apps/web/src/main.tsx`, `apps/web/src/styles.css`, `apps/web/package.json` |
+| Changed web modules | `apps/web/src/InvoicePreview.tsx`, `apps/web/src/lib/pdf.ts`, `apps/web/src/CreateInvoice.tsx`, `apps/web/src/ViewInvoice.tsx`, `apps/web/src/Settings.tsx`, `apps/web/src/main.tsx`, `apps/web/src/styles.css`, `apps/web/package.json` |
