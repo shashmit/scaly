@@ -1,5 +1,9 @@
 import { v } from "convex/values";
 import { mutation, query, internalMutation } from "./_generated/server";
+import { requireUser } from "./lib/auth";
+import { resolveBusiness, businessSnapshot } from "./businesses";
+import { nextInvoiceNumber } from "./lib/invoiceNumber";
+import { invoiceTemplateValidator, pickRecurringTemplate } from "./lib/invoiceTemplate";
 
 // Helper to calculate next date using UTC to avoid timezone issues
 function calculateNextDate(dateStr: string, interval: string): string {
@@ -50,8 +54,9 @@ function calculateNextDate(dateStr: string, interval: string): string {
 
 export const create = mutation({
   args: {
-    userId: v.id("users"),
     customerId: v.id("customers"),
+    businessId: v.optional(v.id("businesses")),
+    template: v.optional(invoiceTemplateValidator),
     currency: v.string(),
     lineItems: v.array(v.object({
       description: v.string(),
@@ -70,12 +75,21 @@ export const create = mutation({
     generateFirstImmediately: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
     const today = new Date().toISOString().split('T')[0];
     const startDate = args.startDate || today;
 
+    // Pinned now, not resolved per occurrence: otherwise changing the account
+    // default would retroactively change who future invoices come from.
+    const pinnedBusiness = await resolveBusiness(ctx.db, user, args.businessId);
+    // Pinned now for the same reason as the business.
+    const pinnedTemplate = pickRecurringTemplate(args.template, user.defaultInvoiceTemplate);
+
     const recurringId = await ctx.db.insert("recurringInvoices", {
-      userId: args.userId,
+      userId: user._id,
       customerId: args.customerId,
+      businessId: pinnedBusiness._id,
+      template: pinnedTemplate,
       currency: args.currency,
       lineItems: args.lineItems,
       note: args.note,
@@ -107,7 +121,9 @@ export const create = mutation({
       }
 
       // 2. Generate Invoice Number
-      const invoiceNumber = `INV-${Math.floor(Math.random() * 1000000)}`;
+      // Next number in the user's sequence. Was a random value that could
+      // collide with an existing invoice and was not sequential.
+      const invoiceNumber = await nextInvoiceNumber(ctx.db, user._id);
 
       // 3. Calculate Totals
       let subtotalCents = 0;
@@ -120,7 +136,7 @@ export const create = mutation({
 
       // 4. Create Invoice
       invoiceId = await ctx.db.insert("invoices", {
-        userId: args.userId,
+        userId: user._id,
         customerId: args.customerId,
         customerName: customer.name,
         customerEmail: customer.email,
@@ -129,7 +145,11 @@ export const create = mutation({
         shippingAddress: customer.shippingAddress,
         customerTaxId: customer.taxId,
         customerGst: customer.gstNumber,
-        
+        showBillingAddress: customer.showBillingAddress ?? true,
+        showShippingAddress: customer.showShippingAddress ?? true,
+        customerMessage: customer.message,
+        ...businessSnapshot(pinnedBusiness),
+
         invoiceNumber,
         issueDate: startDate,
         dueDate: new Date(new Date(startDate).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -140,6 +160,7 @@ export const create = mutation({
         totalCents,
         status: "draft",
         note: args.note,
+        template: pinnedTemplate,
       });
 
       // 5. Create Invoice Line Items
@@ -168,13 +189,12 @@ export const create = mutation({
 });
 
 export const list = query({
-  args: {
-    userId: v.id("users"),
-  },
-  handler: async (ctx, args) => {
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
     return await ctx.db
       .query("recurringInvoices")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
       .collect();
   },
 });
@@ -182,7 +202,6 @@ export const list = query({
 export const update = mutation({
   args: {
     id: v.id("recurringInvoices"),
-    userId: v.id("users"),
     interval: v.optional(v.union(
       v.literal("weekly"),
       v.literal("monthly"),
@@ -195,11 +214,11 @@ export const update = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    // We could verify ownership here but for now relying on implicit trust or we can fetch the record
+    const user = await requireUser(ctx);
     const recurring = await ctx.db.get(args.id);
     if (!recurring) throw new Error("Recurring invoice not found");
 
-    if (recurring.userId !== args.userId) {
+    if (recurring.userId !== user._id) {
         throw new Error("Unauthorized");
     }
 
@@ -216,13 +235,13 @@ export const update = mutation({
 export const remove = mutation({
   args: {
     id: v.id("recurringInvoices"),
-    userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
     const recurring = await ctx.db.get(args.id);
     if (!recurring) throw new Error("Recurring invoice not found");
 
-    if (recurring.userId !== args.userId) {
+    if (recurring.userId !== user._id) {
         throw new Error("Unauthorized");
     }
 
@@ -248,7 +267,35 @@ export const processRecurring = internalMutation({
       )
       .collect();
 
+    let generated = 0;
+    let failed = 0;
+
     for (const recurring of dueInvoices) {
+      // Resolve the next run date BEFORE any writes.
+      //
+      // `nextRunDate` is stored unvalidated (the create route accepts any
+      // string), and a malformed value makes calculateNextDate throw inside
+      // toISOString(). Two things follow: without isolation one bad schedule
+      // aborted the entire mutation, so NO user received recurring invoices that
+      // day — every day, until someone found the row by hand. And because a
+      // Convex mutation is a single transaction, catching the throw *after*
+      // inserting would leave an invoice whose schedule never advanced,
+      // regenerating it daily. Validating up front skips a bad schedule cleanly.
+      let nextDate: string;
+      try {
+        nextDate = calculateNextDate(recurring.nextRunDate, recurring.interval);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+          throw new Error(`produced invalid next date "${nextDate}"`);
+        }
+      } catch (err) {
+        failed += 1;
+        console.error(
+          `processRecurring: skipping schedule ${recurring._id} — nextRunDate="${recurring.nextRunDate}" interval="${recurring.interval}"`,
+          err
+        );
+        continue;
+      }
+
       // 1. Get Customer Details (for snapshot)
       const customer = await ctx.db.get(recurring.customerId);
       if (!customer) {
@@ -256,8 +303,28 @@ export const processRecurring = internalMutation({
           continue;
       }
 
+      // 1b. The sender pinned on the schedule. Skipping is deliberate: issuing an
+      // invoice with no From block would be worse than not issuing it, and the
+      // schedule stays active so it retries once the business is restored.
+      const business = recurring.businessId
+        ? await ctx.db.get(recurring.businessId)
+        : null;
+      if (!business || business.userId !== recurring.userId) {
+          console.log(
+            `processRecurring: skipping schedule ${recurring._id} — pinned business ${recurring.businessId} is missing`
+          );
+          failed += 1;
+          continue;
+      }
+
+      // The schedule's pin, else the owner's current default, else classic.
+      const owner = await ctx.db.get(recurring.userId);
+      const template = pickRecurringTemplate(recurring.template, owner?.defaultInvoiceTemplate);
+
       // 2. Generate Invoice Number
-      const invoiceNumber = `INV-${Math.floor(Math.random() * 1000000)}`;
+      // Next number in the user's sequence. Was a random value that could
+      // collide with an existing invoice and was not sequential.
+      const invoiceNumber = await nextInvoiceNumber(ctx.db, recurring.userId);
 
       // 3. Calculate Totals
       let subtotalCents = 0;
@@ -279,7 +346,11 @@ export const processRecurring = internalMutation({
         shippingAddress: customer.shippingAddress,
         customerTaxId: customer.taxId,
         customerGst: customer.gstNumber,
-        
+        showBillingAddress: customer.showBillingAddress ?? true,
+        showShippingAddress: customer.showShippingAddress ?? true,
+        customerMessage: customer.message,
+        ...businessSnapshot(business),
+
         invoiceNumber,
         issueDate: recurring.nextRunDate,
         dueDate: new Date(new Date(recurring.nextRunDate).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
@@ -290,6 +361,7 @@ export const processRecurring = internalMutation({
         totalCents,
         status: "draft", // Created as draft so user can review/send
         note: recurring.note,
+        template,
       });
 
       // 5. Create Invoice Line Items
@@ -303,12 +375,17 @@ export const processRecurring = internalMutation({
         });
       }
 
-      // 6. Update Recurring Record
-      const nextDate = calculateNextDate(recurring.nextRunDate, recurring.interval);
+      // 6. Update Recurring Record (nextDate was validated above)
       await ctx.db.patch(recurring._id, {
         lastRunDate: recurring.nextRunDate,
         nextRunDate: nextDate,
       });
+      generated += 1;
     }
+
+    console.log(
+      `processRecurring: generated ${generated}, failed ${failed}, of ${dueInvoices.length} due`
+    );
+    return { generated, failed };
   },
 });

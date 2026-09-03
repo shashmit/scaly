@@ -1,113 +1,68 @@
 import { internalMutation, query, mutation } from "./_generated/server";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { ensureUser, getUser, requireUser } from "./lib/auth";
+import { invoiceTemplateValidator, type InvoiceTemplateId } from "./lib/invoiceTemplate";
 
-export const getByClerkId = query({
-  args: { clerkUserId: v.string() },
-  handler: async (ctx, args) => {
-    return await ctx.db
-      .query("users")
-      .withIndex("by_clerk_id", (q) => q.eq("clerkUserId", args.clerkUserId))
-      .unique();
-  },
+/** The signed-in user, derived from the verified token. */
+export const me = query({
+  args: {},
+  handler: async (ctx) => await getUser(ctx),
 });
 
-export const getById = query({
-  args: { userId: v.id("users") },
-  handler: async (ctx, args) => {
-    return await ctx.db.get(args.userId);
-  },
+/**
+ * Provisions the signed-in user on first request and returns them. Replaces
+ * `syncUser`, which accepted `clerkUserId`, `name` and `email` as arguments and
+ * was public — so anyone could overwrite any user's name and email knowing only
+ * their Clerk id, and could mint arbitrary user records.
+ */
+export const ensure = mutation({
+  args: {},
+  handler: async (ctx) => await ensureUser(ctx),
 });
 
-export const updateDashboardLayout = mutation({
+export const updateSettings = mutation({
   args: {
-    clerkUserId: v.string(),
-    layout: v.array(v.string()),
+    defaultCurrency: v.optional(v.string()),
+    dashboardLayout: v.optional(v.array(v.string())),
+    theme: v.optional(v.string()),
+    // Sender details live in the `businesses` table now; this only picks which
+    // one new invoices default to.
+    defaultBusinessId: v.optional(v.id("businesses")),
+    defaultInvoiceTemplate: v.optional(invoiceTemplateValidator),
   },
   handler: async (ctx, args) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_clerk_id", (q) => q.eq("clerkUserId", args.clerkUserId))
-      .unique();
+    const user = await requireUser(ctx);
 
-    if (!user) {
-      throw new Error("User not found");
+    const updates: {
+      defaultCurrency?: string;
+      dashboardLayout?: string[];
+      theme?: string;
+      defaultBusinessId?: Id<"businesses">;
+      defaultInvoiceTemplate?: InvoiceTemplateId;
+    } = {};
+    if (args.defaultCurrency !== undefined) {
+      updates.defaultCurrency = args.defaultCurrency;
+    }
+    if (args.dashboardLayout !== undefined) {
+      updates.dashboardLayout = args.dashboardLayout;
+    }
+    if (args.theme !== undefined) updates.theme = args.theme;
+    if (args.defaultBusinessId !== undefined) {
+      updates.defaultBusinessId = args.defaultBusinessId;
+    }
+    if (args.defaultInvoiceTemplate !== undefined) {
+      updates.defaultInvoiceTemplate = args.defaultInvoiceTemplate;
     }
 
-    await ctx.db.patch(user._id, {
-      dashboardLayout: args.layout,
-    });
+    if (Object.keys(updates).length === 0) return;
+
+    // Applied in one transaction so settings cannot be partially saved.
+    await ctx.db.patch(user._id, updates);
   },
 });
 
-export const updateDefaultCurrency = mutation({
-  args: {
-    clerkUserId: v.string(),
-    currency: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_clerk_id", (q) => q.eq("clerkUserId", args.clerkUserId))
-      .unique();
-
-    if (!user) {
-      throw new Error("User not found");
-    }
-
-    await ctx.db.patch(user._id, {
-      defaultCurrency: args.currency,
-    });
-  },
-});
-
-export const updateTheme = mutation({
-  args: {
-    clerkUserId: v.string(),
-    theme: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_clerk_id", (q) => q.eq("clerkUserId", args.clerkUserId))
-      .unique();
-
-    if (!user) {
-      throw new Error("User not found");
-    }
-
-    await ctx.db.patch(user._id, {
-      theme: args.theme,
-    });
-  },
-});
-
-export const syncUser = mutation({
-  args: {
-    clerkUserId: v.string(),
-    name: v.string(),
-    email: v.string(),
-  },
-  handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("users")
-      .withIndex("by_clerk_id", (q) => q.eq("clerkUserId", args.clerkUserId))
-      .unique();
-
-    if (existing) {
-      await ctx.db.patch(existing._id, {
-        name: args.name,
-        email: args.email,
-      });
-      return existing._id;
-    }
-
-    return await ctx.db.insert("users", {
-      name: args.name,
-      email: args.email,
-      clerkUserId: args.clerkUserId,
-    });
-  },
-});
+// --- Clerk webhook targets (internal: unreachable from any client) ---
 
 export const upsertFromClerk = internalMutation({
   args: {
