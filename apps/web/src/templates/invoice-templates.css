@@ -291,3 +291,4 @@
 .template-thumb__page { display: block; transform-origin: top left; pointer-events: none; }
 /* The scaled page needs a full A4 height so short samples still fill the box. */
 .template-thumb__page .invoice-tpl { min-height: 1123px; }
+.settings-grid .settings-field--wide { grid-column: 1 / -1; }

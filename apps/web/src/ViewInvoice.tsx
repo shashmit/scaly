@@ -1,9 +1,18 @@
 import { useState, useEffect } from "react";
-import { invoicesApi } from "./lib/api";
+import { invoicesApi, connectionsApi } from "./lib/api";
 import { generateInvoicePDF } from "./lib/pdf";
 import { InvoicePreview } from "./InvoicePreview";
 import { Loader } from "./components/Loader";
 import { useFeedback } from "./components/Feedback";
+import { currencySymbol } from "./lib/constants";
+import { Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./components/ui/dropdown-menu";
 
 interface ViewInvoiceProps {
   invoiceId: string;
@@ -13,33 +22,42 @@ interface ViewInvoiceProps {
   onStatusChange?: (status: string) => void;
   isSidePanel?: boolean;
   readOnly?: boolean;
+  /** "received": I am the recipient via a connection — read-only plus Mark as paid. */
+  mode?: "owner" | "received";
 }
 
-export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStatusChange, isSidePanel, readOnly = false }: ViewInvoiceProps) {
+export const invoiceActionPlacement = (
+  isSidePanel: boolean,
+  _readOnly: boolean,
+  _mode: "owner" | "received",
+) => isSidePanel ? "header" : "toolbar";
+
+export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStatusChange, isSidePanel, readOnly = false, mode = "owner" }: ViewInvoiceProps) {
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [connection, setConnection] = useState<{ connectionId: string; otherBusinessName: string; status: string } | null>(null);
+  const [sending, setSending] = useState(false);
   const { showConfirm, showLoading, updateToast, showAlert } = useFeedback();
-  const statusOptions: Array<{ label: string; value: "paid" | "due" | "unpaid" | "overdue" }> = [
-    { label: "Paid", value: "paid" },
-    { label: "Due", value: "due" },
-    { label: "Outstanding", value: "unpaid" },
-    { label: "Overdue", value: "overdue" },
-  ];
+  // Every status the invoice can actually hold. `draft` and `void` were missing,
+  // so a draft invoice displayed as "Due" and there was no way to void one or
+  // return one to draft.
+  type InvoiceStatus = "draft" | "sent" | "overdue" | "paid" | "void";
 
-  const mapStatusToUi = (status?: string): "paid" | "due" | "unpaid" | "overdue" => {
-    if (status === "paid") return "paid";
-    if (status === "unpaid") return "unpaid";
-    if (status === "overdue") return "overdue";
-    if (status === "due") return "due";
-    if (status === "sent") return "due";
-    return "due";
+  const STATUS_CLASS: Record<InvoiceStatus, string> = {
+    draft: "draft",
+    sent: "sent",
+    overdue: "overdue",
+    paid: "paid",
+    void: "cancelled",
   };
 
-  const mapUiToApiStatus = (status: "paid" | "due" | "unpaid" | "overdue") => {
-    if (status === "paid") return "paid";
-    if (status === "unpaid") return "unpaid";
-    if (status === "overdue") return "overdue";
-    return "due";
+  const statusValues: InvoiceStatus[] = ["draft", "sent", "overdue", "paid", "void"];
+
+  const mapStatusToUi = (status?: string): InvoiceStatus => {
+    // Legacy values, in case a row predates the status collapse.
+    if (status === "due" || status === "unpaid") return "sent";
+    const known = statusValues.includes(status as InvoiceStatus);
+    return known ? (status as InvoiceStatus) : "draft";
   };
 
   useEffect(() => {
@@ -49,8 +67,15 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
   const loadInvoice = async () => {
     try {
       setLoading(true);
-      const res = await invoicesApi.get(invoiceId);
+      const res = mode === "received"
+        ? await invoicesApi.getReceived(invoiceId)
+        : await invoicesApi.get(invoiceId);
       setInvoice(res.invoice);
+      if (mode === "owner" && res.invoice?.customerId) {
+        const conn = await connectionsApi.list();
+        const match = conn.connections.find((c) => c.myCustomerId === res.invoice.customerId) || null;
+        setConnection(match ? { connectionId: match.connectionId, otherBusinessName: match.otherBusinessName, status: match.status } : null);
+      }
     } catch (err) {
       console.error("Failed to load invoice", err);
     } finally {
@@ -58,15 +83,11 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
     }
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (invoice) {
-      // Need to ensure format matches what generateInvoicePDF expects
-      // The invoice from API has cents, but generateInvoicePDF expects standard structure
-      // Actually generateInvoicePDF in CreateInvoice was passed calculated values.
-      // Let's check generateInvoicePDF implementation or usage in App.tsx
-      // App.tsx calls generateInvoicePDF(response.invoice).
-      // So passing the invoice object directly is likely correct if it matches the shape.
-      generateInvoicePDF(invoice);
+      // The invoice from the API already carries cents and customer fields in the
+      // shape generateInvoicePDF reads, so it goes straight through.
+      await generateInvoicePDF(invoice);
     }
   };
 
@@ -98,18 +119,21 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
         duration: 3000,
         persist: false,
       });
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to delete invoice", err);
+      // The server refuses to delete an invoice that has payments and explains
+      // to void it instead. That reason has to reach the user.
+      const reason = err?.message || "Unable to delete the invoice.";
       updateToast(toastId, {
         variant: "error",
         title: "Delete failed",
-        message: "Unable to delete the invoice.",
-        duration: 4000,
+        message: reason,
+        duration: 6000,
         persist: false,
       });
       await showAlert({
         title: "Delete failed",
-        message: "Unable to delete the invoice.",
+        message: reason,
         variant: "error",
       });
     } finally {
@@ -117,40 +141,38 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
     }
   };
 
-  const handleStatusChange = async (value: "paid" | "due" | "unpaid" | "overdue") => {
-    if (!invoice) return;
-    const nextStatus = mapUiToApiStatus(value);
-    if (nextStatus === invoice.status) return;
-    const toastId = showLoading({
-      title: "Updating status",
-      message: "Saving invoice status...",
-    });
+  const handleSend = async () => {
+    if (!connection) return;
+    const toastId = showLoading({ title: "Sending", message: `Delivering to ${connection.otherBusinessName}...` });
     try {
-      await invoicesApi.updateStatus(invoiceId, nextStatus);
-      setInvoice((prev: any) => prev ? { ...prev, status: nextStatus } : prev);
-      if (onStatusChange) {
-        onStatusChange(nextStatus);
-      }
-      updateToast(toastId, {
-        variant: "success",
-        title: "Status updated",
-        message: `Status set to ${value.toUpperCase()}.`,
-        duration: 3000,
-        persist: false,
-      });
-    } catch (err) {
-      updateToast(toastId, {
-        variant: "error",
-        title: "Update failed",
-        message: "Unable to update status.",
-        duration: 4000,
-        persist: false,
-      });
-      await showAlert({
-        title: "Update failed",
-        message: "Unable to update the invoice status.",
-        variant: "error",
-      });
+      setSending(true);
+      const result = await invoicesApi.send(invoiceId);
+      setInvoice((prev: any) => prev ? { ...prev, sentAt: result.sentAt, status: prev.status === "draft" ? "sent" : prev.status } : prev);
+      onStatusChange?.("sent");
+      updateToast(toastId, { variant: "success", title: "Sent", message: `${connection.otherBusinessName} will see it in their Inbox.`, duration: 3500, persist: false });
+    } catch (err: any) {
+      updateToast(toastId, { variant: "error", title: "Couldn't send", message: err?.message || "Try again.", duration: 5000, persist: false });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleMarkReceivedPaid = async () => {
+    const ok = await showConfirm({
+      title: "Mark as paid?",
+      message: `This records the full balance as paid on ${invoice?.fromName || "the sender"}'s invoice too.`,
+      confirmLabel: "Mark paid",
+      variant: "info",
+    });
+    if (!ok) return;
+    const toastId = showLoading({ title: "Recording payment" });
+    try {
+      await invoicesApi.markReceivedPaid(invoiceId);
+      setInvoice((prev: any) => prev ? { ...prev, status: "paid" } : prev);
+      onStatusChange?.("paid");
+      updateToast(toastId, { variant: "success", title: "Marked paid", message: "Both sides now show this invoice as paid.", duration: 3500, persist: false });
+    } catch (err: any) {
+      updateToast(toastId, { variant: "error", title: "Couldn't mark paid", message: err?.message || "Try again.", duration: 5000, persist: false });
     }
   };
 
@@ -167,9 +189,7 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
     );
   }
 
-  const currencySymbol = invoice.currency === "USD" ? "$" : 
-                         invoice.currency === "EUR" ? "€" : 
-                         invoice.currency === "GBP" ? "£" : invoice.currency;
+  const symbol = currencySymbol(invoice.currency);
 
   // Map flat invoice fields to customer object for Preview
   const customerData = {
@@ -178,9 +198,15 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
     billingAddress: invoice.customerAddress,
     phone: invoice.customerPhone,
     shippingAddress: invoice.shippingAddress,
-    gstNumber: invoice.customerGst || invoice.gstNumber
+    gstNumber: invoice.customerGst || invoice.gstNumber,
+    // Snapshotted on the invoice; absent on invoices issued before the toggles.
+    showBillingAddress: invoice.showBillingAddress ?? true,
+    showShippingAddress: invoice.showShippingAddress ?? true,
+    message: invoice.customerMessage,
   };
 
+  // preparedInvoice keeps the invoice's from* snapshot, so InvoicePreview and the
+  // PDF both render the sender this invoice was issued with.
   // Ensure lineItems have unitPrice (backend might send unitPriceCents)
   const preparedInvoice = {
     ...invoice,
@@ -189,76 +215,126 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
       unitPrice: item.unitPriceCents / 100 
     }))
   };
+  const actionPlacement = invoiceActionPlacement(Boolean(isSidePanel), readOnly, mode);
+  const renderOwnerMenu = (includeDownload: boolean) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="invoice-more-trigger" aria-label="More invoice actions">
+          <MoreHorizontal aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
+        {mode === "owner" && !readOnly && onEdit && (
+          <DropdownMenuItem className="invoice-action-menu-item" onSelect={() => onEdit(invoiceId)}>
+            <Pencil aria-hidden="true" />
+            Edit invoice
+          </DropdownMenuItem>
+        )}
+        {includeDownload && (
+          <DropdownMenuItem className="invoice-action-menu-item" onSelect={() => void handleDownload()}>
+            <Download aria-hidden="true" />
+            Download PDF
+          </DropdownMenuItem>
+        )}
+        {mode === "owner" && !readOnly && !invoice.sentAt && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="invoice-action-menu-item invoice-action-menu-danger" onSelect={() => void handleDelete()}>
+              <Trash2 aria-hidden="true" />
+              Delete invoice
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   return (
-    <div className={isSidePanel ? "" : "page page-padded page-content-narrow"} style={{ 
-      height: '100%', 
-      display: 'flex', 
-      flexDirection: 'column',
-      padding: isSidePanel ? '0' : undefined,
-      maxWidth: isSidePanel ? 'none' : undefined,
-      margin: isSidePanel ? undefined : '0 auto'
-    }}>
-      <div style={{ 
-        display: "flex", 
-        justifyContent: "space-between", 
-        alignItems: "center", 
-        marginBottom: "1.5rem",
-        padding: isSidePanel ? '0 0.5rem' : '0'
-      }}>
+    <div className={`${isSidePanel ? "invoice-page-shell--panel" : "page page-padded page-content-narrow"} invoice-page-shell`}>
+      <div className={`invoice-view-heading${isSidePanel ? " invoice-view-heading--panel" : ""}`}>
         {isSidePanel ? (
-           <h2 style={{ fontSize: '1.25rem', margin: 0, color: 'var(--text-main)' }}>Invoice Details</h2>
+           <div>
+             <span className="eyebrow">{mode === "received" ? `From ${invoice.fromName || "a connected business"}` : "Invoice"}</span>
+             <div className="invoice-view-title-row">
+               <h2 className="invoice-view-number mono">{invoice.invoiceNumber}</h2>
+               {mode === "received" && (
+                 <span className={`status-pill ${STATUS_CLASS[mapStatusToUi(invoice.status)]}`}>
+                   {mapStatusToUi(invoice.status)}
+                 </span>
+               )}
+             </div>
+           </div>
         ) : (
-          <button onClick={onBack} className="ghostButton">
-            ← Back to List
+          <button type="button" onClick={onBack} className="ghostButton">
+            ← Back
           </button>
         )}
-        
-        <div className="header-actions">
-          {!readOnly && (
-            <>
-              <div className="status-selector">
-                <span>Status</span>
-                <select
-                  value={mapStatusToUi(invoice.status)}
-                  onChange={(event) => handleStatusChange(event.target.value as "paid" | "due" | "unpaid" | "overdue")}
-                >
-                  {statusOptions.map(option => (
-                    <option key={option.value} value={option.value}>{option.label}</option>
-                  ))}
-                </select>
-              </div>
-              <button onClick={handleDelete} className="secondaryButton" style={{ color: "var(--text-error)", borderColor: "var(--border-error)" }}>
-                Delete
-              </button>
-              {onEdit && (
-                <button onClick={() => onEdit(invoiceId)} className="secondaryButton">
-                  Edit
+
+        {isSidePanel && (
+          <div className="invoice-view-heading-actions">
+            {actionPlacement === "header" && (
+              <>
+                {mode === "received" && (invoice.status === "sent" || invoice.status === "overdue") && (
+                  <button type="button" onClick={handleMarkReceivedPaid} className="primaryButton invoice-header-primary">
+                    Mark as paid
+                  </button>
+                )}
+                {mode === "owner" && !readOnly && connection?.status === "active" && invoice.status !== "void" && (
+                  invoice.sentAt ? (
+                    <span className="sent-line mono">
+                      Sent to {connection.otherBusinessName} · {new Date(invoice.sentAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
+                    </span>
+                  ) : (
+                    <button type="button" onClick={handleSend} className="primaryButton invoice-header-primary" disabled={sending}>
+                      {sending ? "Sending..." : `Send to ${connection.otherBusinessName}`}
+                    </button>
+                  )
+                )}
+                <button type="button" className="secondaryButton invoice-header-download" onClick={() => void handleDownload()}>
+                  <Download aria-hidden="true" />
+                  Download PDF
                 </button>
-              )}
-            </>
-          )}
-          <button onClick={handleDownload} className="primaryButton" style={{ padding: '0.6rem 1rem' }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '0.5rem' }}>
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            PDF
-          </button>
-          {isSidePanel && (
-            <button onClick={onBack} className="icon-button" style={{ marginLeft: '0.5rem' }}>
+                {mode === "owner" && !readOnly && renderOwnerMenu(false)}
+              </>
+            )}
+            <button type="button" onClick={onBack} className="icon-button" aria-label="Close invoice">
               ✕
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: '0.5rem' }}>
-         <InvoicePreview 
-           data={preparedInvoice} 
-           customer={customerData} 
-           currencySymbol={currencySymbol} 
+      {actionPlacement === "toolbar" && (
+      <div className="invoice-view-toolbar" aria-label="Invoice actions">
+        <div className="invoice-view-primary-actions">
+          {mode === "received" && (invoice.status === "sent" || invoice.status === "overdue") && (
+            <button type="button" onClick={handleMarkReceivedPaid} className="primaryButton">Mark as paid</button>
+          )}
+          {mode === "owner" && !readOnly && connection?.status === "active" && invoice.status !== "void" && (
+            invoice.sentAt ? (
+              <span className="sent-line mono">
+                Sent to {connection.otherBusinessName} · {new Date(invoice.sentAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
+              </span>
+            ) : (
+              <button type="button" onClick={handleSend} className="primaryButton" disabled={sending}>
+                {sending ? "Sending..." : `Send to ${connection.otherBusinessName}`}
+              </button>
+            )
+          )}
+        </div>
+
+        <div className="invoice-view-utility-actions">
+          {renderOwnerMenu(true)}
+        </div>
+      </div>
+      )}
+
+      <div className="invoice-preview-scroll">
+         <InvoicePreview
+           data={preparedInvoice}
+           customer={customerData}
+           currencySymbol={symbol}
+           template={invoice.template}
          />
       </div>
     </div>
