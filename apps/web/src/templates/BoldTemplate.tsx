@@ -28,6 +28,7 @@ export function BoldTemplate({ view }: InvoiceTemplateProps) {
                 <p className="bold-strong">{view.billTo.name}</p>
                 {view.billTo.address && <p className="bold-pre">{view.billTo.address}</p>}
                 {view.billTo.email && <p>{view.billTo.email}</p>}
+                {view.billTo.phone && <p>{view.billTo.phone}</p>}
                 {view.billTo.message && <p className="bold-note bold-pre">{view.billTo.message}</p>}
               </>
             ) : <p className="bold-placeholder">Select a customer</p>}

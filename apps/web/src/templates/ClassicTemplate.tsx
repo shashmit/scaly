@@ -71,6 +71,7 @@ export function ClassicTemplate({ view }: InvoiceTemplateProps) {
               <p style={{ fontWeight: 600, color: "var(--tpl-ink)", margin: 0 }}>{view.billTo.name}</p>
               {view.billTo.address && <p style={{ margin: 0, whiteSpace: "pre-line" }}>{view.billTo.address}</p>}
               {view.billTo.email && <p style={{ margin: 0 }}>{view.billTo.email}</p>}
+              {view.billTo.phone && <p style={{ margin: 0 }}>{view.billTo.phone}</p>}
               {view.billTo.message && (
                 <p style={{ margin: "0.5rem 0 0 0", whiteSpace: "pre-line", fontSize: "0.8rem", color: "var(--tpl-muted)" }}>
                   {view.billTo.message}

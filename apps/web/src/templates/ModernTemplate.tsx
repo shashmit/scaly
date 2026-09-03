@@ -33,6 +33,7 @@ export function ModernTemplate({ view }: InvoiceTemplateProps) {
               <p className="modern-strong">{view.billTo.name}</p>
               {view.billTo.address && <p className="modern-pre">{view.billTo.address}</p>}
               {view.billTo.email && <p>{view.billTo.email}</p>}
+              {view.billTo.phone && <p>{view.billTo.phone}</p>}
               {view.billTo.message && <p className="modern-note modern-pre">{view.billTo.message}</p>}
             </>
           ) : (

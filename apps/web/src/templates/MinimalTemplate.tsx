@@ -30,6 +30,7 @@ export function MinimalTemplate({ view }: InvoiceTemplateProps) {
               <p className="minimal-strong">{view.billTo.name}</p>
               {view.billTo.address && <p className="minimal-pre">{view.billTo.address}</p>}
               {view.billTo.email && <p>{view.billTo.email}</p>}
+              {view.billTo.phone && <p>{view.billTo.phone}</p>}
               {view.billTo.message && <p className="minimal-note minimal-pre">{view.billTo.message}</p>}
             </>
           ) : <p className="minimal-placeholder">Select a customer</p>}

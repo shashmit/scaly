@@ -9,6 +9,7 @@ export interface InvoiceViewBillTo {
   name: string;
   address: string;
   email: string;
+  phone: string;
   message: string;
 }
 export interface InvoiceViewShipTo {
@@ -75,6 +76,7 @@ function customerFrom(invoice: any, customer: any) {
   return {
     name: invoice.customerName,
     email: invoice.customerEmail,
+    phone: invoice.customerPhone,
     billingAddress: invoice.customerAddress,
     shippingAddress: invoice.shippingAddress,
     gstNumber: invoice.customerGst,
@@ -107,6 +109,7 @@ export function buildInvoiceView(input: BuildInvoiceViewInput): InvoiceView {
         name: customer.name ?? "",
         address: showBilling ? customer.billingAddress ?? "" : "",
         email: customer.email ?? "",
+        phone: customer.phone ?? "",
         message: customer.message ?? "",
       }
     : null;

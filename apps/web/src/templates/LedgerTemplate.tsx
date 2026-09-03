@@ -36,6 +36,7 @@ export function LedgerTemplate({ view }: InvoiceTemplateProps) {
                   <p className="ledger-strong">{view.billTo.name}</p>
                   {view.billTo.address && <p className="ledger-pre">{view.billTo.address}</p>}
                   {view.billTo.email && <p>{view.billTo.email}</p>}
+                  {view.billTo.phone && <p>{view.billTo.phone}</p>}
                   {view.billTo.message && <p className="ledger-note ledger-pre">{view.billTo.message}</p>}
                 </>
               ) : <p className="ledger-placeholder">Select a customer</p>}

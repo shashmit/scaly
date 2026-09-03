@@ -31,6 +31,7 @@ export function EditorialTemplate({ view }: InvoiceTemplateProps) {
               <p className="editorial-strong">{view.billTo.name}</p>
               {view.billTo.address && <p className="editorial-pre">{view.billTo.address}</p>}
               {view.billTo.email && <p>{view.billTo.email}</p>}
+              {view.billTo.phone && <p>{view.billTo.phone}</p>}
               {view.billTo.message && <p className="editorial-note editorial-pre">{view.billTo.message}</p>}
             </>
           ) : <p className="editorial-placeholder">Select a customer</p>}

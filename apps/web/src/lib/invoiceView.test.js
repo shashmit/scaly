@@ -97,8 +97,22 @@ describe("customer", () => {
       },
       currencySymbol: "$",
     });
-    expect(view.billTo).toEqual({ name: "Snap Customer", address: "9 Old Rd", email: "a@b.c", message: "" });
+    expect(view.billTo).toEqual({ name: "Snap Customer", address: "9 Old Rd", email: "a@b.c", phone: "", message: "" });
     expect(view.shipTo).toBeNull();
+  });
+  test("phone carries through from a live customer and from a snapshot", () => {
+    const withCustomer = buildInvoiceView({
+      invoice: { lineItems: [] },
+      customer: { name: "Acme", phone: "+1 555 010 1234" },
+      currencySymbol: "$",
+    });
+    expect(withCustomer.billTo.phone).toBe("+1 555 010 1234");
+
+    const withSnapshot = buildInvoiceView({
+      invoice: { customerName: "Snap Customer", customerPhone: "+1 555 999 0000", lineItems: [] },
+      currencySymbol: "$",
+    });
+    expect(withSnapshot.billTo.phone).toBe("+1 555 999 0000");
   });
 });
 
