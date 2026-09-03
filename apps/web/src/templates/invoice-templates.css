@@ -198,3 +198,33 @@
 .bold-total__amount { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
 .bold-notes { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--tpl-rule); }
+
+/* ---------- Ledger ---------- */
+.invoice-tpl--ledger { --tpl-block: 2rem; --tpl-inline: 2rem; font-size: 0.78rem; line-height: 1.4; }
+
+.ledger-header { border: 1px solid var(--tpl-ink); margin-bottom: 1.25rem; }
+.ledger-cell { border: 1px solid var(--tpl-ink); padding: 0.75rem 0.9rem; vertical-align: top; width: 50%; }
+.ledger-cell--meta { text-align: right; }
+.ledger-title { font-size: 1.2rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.5rem; }
+.ledger-meta { width: auto; margin-left: auto; font-family: var(--tpl-mono); font-size: 0.75rem; }
+.ledger-meta th { text-align: right; color: var(--tpl-muted); font-weight: 500; padding: 0.1rem 0.75rem 0.1rem 0; }
+.ledger-meta td { text-align: right; padding: 0.1rem 0; }
+.ledger-label { font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tpl-muted); margin-bottom: 0.35rem; }
+.ledger-strong { font-weight: 700; }
+.ledger-pre { white-space: pre-line; }
+.ledger-note { font-size: 0.72rem; color: var(--tpl-muted); margin-top: 0.3rem; }
+.ledger-muted { color: var(--tpl-muted); }
+.ledger-placeholder { color: var(--tpl-faint); font-style: italic; }
+
+.ledger-items th, .ledger-items td { border: 1px solid var(--tpl-ink); padding: 0.4rem 0.6rem; vertical-align: top; }
+.ledger-items th { background: var(--tpl-cream); font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; text-align: left; font-weight: 700; }
+.ledger-items .num { text-align: right; font-family: var(--tpl-mono); font-variant-numeric: tabular-nums; }
+.ledger-items th:nth-child(1) { width: 6%; }
+.ledger-items th:nth-child(3) { width: 10%; }
+.ledger-items th:nth-child(4), .ledger-items th:nth-child(5) { width: 18%; }
+.ledger-items tbody tr:nth-child(even) td { background: #f7f3ea; }
+.ledger-foot-label { text-align: right; color: var(--tpl-muted); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.ledger-total td { font-weight: 700; background: var(--tpl-cream); }
+.ledger-total .ledger-foot-label { color: var(--tpl-ink); }
+
+.ledger-notes { margin-top: 1.25rem; border: 1px solid var(--tpl-ink); padding: 0.75rem 0.9rem; }

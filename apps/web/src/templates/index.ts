@@ -4,6 +4,7 @@ import { ClassicTemplate } from "./ClassicTemplate";
 import { ModernTemplate } from "./ModernTemplate";
 import { MinimalTemplate } from "./MinimalTemplate";
 import { BoldTemplate } from "./BoldTemplate";
+import { LedgerTemplate } from "./LedgerTemplate";
 
 /**
  * Mirrors convex/lib/invoiceTemplate.ts. Duplicated rather than imported so the
@@ -39,7 +40,7 @@ export const INVOICE_TEMPLATES: readonly InvoiceTemplateEntry[] = [
   { id: "modern", name: "Modern", description: "Ink header band, filled table header. Corporate.", component: ModernTemplate },
   { id: "minimal", name: "Minimal", description: "Whitespace, one hairline, a very large total.", component: MinimalTemplate },
   { id: "bold", name: "Bold", description: "Oversized wordmark with a terracotta total.", component: BoldTemplate },
-  { id: "ledger", name: "Ledger", description: "Dense bordered grid. Fits long item lists.", component: ClassicTemplate },
+  { id: "ledger", name: "Ledger", description: "Dense bordered grid. Fits long item lists.", component: LedgerTemplate },
   { id: "editorial", name: "Editorial", description: "Centered serif header on cream paper.", component: ClassicTemplate },
 ];
 
