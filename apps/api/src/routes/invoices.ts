@@ -1,29 +1,43 @@
 import { Router } from "express";
 import { z } from "zod";
-import { convexClient } from "../lib/convex";
 import { ApiError } from "../middleware/errorHandler";
 import { UserRequest } from "../middleware/validateUserContext";
 import { api } from "../../../../convex/_generated/api";
+import { INVOICE_TEMPLATE_IDS } from "../../../../convex/lib/invoiceTemplate";
 
 const router = Router();
 
-const getStatusLabel = (status?: string) => {
-  if (status === "paid") return "Paid";
-  if (status === "overdue") return "Overdue";
-  if (status === "unpaid") return "Outstanding";
-  if (status === "due" || status === "sent") return "Due";
-  if (status === "void") return "Void";
-  return "Due";
+/**
+ * Presentation for every status the schema allows — explicitly, with no
+ * fallthrough.
+ *
+ * Both of these functions used to end in a bare `return "Due"`, and `draft` fell
+ * into it. That put a "Due" pill on every draft invoice in the UI while the KPI
+ * queries excluded drafts from `outstandingStatuses`, so the same invoices were
+ * shown as due and reported as zero outstanding at the same time.
+ */
+const STATUS_PRESENTATION: Record<string, { label: string; className: string }> = {
+  draft: { label: "Draft", className: "draft" },
+  sent: { label: "Sent", className: "sent" },
+  overdue: { label: "Overdue", className: "overdue" },
+  paid: { label: "Paid", className: "paid" },
+  void: { label: "Void", className: "cancelled" },
+  // Legacy values, retained only so historical rows render sensibly if any
+  // survive. migrations.ts:collapseInvoiceStatuses remaps them to `sent`.
+  due: { label: "Sent", className: "sent" },
+  unpaid: { label: "Sent", className: "sent" },
 };
 
-const getStatusClass = (status?: string) => {
-  if (status === "paid") return "paid";
-  if (status === "overdue") return "overdue";
-  if (status === "unpaid") return "unpaid";
-  if (status === "due" || status === "sent") return "sent";
-  if (status === "void") return "cancelled";
-  return "sent";
-};
+// An unrecognised status is a bug, not a due invoice — surface it rather than
+// disguising it.
+const UNKNOWN_STATUS = { label: "Unknown", className: "draft" };
+
+const getStatusLabel = (status?: string) =>
+  (status ? STATUS_PRESENTATION[status] : undefined)?.label ?? UNKNOWN_STATUS.label;
+
+const getStatusClass = (status?: string) =>
+  (status ? STATUS_PRESENTATION[status] : undefined)?.className ??
+  UNKNOWN_STATUS.className;
 
 const withStatusMeta = (invoice: any) => ({
   ...invoice,
@@ -33,7 +47,11 @@ const withStatusMeta = (invoice: any) => ({
 
 const createInvoiceSchema = z.object({
   customerId: z.string(),
-  invoiceNumber: z.string(),
+  // Which of the user's businesses the invoice is FROM. Omitted falls back to
+  // the account default, resolved server-side in convex/businesses.ts.
+  businessId: z.string().optional(),
+  // Omit to have the server allocate the next number in the user's sequence.
+  invoiceNumber: z.string().min(1).optional(),
   issueDate: z.string().optional(),
   dueDate: z.string().optional(),
   currency: z.string().default("USD"),
@@ -45,6 +63,7 @@ const createInvoiceSchema = z.object({
   taxCents: z.number().int().nonnegative().default(0),
   discountCents: z.number().int().nonnegative().default(0),
   note: z.string().optional(),
+  template: z.enum(INVOICE_TEMPLATE_IDS).optional(),
 });
 
 // List invoices
@@ -52,8 +71,7 @@ router.get("/", async (req: UserRequest, res, next) => {
   try {
     const { status, customerId } = req.query;
     
-    const invoices = await convexClient.query(api.invoices.list, {
-      userId: req.userId! as any,
+    const invoices = await req.convex!.query(api.invoices.list, {
       status: status as any,
       customerId: customerId as any,
     });
@@ -71,8 +89,7 @@ router.get("/history", async (req: UserRequest, res, next) => {
     const rawCursor = typeof cursor === "string" ? cursor : undefined;
     const sanitizedCursor = rawCursor && rawCursor !== "undefined" && rawCursor !== "null" ? rawCursor : undefined;
 
-    const result = await convexClient.query(api.invoices.listPaged, {
-      userId: req.userId! as any,
+    const result = await req.convex!.query(api.invoices.listPaged, {
       status: status as any,
       customerId: customerId as any,
       cursor: sanitizedCursor,
@@ -88,12 +105,55 @@ router.get("/history", async (req: UserRequest, res, next) => {
   }
 });
 
+// Inbox: invoices other businesses sent to me. Registered before /:id on purpose.
+router.get("/inbox", async (req: UserRequest, res, next) => {
+  try {
+    const { cursor, limit } = req.query;
+    const parsedLimit = limit ? Number(limit) : undefined;
+    const rawCursor = typeof cursor === "string" ? cursor : undefined;
+    const sanitizedCursor = rawCursor && rawCursor !== "undefined" && rawCursor !== "null" ? rawCursor : undefined;
+    const result = await req.convex!.query(api.invoices.listReceived, {
+      cursor: sanitizedCursor,
+      limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+    });
+    res.json({ ...result, invoices: (result.invoices || []).map(withStatusMeta) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/inbox/count", async (req: UserRequest, res, next) => {
+  try {
+    res.json(await req.convex!.query(api.invoices.receivedUnpaidCount, {}));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/inbox/:id", async (req: UserRequest, res, next) => {
+  try {
+    const invoice = await req.convex!.query(api.invoices.getReceived, { invoiceId: req.params.id as any });
+    if (!invoice) throw new ApiError(404, "Invoice not found");
+    res.json({ invoice: withStatusMeta(invoice) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/inbox/:id/paid", async (req: UserRequest, res, next) => {
+  try {
+    await req.convex!.mutation(api.invoices.markPaidByRecipient, { invoiceId: req.params.id as any });
+    res.json({ message: "Invoice marked paid" });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Get invoice by ID
 router.get("/:id", async (req: UserRequest, res, next) => {
   try {
-    const invoice = await convexClient.query(api.invoices.get, {
+    const invoice = await req.convex!.query(api.invoices.get, {
       invoiceId: req.params.id as any,
-      userId: req.userId! as any,
     });
     
     if (!invoice) {
@@ -111,10 +171,10 @@ router.post("/", async (req: UserRequest, res, next) => {
   try {
     const data = createInvoiceSchema.parse(req.body);
     
-    const invoiceId = await convexClient.mutation(api.invoices.create, {
-      userId: req.userId! as any,
+    const invoiceId = await req.convex!.mutation(api.invoices.create, {
       ...data,
       customerId: data.customerId as any,
+      businessId: data.businessId as any,
     });
     
     res.status(201).json({ invoiceId, message: "Invoice created successfully" });
@@ -130,13 +190,16 @@ router.post("/", async (req: UserRequest, res, next) => {
 // Update invoice
 router.put("/:id", async (req: UserRequest, res, next) => {
   try {
-    const data = createInvoiceSchema.parse(req.body);
+    // An existing invoice always has a number, and editing must not blank it.
+    const data = createInvoiceSchema
+      .extend({ invoiceNumber: z.string().min(1) })
+      .parse(req.body);
     
-    await convexClient.mutation(api.invoices.update, {
+    await req.convex!.mutation(api.invoices.update, {
       invoiceId: req.params.id as any,
-      userId: req.userId! as any,
       ...data,
       customerId: data.customerId as any,
+      businessId: data.businessId as any,
     });
     
     res.json({ message: "Invoice updated successfully" });
@@ -153,12 +216,11 @@ router.put("/:id", async (req: UserRequest, res, next) => {
 router.patch("/:id/status", async (req: UserRequest, res, next) => {
   try {
     const { status } = z.object({
-      status: z.enum(["draft", "due", "unpaid", "paid", "void", "sent", "overdue"])
+      status: z.enum(["draft", "sent", "overdue", "paid", "void"])
     }).parse(req.body);
     
-    await convexClient.mutation(api.invoices.updateStatus, {
+    await req.convex!.mutation(api.invoices.updateStatus, {
       invoiceId: req.params.id as any,
-      userId: req.userId! as any,
       status,
     });
     
@@ -172,12 +234,21 @@ router.patch("/:id/status", async (req: UserRequest, res, next) => {
   }
 });
 
+// Deliver to the connected business behind this invoice's customer.
+router.post("/:id/send", async (req: UserRequest, res, next) => {
+  try {
+    const result = await req.convex!.mutation(api.invoices.send, { invoiceId: req.params.id as any });
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Delete invoice
 router.delete("/:id", async (req: UserRequest, res, next) => {
   try {
-    await convexClient.mutation(api.invoices.remove, {
+    await req.convex!.mutation(api.invoices.remove, {
       invoiceId: req.params.id as any,
-      userId: req.userId! as any,
     });
     
     res.json({ message: "Invoice deleted successfully" });

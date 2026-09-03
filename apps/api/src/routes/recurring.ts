@@ -1,37 +1,54 @@
 import { Router } from "express";
 import { z } from "zod";
-import { convexClient } from "../lib/convex";
 import { ApiError } from "../middleware/errorHandler";
 import { UserRequest } from "../middleware/validateUserContext";
 import { api } from "../../../../convex/_generated/api";
+import { Id } from "../../../../convex/_generated/dataModel";
+import { INVOICE_TEMPLATE_IDS } from "../../../../convex/lib/invoiceTemplate";
 
 const router = Router();
 
+// YYYY-MM-DD, and a real calendar date. These strings are written straight to
+// recurringInvoices.nextRunDate, which the daily cron parses — an unparseable
+// value used to break invoice generation for every user, not just this one.
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+  .refine((value) => !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime()), {
+    message: "Not a valid calendar date",
+  });
+
 const createRecurringSchema = z.object({
   customerId: z.string(),
-  currency: z.string().default("USD"),
+  // Pinned onto the schedule so future occurrences can't switch sender when the
+  // account default changes.
+  businessId: z.string().optional(),
+  template: z.enum(INVOICE_TEMPLATE_IDS).optional(),
+  // Was `z.string().default("USD")` — an unvalidated currency reaches getRate(),
+  // which returns 0 for anything it cannot find, silently zeroing the invoice in
+  // every dashboard total.
+  currency: z.string().length(3).default("USD"),
   lineItems: z.array(z.object({
-    description: z.string(),
+    description: z.string().min(1),
     quantity: z.number().positive(),
     unitPriceCents: z.number().int().nonnegative(),
-  })),
+  })).min(1, "At least one line item is required"),
   note: z.string().optional(),
   interval: z.enum(["weekly", "monthly", "quarterly", "biannually", "yearly"]),
-  startDate: z.string().optional(), // YYYY-MM-DD
+  startDate: isoDate.optional(),
   generateFirstImmediately: z.boolean().optional(),
 });
 
 const updateRecurringSchema = z.object({
   interval: z.enum(["weekly", "monthly", "quarterly", "biannually", "yearly"]).optional(),
-  nextRunDate: z.string().optional(),
+  nextRunDate: isoDate.optional(),
   status: z.enum(["active", "paused", "cancelled"]).optional(),
   note: z.string().optional(),
 });
 
 router.get("/", async (req: UserRequest, res, next) => {
   try {
-    const recurring = await convexClient.query(api.recurring.list, {
-      userId: req.userId! as any,
+    const recurring = await req.convex!.query(api.recurring.list, {
     });
     res.json({ recurring });
   } catch (error) {
@@ -43,11 +60,10 @@ router.post("/", async (req: UserRequest, res, next) => {
   try {
     const data = createRecurringSchema.parse(req.body);
     
-    // @ts-ignore - api.recurring might not be typed yet
-    const result = await convexClient.mutation(api.recurring.create, {
+    const result = await req.convex!.mutation(api.recurring.create, {
       ...data,
-      userId: req.userId! as any,
-      customerId: data.customerId as any,
+      customerId: data.customerId as Id<"customers">,
+      businessId: data.businessId as Id<"businesses"> | undefined,
     });
     
     // Result contains { recurringId, invoiceId }
@@ -66,10 +82,8 @@ router.patch("/:id", async (req: UserRequest, res, next) => {
     const { id } = req.params;
     const data = updateRecurringSchema.parse(req.body);
     
-    // @ts-ignore
-    await convexClient.mutation(api.recurring.update, {
-      id: id as any,
-      userId: req.userId! as any,
+    await req.convex!.mutation(api.recurring.update, {
+      id: id as Id<"recurringInvoices">,
       ...data,
     });
     
@@ -87,10 +101,8 @@ router.delete("/:id", async (req: UserRequest, res, next) => {
   try {
     const { id } = req.params;
     
-    // @ts-ignore
-    await convexClient.mutation(api.recurring.remove, {
-      id: id as any,
-      userId: req.userId! as any,
+    await req.convex!.mutation(api.recurring.remove, {
+      id: id as Id<"recurringInvoices">,
     });
     
     res.json({ message: "Recurring invoice deleted successfully" });

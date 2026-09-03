@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
-import { convexClient } from "../lib/convex";
 import { ApiError } from "../middleware/errorHandler";
 import { UserRequest } from "../middleware/validateUserContext";
 import { api } from "../../../../convex/_generated/api";
+import { INVOICE_TEMPLATE_IDS } from "../../../../convex/lib/invoiceTemplate";
 
 const router = Router();
 
@@ -11,14 +11,15 @@ const updateSettingsSchema = z.object({
   defaultCurrency: z.string().length(3).optional(),
   dashboardLayout: z.array(z.string()).optional(),
   theme: z.enum(["light", "dark"]).optional(),
+  // Sender details moved to /api/businesses; this only picks the default sender.
+  defaultBusinessId: z.string().optional(),
+  defaultInvoiceTemplate: z.enum(INVOICE_TEMPLATE_IDS).optional(),
 });
 
 // Get current user profile
 router.get("/me", async (req: UserRequest, res, next) => {
   try {
-    const user = await convexClient.query(api.users.getByClerkId, {
-      clerkUserId: req.auth.userId!,
-    });
+    const user = await req.convex!.query(api.users.me, {});
     
     if (!user) {
       throw new ApiError(404, "User not found");
@@ -34,28 +35,16 @@ router.get("/me", async (req: UserRequest, res, next) => {
 router.patch("/me/settings", async (req: UserRequest, res, next) => {
   try {
     const data = updateSettingsSchema.parse(req.body);
-    
-    if (data.defaultCurrency) {
-      await convexClient.mutation(api.users.updateDefaultCurrency, {
-        clerkUserId: req.auth.userId!,
-        currency: data.defaultCurrency,
-      });
-    }
 
-    if (data.dashboardLayout) {
-      await convexClient.mutation(api.users.updateDashboardLayout, {
-        clerkUserId: req.auth.userId!,
-        layout: data.dashboardLayout,
-      });
-    }
+    // One transaction, so settings cannot be partially applied.
+    await req.convex!.mutation(api.users.updateSettings, {
+      defaultCurrency: data.defaultCurrency,
+      dashboardLayout: data.dashboardLayout,
+      theme: data.theme,
+      defaultBusinessId: data.defaultBusinessId as any,
+      defaultInvoiceTemplate: data.defaultInvoiceTemplate,
+    });
 
-    if (data.theme) {
-      await convexClient.mutation(api.users.updateTheme, {
-        clerkUserId: req.auth.userId!,
-        theme: data.theme,
-      });
-    }
-    
     res.json({ message: "Settings updated successfully" });
   } catch (error) {
     if (error instanceof z.ZodError) {
