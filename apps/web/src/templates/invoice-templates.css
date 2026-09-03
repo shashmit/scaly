@@ -63,3 +63,70 @@
 
 /* Rows must not straddle a page cut. The slicer measures these. */
 .invoice-tpl__row { break-inside: avoid; }
+
+/* ---------- Modern ---------- */
+/* The one template that sets `padding` directly. It must stay edge-to-edge in
+   every context, and the panel/responsive rules only set variables, so nothing
+   competes with this declaration except the `.invoice-tpl` base rule, which
+   appears earlier in the file. Children inset themselves by --tpl-inline, so
+   they still narrow with the panel. */
+.invoice-tpl--modern { padding: 0; }
+.invoice-tpl--modern > * { padding-left: var(--tpl-inline); padding-right: var(--tpl-inline); }
+
+.modern-band {
+  background: var(--tpl-ink);
+  color: var(--tpl-cream);
+  padding-top: 2.25rem;
+  padding-bottom: 2.25rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+}
+.modern-band__name { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.35rem; }
+.modern-band__line { font-size: 0.82rem; opacity: 0.85; white-space: pre-line; }
+.modern-band__meta { text-align: right; flex-shrink: 0; }
+.modern-band__label { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
+.modern-band__number { font-size: 1.6rem; font-weight: 700; font-family: var(--tpl-mono); margin: 0.1rem 0 0.75rem; }
+.modern-band__dates { display: grid; grid-template-columns: auto auto; gap: 0.25rem 1rem; font-size: 0.82rem; margin: 0; }
+.modern-band__dates dt { opacity: 0.7; text-align: left; }
+.modern-band__dates dd { margin: 0; font-weight: 500; }
+
+.modern-parties { display: grid; grid-template-columns: 1fr; gap: 2rem; padding-top: 2.25rem; padding-bottom: 2rem; }
+.modern-parties--two { grid-template-columns: 1fr 1fr; }
+.modern-parties__wide { grid-column: 1 / -1; }
+.modern-label { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tpl-muted); margin-bottom: 0.5rem; }
+.modern-strong { font-weight: 600; color: var(--tpl-ink); }
+.modern-pre { white-space: pre-line; }
+.modern-note { font-size: 0.8rem; color: var(--tpl-muted); margin-top: 0.4rem; }
+.modern-placeholder { color: var(--tpl-faint); font-style: italic; }
+
+.modern-table th {
+  background: var(--tpl-ink);
+  color: var(--tpl-cream);
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  padding: 0.7rem 0.75rem;
+}
+.modern-table td { padding: 0.9rem 0.75rem; border-bottom: 1px solid var(--tpl-rule); vertical-align: top; }
+.modern-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.modern-table th:nth-child(2) { width: 10%; }
+.modern-table th:nth-child(3), .modern-table th:nth-child(4) { width: 20%; }
+
+.modern-totals { display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; padding-top: 1.5rem; }
+.modern-totals__row { display: flex; justify-content: space-between; width: 280px; color: var(--tpl-muted); }
+.modern-totals__row span:last-child { color: var(--tpl-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.modern-totals__total {
+  display: flex; justify-content: space-between; width: 280px;
+  margin-top: 0.5rem; padding: 0.85rem 0.9rem;
+  background: var(--tpl-ink); color: var(--tpl-cream);
+  font-weight: 700; font-size: 1.05rem;
+}
+
+.modern-notes { padding-top: 2.5rem; }
+.modern-footer {
+  margin-top: auto;
+  padding-top: 2rem; padding-bottom: 2rem;
+  font-size: 0.75rem; color: var(--tpl-faint); text-align: center;
+}

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import type { InvoiceView } from "../lib/invoiceView";
 import { ClassicTemplate } from "./ClassicTemplate";
+import { ModernTemplate } from "./ModernTemplate";
 
 /**
  * Mirrors convex/lib/invoiceTemplate.ts. Duplicated rather than imported so the
@@ -33,7 +34,7 @@ export interface InvoiceTemplateEntry {
 // Tasks 6-10 replace the ClassicTemplate placeholders one by one.
 export const INVOICE_TEMPLATES: readonly InvoiceTemplateEntry[] = [
   { id: "classic", name: "Classic", description: "The original Scaly layout. Quiet and familiar.", component: ClassicTemplate },
-  { id: "modern", name: "Modern", description: "Ink header band, filled table header. Corporate.", component: ClassicTemplate },
+  { id: "modern", name: "Modern", description: "Ink header band, filled table header. Corporate.", component: ModernTemplate },
   { id: "minimal", name: "Minimal", description: "Whitespace, one hairline, a very large total.", component: ClassicTemplate },
   { id: "bold", name: "Bold", description: "Oversized wordmark with a terracotta total.", component: ClassicTemplate },
   { id: "ledger", name: "Ledger", description: "Dense bordered grid. Fits long item lists.", component: ClassicTemplate },
