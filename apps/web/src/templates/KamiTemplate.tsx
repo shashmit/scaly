@@ -20,25 +20,6 @@ export function KamiTemplate({ view }: InvoiceTemplateProps) {
         </div>
       </header>
 
-      <section className="kami-metrics" aria-label="Invoice summary">
-        <div className="kami-metric">
-          <p className="kami-metric__value">{view.total}</p>
-          <p className="kami-metric__label">total due</p>
-        </div>
-        <div className="kami-metric">
-          <p className="kami-metric__value">{view.lines.length}</p>
-          <p className="kami-metric__label">line {view.lines.length === 1 ? "item" : "items"}</p>
-        </div>
-        <div className="kami-metric">
-          <p className="kami-metric__value">{view.subtotal}</p>
-          <p className="kami-metric__label">subtotal</p>
-        </div>
-        <div className="kami-metric">
-          <p className="kami-metric__value">{view.tax}</p>
-          <p className="kami-metric__label">tax</p>
-        </div>
-      </section>
-
       <section className={`kami-parties${view.shipTo ? " kami-parties--shipping" : ""}`}>
         <div className="kami-breakable">
           <h2 className="kami-section-title">From</h2>

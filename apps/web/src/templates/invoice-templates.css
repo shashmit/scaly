@@ -38,6 +38,16 @@
 .invoice-tpl p { margin: 0; }
 .invoice-tpl table { width: 100%; border-collapse: collapse; }
 
+/* styles.css styles bare h1-h6, th, td and tr:hover td with the live theme
+   tokens (--text-main, --text-secondary, --border-color, --bg-hover). Those
+   element rules reach inside the template, so in dark mode any cell or heading
+   without its own color rule rendered cream-on-paper. Reset them here so the
+   fixed palette above actually holds. `:where()` keeps specificity at or below
+   (0,1,1), so every per-template rule further down this file still wins. */
+.invoice-tpl :where(h1, h2, h3, h4, h5, h6) { color: inherit; }
+.invoice-tpl :where(th, td) { color: inherit; border-color: var(--tpl-rule); }
+.invoice-tpl :where(tr:hover) td { background-color: transparent; }
+
 /* The side panel already sits inside the History workspace; print gutters
    there were the source of the inflated whitespace. These moved out of
    styles.css so the whole padding cascade lives in one file. */
@@ -347,7 +357,7 @@
 .bold-note { font-size: 0.8rem; color: var(--tpl-muted); margin-top: 0.4rem; }
 .bold-placeholder { color: var(--tpl-faint); font-style: italic; font-weight: 400; }
 
-.bold-table th { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 800; text-align: left; padding: 0 0 0.6rem; border-bottom: 2px solid var(--tpl-ink); }
+.bold-table th { color: var(--tpl-muted); font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 800; text-align: left; padding: 0 0 0.6rem; border-bottom: 2px solid var(--tpl-ink); }
 .bold-table td { padding: 0.9rem 0; border-bottom: 1px solid var(--tpl-rule); vertical-align: top; }
 .bold-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .bold-table th:nth-child(2) { width: 10%; }
@@ -381,7 +391,7 @@
 .ledger-placeholder { color: var(--tpl-faint); font-style: italic; }
 
 .ledger-items th, .ledger-items td { border: 1px solid var(--tpl-ink); padding: 0.4rem 0.6rem; vertical-align: top; }
-.ledger-items th { background: var(--tpl-cream); font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; text-align: left; font-weight: 700; }
+.ledger-items th { color: var(--tpl-muted); background: var(--tpl-cream); font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; text-align: left; font-weight: 700; }
 .ledger-items .num { text-align: right; font-family: var(--tpl-mono); font-variant-numeric: tabular-nums; }
 .ledger-items th:nth-child(1) { width: 6%; }
 .ledger-items th:nth-child(3) { width: 10%; }
@@ -496,26 +506,6 @@
 }
 .kami-meta__number { color: var(--kami-dark-warm); }
 
-.kami-metrics {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.25rem;
-  padding: 0.35rem 0 0.85rem;
-  margin-bottom: 2rem;
-  border-bottom: 1px dotted var(--kami-border);
-}
-.kami-metric { min-width: 0; }
-.kami-metric__value {
-  color: var(--kami-blue);
-  font-size: 1.65rem;
-  font-weight: 500;
-  font-variant-numeric: lining-nums tabular-nums;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  overflow-wrap: anywhere;
-}
-.kami-metric__label { color: var(--kami-olive); font-size: 0.72rem; margin-top: 0.25rem !important; }
-
 .kami-parties {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -615,7 +605,6 @@
 
 @container (max-width: 620px) {
   .invoice-page-shell--panel .invoice-tpl--kami .kami-head { align-items: flex-start; }
-  .invoice-page-shell--panel .invoice-tpl--kami .kami-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .invoice-page-shell--panel .invoice-tpl--kami .kami-parties,
   .invoice-page-shell--panel .invoice-tpl--kami .kami-parties--shipping,
   .invoice-page-shell--panel .invoice-tpl--kami .kami-bottom { grid-template-columns: 1fr; }
