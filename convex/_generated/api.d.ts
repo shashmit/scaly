@@ -19,6 +19,7 @@ import type * as invoices from "../invoices.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_connectCode from "../lib/connectCode.js";
 import type * as lib_invoiceNumber from "../lib/invoiceNumber.js";
+import type * as lib_invoiceTemplate from "../lib/invoiceTemplate.js";
 import type * as lib_svix from "../lib/svix.js";
 import type * as migrations from "../migrations.js";
 import type * as payments from "../payments.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   "lib/auth": typeof lib_auth;
   "lib/connectCode": typeof lib_connectCode;
   "lib/invoiceNumber": typeof lib_invoiceNumber;
+  "lib/invoiceTemplate": typeof lib_invoiceTemplate;
   "lib/svix": typeof lib_svix;
   migrations: typeof migrations;
   payments: typeof payments;
