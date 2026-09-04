@@ -4,6 +4,13 @@
   "installCommand": "bun install --frozen-lockfile",
   "buildCommand": "VITE_CONVEX_URL=$CONVEX_URL VITE_CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY VITE_API_URL= bun run build:web",
   "outputDirectory": "apps/web/dist",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": ".*\\.vercel\\.app" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

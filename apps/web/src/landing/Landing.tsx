@@ -3,6 +3,14 @@ import { Link } from "react-router-dom";
 import { SignIn, SignUp } from "@clerk/clerk-react";
 import { Scene } from "./Scene";
 import "./landing.css";
+import { usePageMeta } from "../lib/pageMeta";
+
+const LANDING_META = {
+  title: "Scaly — AI Invoicing for Freelancers & Small Teams",
+  description:
+    "Draft invoices from a sentence, send them, and watch them get paid. Scaly keeps clients, recurring billing, reminders, and payments in one place.",
+  path: "/",
+};
 
 // Each floating card drifts at its own speed as the hero scrolls out of
 // view, so the ticket reads as the one fixed point everything else moves
@@ -41,6 +49,7 @@ function useHeroParallax(heroRef: React.RefObject<HTMLElement>, cardRefs: React.
  * closing sign-in band.
  */
 export function Landing() {
+  usePageMeta(LANDING_META);
   const heroRef = useRef<HTMLElement>(null);
   const floatRefs = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   useHeroParallax(heroRef, floatRefs);

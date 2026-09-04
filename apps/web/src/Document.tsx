@@ -2,6 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { SignedIn, SignedOut } from "@clerk/clerk-react";
 import "./landing/landing.css";
+import { usePageMeta } from "./lib/pageMeta";
+
+const DOCUMENT_META = {
+  title: "How Scaly works — Product guide",
+  description:
+    "The Scaly manual: set up your business, add customers, create and send invoices, track payment, use the AI assistant, schedule recurring billing, and connect with other businesses.",
+  path: "/document",
+};
 
 /**
  * The manual, at /document. Public on purpose: it explains what the product
@@ -30,6 +38,7 @@ const SECTIONS: Section[] = [
 ];
 
 export function Document() {
+  usePageMeta(DOCUMENT_META);
   const [active, setActive] = useState<string>(SECTIONS[0].id);
 
   // Highlight the section you're reading. rootMargin pulls the trigger line to
