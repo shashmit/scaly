@@ -40,7 +40,15 @@ export function Inbox({ onChanged }: { onChanged?: () => void }) {
   if (loading) return <Loader label="Loading inbox..." />;
   if (error) return <div style={{ padding: "2rem", color: "var(--text-error)" }}>Error: {error}</div>;
 
-  const table = (
+  // The empty state lives outside the table: inside a scrolling table it
+  // centred on the table's full width and was clipped on phones.
+  const table = invoices.length === 0 ? (
+    <EmptyState
+      icon="ticket"
+      title="Nothing received yet"
+      body="Share your business's connect code. Invoices other Scaly businesses send you will land here."
+    />
+  ) : (
     <table className="table">
       <thead>
         <tr>
@@ -63,17 +71,6 @@ export function Inbox({ onChanged }: { onChanged?: () => void }) {
             <td><span className={`status-pill ${invoice.statusClass}`}>{invoice.statusLabel}</span></td>
           </tr>
         ))}
-        {invoices.length === 0 && (
-          <tr>
-            <td colSpan={6} style={{ padding: 0 }}>
-              <EmptyState
-                icon="ticket"
-                title="Nothing received yet"
-                body="Share your business's connect code. Invoices other Scaly businesses send you will land here."
-              />
-            </td>
-          </tr>
-        )}
       </tbody>
     </table>
   );
@@ -107,7 +104,7 @@ export function Inbox({ onChanged }: { onChanged?: () => void }) {
 
       {selectedId ? (
         <div className="split-view inbox-split-view">
-          <div className="split-panel" style={{ width: "450px" }}>
+          <div className="split-panel split-panel--list">
             <div className="card inbox-list-card">
               <div className="table-container inbox-table-scroll">{table}</div>
             </div>

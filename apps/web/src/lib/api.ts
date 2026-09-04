@@ -249,6 +249,10 @@ export const proposalTotalCents = (proposal: InvoiceProposal) => {
 };
 
 export const chatApi = {
+  createConversation: () =>
+    apiRequest<{ conversation: ChatConversationSummary }>("/api/ai/chats", {
+      method: "POST",
+    }),
   // One call per message. The assistant decides via tool calling whether this is
   // a data question or an invoice request, and returns a proposal when it drafts
   // one. Nothing is written until confirmInvoice is called.
@@ -297,4 +301,15 @@ export const chatApi = {
     apiRequest<{ conversationId: string; messages: Array<{ id: string; role: "user" | "assistant"; content: string }> }>(
       `/api/ai/chat/${conversationId}`
     ),
+  /** Every past conversation, newest first, titled by its opening message. */
+  listConversations: () =>
+    apiRequest<{ conversations: ChatConversationSummary[] }>("/api/ai/chats"),
 };
+
+export interface ChatConversationSummary {
+  conversationId: string;
+  title: string;
+  /** Epoch millis of the most recent turn. */
+  lastAt: number;
+  messageCount: number;
+}

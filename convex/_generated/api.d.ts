@@ -17,6 +17,7 @@ import type * as customers from "../customers.js";
 import type * as http from "../http.js";
 import type * as invoices from "../invoices.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_chatConversations from "../lib/chatConversations.js";
 import type * as lib_connectCode from "../lib/connectCode.js";
 import type * as lib_invoiceNumber from "../lib/invoiceNumber.js";
 import type * as lib_invoiceTemplate from "../lib/invoiceTemplate.js";
@@ -43,6 +44,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   invoices: typeof invoices;
   "lib/auth": typeof lib_auth;
+  "lib/chatConversations": typeof lib_chatConversations;
   "lib/connectCode": typeof lib_connectCode;
   "lib/invoiceNumber": typeof lib_invoiceNumber;
   "lib/invoiceTemplate": typeof lib_invoiceTemplate;

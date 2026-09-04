@@ -147,7 +147,7 @@ export function BusinessProfile() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-sm text-muted-foreground">
           {businesses.length === 0 && !loading
             ? "Add the business you invoice as — it prints as the From block."

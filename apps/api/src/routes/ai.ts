@@ -20,31 +20,17 @@ import {
   confirmInvoiceSchema,
   normalizeCurrency,
 } from "../lib/ai/schemas";
+import {
+  buildModelContextMessages,
+  buildTranscriptMessages,
+} from "../lib/ai/history";
 
 const router = Router();
-
-/**
- * How many prior runs to replay. The previous implementation replayed the
- * entire conversation on every turn, so cost grew quadratically and long
- * conversations would eventually exceed the context window.
- */
-const HISTORY_RUNS = 10;
 
 /** Max tool-calling round trips before we stop and answer with what we have. */
 const MAX_STEPS = 6;
 
 const today = () => new Date().toISOString().split("T")[0];
-
-const buildMessages = (
-  runs: Array<{ input: string; output?: string | null }>
-) => {
-  const messages: Array<{ role: "user" | "assistant"; content: string }> = [];
-  runs.slice(-HISTORY_RUNS).forEach((run) => {
-    if (run.input) messages.push({ role: "user", content: run.input });
-    if (run.output) messages.push({ role: "assistant", content: run.output });
-  });
-  return messages;
-};
 
 const buildSystemPrompt = (opts: {
   userName: string;
@@ -129,7 +115,7 @@ router.post("/chat", async (req: UserRequest, res, next) => {
         defaultCurrency,
       }),
       messages: [
-        ...buildMessages(priorRuns),
+        ...buildModelContextMessages(priorRuns),
         { role: "user" as const, content: inputMessage },
       ],
       tools,
@@ -357,6 +343,27 @@ router.post("/invoice/confirm", async (req: UserRequest, res, next) => {
   }
 });
 
+router.post("/chats", async (req: UserRequest, res, next) => {
+  try {
+    const conversationId = randomUUID();
+    const conversation = await req.convex!.mutation(api.ai.createConversation, {
+      conversationId,
+    });
+    res.status(201).json({ conversation });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/chats", async (req: UserRequest, res, next) => {
+  try {
+    const conversations = await req.convex!.query(api.ai.listConversations, {});
+    res.json({ conversations });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/chat/:conversationId", async (req: UserRequest, res, next) => {
   try {
     const conversationId = req.params.conversationId;
@@ -368,7 +375,7 @@ router.get("/chat/:conversationId", async (req: UserRequest, res, next) => {
       conversationId,
     });
 
-    const messages = buildMessages(runs).map((message, index) => ({
+    const messages = buildTranscriptMessages(runs).map((message, index) => ({
       id: `${conversationId}-${index}`,
       ...message,
     }));

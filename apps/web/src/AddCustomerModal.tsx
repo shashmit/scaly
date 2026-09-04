@@ -121,7 +121,7 @@ export function CustomerForm({ onSuccess, onCancel, customer, submitLabel }: Cus
         {errors.name && <span style={{ color: 'var(--text-error)', fontSize: '0.8rem' }}>{errors.name.message}</span>}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+      <div className="form-grid-2" style={{ marginBottom: '1rem' }}>
         <div>
           <label className="field-label">Email</label>
           <input {...register("email")} className="field-input" />
@@ -155,7 +155,7 @@ export function CustomerForm({ onSuccess, onCancel, customer, submitLabel }: Cus
         <textarea {...register("shippingAddress")} rows={3} className="field-input" placeholder="Street, City, State, Zip" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div className="form-grid-2" style={{ marginBottom: '1.5rem' }}>
         <div>
           <label className="field-label">Tax ID / PAN</label>
           <input {...register("taxId")} className="field-input" />

@@ -130,7 +130,7 @@ export function Customers() {
   };
 
   return (
-    <div className="p-1">
+    <div className="page page-padded page-content">
       <div>
         <p className="header-subtitle">People · {tab === "business" ? "who you invoice as" : "who you invoice"}</p>
         <h1 className="header-title">{tab === "business" ? "Business" : "Customers"}</h1>
@@ -160,7 +160,7 @@ export function Customers() {
         </TabsContent>
 
         <TabsContent value="customers" className="mt-6">
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-sm text-muted-foreground">
           Connect with another Scaly business using its code, or add a customer manually.
         </p>

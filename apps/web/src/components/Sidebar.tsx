@@ -90,10 +90,53 @@ function SidebarScene() {
   );
 }
 
+const MOBILE_QUERY = '(max-width: 900px)';
+
+// Under the mobile breakpoint the sidebar is a drawer, so the desktop
+// "collapsed" state (icons only) must not apply; the drawer always shows labels.
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia(MOBILE_QUERY).matches);
+  useEffect(() => {
+    const mql = window.matchMedia(MOBILE_QUERY);
+    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+}
+
 export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, userName, onSignOut, inboxCount = 0 }) => {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const isMobile = useIsMobile();
+  const [isDesktopCollapsed, setIsCollapsed] = useState(false);
+  const isCollapsed = isDesktopCollapsed && !isMobile;
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  const closeDrawer = () => setIsDrawerOpen(false);
+  const pickView = (view: string) => {
+    onChangeView(view);
+    closeDrawer();
+  };
+
+  // Drawer housekeeping: Escape closes it, the page behind stops scrolling,
+  // and leaving the mobile breakpoint always closes it.
+  useEffect(() => {
+    if (!isMobile && isDrawerOpen) setIsDrawerOpen(false);
+  }, [isMobile, isDrawerOpen]);
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsDrawerOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isDrawerOpen]);
 
   useEffect(() => {
     if (!isUserMenuOpen) return;
@@ -192,8 +235,41 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, use
     },
   ];
 
+  const currentLabel = currentView === 'create' || currentView === 'edit'
+    ? 'Invoice'
+    : currentView === 'view'
+      ? 'Invoice'
+      : menuItems.find((item) => item.id === currentView)?.label ?? '';
+
   return (
-    <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+    <>
+      {/* Phone-only top bar; the drawer below it is the same sidebar. */}
+      <div className="mobile-topbar">
+        <button
+          type="button"
+          className="mobile-topbar-menu"
+          aria-label="Open navigation"
+          aria-expanded={isDrawerOpen}
+          aria-controls="app-sidebar"
+          onClick={() => setIsDrawerOpen(true)}
+        >
+          <svg width="20" height="20" viewBox="0 0 22 22" {...stroke} aria-hidden="true">
+            <path d="M3 6h16M3 11h16M3 16h16" />
+          </svg>
+        </button>
+        <div className="logo-container">
+          <TramMark />
+          <span className="logo-text">Scaly</span>
+        </div>
+        {currentLabel && <span className="mobile-topbar-view">{currentLabel}</span>}
+      </div>
+      <div
+        className={`sidebar-backdrop ${isDrawerOpen ? 'sidebar-backdrop--open' : ''}`}
+        onClick={closeDrawer}
+        aria-hidden="true"
+      />
+
+    <aside id="app-sidebar" className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isDrawerOpen ? 'sidebar--open' : ''}`}>
       <div className="sidebar-header">
         <div className="logo-container">
           <TramMark />
@@ -201,7 +277,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, use
         </div>
         <button
           className="collapse-toggle"
-          onClick={() => setIsCollapsed(!isCollapsed)}
+          onClick={() => setIsCollapsed(!isDesktopCollapsed)}
           title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
@@ -211,13 +287,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, use
             <svg width="14" height="14" viewBox="0 0 24 24" {...stroke} strokeWidth={2}><polyline points="15 18 9 12 15 6" /></svg>
           )}
         </button>
+        <button type="button" className="sidebar-close" aria-label="Close navigation" onClick={closeDrawer}>
+          <svg width="18" height="18" viewBox="0 0 22 22" {...stroke} aria-hidden="true">
+            <path d="M5 5l12 12M17 5L5 17" />
+          </svg>
+        </button>
       </div>
 
       <nav className="sidebar-nav">
         {menuItems.filter(item => item.id !== 'settings').map((item) => (
           <button
             key={item.id}
-            onClick={() => onChangeView(item.id)}
+            onClick={() => pickView(item.id)}
             className={`nav-item ${currentView === item.id ? 'active' : ''}`}
             title={isCollapsed ? item.label : undefined}
             aria-current={currentView === item.id ? "page" : undefined}
@@ -246,7 +327,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, use
             role="menuitem"
             tabIndex={isUserMenuOpen ? 0 : -1}
             onClick={() => {
-              onChangeView('settings');
+              pickView('settings');
               setIsUserMenuOpen(false);
             }}
           >
@@ -261,7 +342,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, use
             className="account-menu-item"
             role="menuitem"
             tabIndex={isUserMenuOpen ? 0 : -1}
-            onClick={() => setIsUserMenuOpen(false)}
+            onClick={() => {
+              setIsUserMenuOpen(false);
+              closeDrawer();
+            }}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" {...stroke}>
               <path d="M4 19.5V5a2 2 0 0 1 2-2h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6.5A2.5 2.5 0 0 1 4 19.5z" />
@@ -313,5 +397,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, use
         </button>
       </div>
     </aside>
+    </>
   );
 };

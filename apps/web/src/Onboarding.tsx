@@ -11,9 +11,9 @@ const STEP_LABEL: Record<OnboardingStep, string> = {
 const STEP_COPY: Record<OnboardingStep, { eyebrow: string; title: string; body: string }> = {
   business: {
     eyebrow: "From",
-    title: "Set up your business",
+    title: "Create your invoicing identity",
     body:
-      "This is who your invoices come from. Saving it also generates your connect code, which other Scaly businesses use to link with you.",
+      "Your business is your unique identity on Scaly—the name and details you use when sending invoices. Once it’s set up, you can invoice anyone, and other Scaly users can use your connect code to send invoices directly to you.",
   },
   customer: {
     eyebrow: "Bill to",

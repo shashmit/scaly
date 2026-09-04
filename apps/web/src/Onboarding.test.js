@@ -12,7 +12,11 @@ const render = (steps) =>
 test("starts on the business step and cannot be dismissed", () => {
   const html = render(["business", "customer"]);
   expect(html).toContain("Step 1 of 2");
-  expect(html).toContain("Set up your business");
+  expect(html).toContain("Create your invoicing identity");
+  expect(html).toContain("unique identity on Scaly");
+  expect(html).toContain("invoice anyone");
+  expect(html).toContain("connect code");
+  expect(html).toContain("send invoices directly to you");
   expect(html).toContain("Save and continue");
   expect(html).not.toContain(">Cancel<");
 });

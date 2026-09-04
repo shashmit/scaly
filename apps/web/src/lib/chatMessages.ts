@@ -23,6 +23,48 @@ export interface ChatMessageBase {
 export const createMessageId = () =>
   `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+/** Moves a dashboard prompt into the transcript and opens its sheet. */
+export function beginChatSubmission<T extends ChatMessageBase>(
+  messages: T[],
+  text: string,
+  userMessageId: string,
+  replyMessageId: string,
+): { messages: T[]; chatInput: ""; chatOpen: true } {
+  const userMessage = {
+    id: userMessageId,
+    role: "user",
+    content: text,
+  } as T;
+
+  return {
+    messages: appendThinking([...messages, userMessage], replyMessageId),
+    chatInput: "",
+    chatOpen: true,
+  };
+}
+
+/** Starts a dashboard prompt without carrying the selected chat into the sheet. */
+export function beginFreshChatSubmission<T extends ChatMessageBase>(
+  _messages: T[],
+  text: string,
+  userMessageId: string,
+  replyMessageId: string,
+): ReturnType<typeof beginChatSubmission<T>> & { conversationId: null } {
+  return {
+    ...beginChatSubmission<T>([], text, userMessageId, replyMessageId),
+    conversationId: null,
+  };
+}
+
+/** Activates a server-created conversation without carrying old draft state. */
+export function activateNewConversation<T extends ChatMessageBase>(conversationId: string) {
+  return {
+    conversationId,
+    chatInput: "" as const,
+    messages: [] as T[],
+  };
+}
+
 /** Adds the placeholder the thinking indicator renders into. */
 export function appendThinking<T extends ChatMessageBase>(
   messages: T[],

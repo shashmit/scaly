@@ -190,11 +190,11 @@ export function RevenueAnalytics({ currency }: RevenueAnalyticsProps) {
         />
       </div>
 
-      <div className="card" style={{ padding: "2rem", marginBottom: "2rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "2rem" }}>
+      <div className="card" style={{ padding: "clamp(1rem, 4vw, 2rem)", marginBottom: "2rem" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "2rem" }}>
           <div>
             <span className="eyebrow">Collected this month</span>
-            <h2 className="kpi-value" style={{ margin: "0.2rem 0 0", fontSize: "2.4rem" }}>
+            <h2 className="kpi-value" style={{ margin: "0.2rem 0 0", fontSize: "clamp(1.6rem, 8vw, 2.4rem)" }}>
               {getKpiDisplayValue(analyticsKpisByType.kpi_month_revenue)}
             </h2>
           </div>

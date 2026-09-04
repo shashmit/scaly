@@ -9,10 +9,12 @@
   --lp-cream: #f6e4be;
   --lp-cream-deep: #e9cf9d;
   --lp-orange: #d4581c;
+  --lp-orange-deep: #9b3d13;
   --lp-green: #1b5233;
   --lp-green-deep: #134126;
   --lp-ink: #12173f;
   --lp-ink-soft: rgba(18, 23, 63, 0.62);
+  --lp-paper: #f0e9dc;
   --lp-display: "Fraunces", Georgia, serif;
   --lp-body: "Inter", ui-sans-serif, system-ui, sans-serif;
   --lp-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
@@ -92,6 +94,11 @@
   align-items: center;
   justify-content: space-between;
   padding: 1.5rem clamp(1.25rem, 4vw, 3rem);
+  background: rgba(8, 14, 62, 0.78);
+  border-bottom: 1px solid rgba(246, 228, 190, 0.18);
+  box-shadow: 0 10px 30px -22px rgba(6, 10, 50, 0.9);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .lp-wordmark {
@@ -117,7 +124,7 @@
   color: var(--lp-cream);
   text-decoration: none;
   font-size: 0.9rem;
-  font-weight: 500;
+  font-weight: 600;
   padding: 0.5rem 0.9rem;
   border-radius: 999px;
   border: 1.5px solid rgba(246, 228, 190, 0.45);
@@ -470,6 +477,34 @@
   border-color: var(--lp-ink) !important;
   box-shadow: 0 0 0 3px rgba(212, 88, 28, 0.25) !important;
 }
+.lp-ck-otp-inputs {
+  justify-content: center !important;
+  gap: clamp(0.35rem, 1.5vw, 0.55rem) !important;
+}
+.lp-ck-otp-container {
+  border-radius: 12px !important;
+}
+.lp-ck-otp-input {
+  box-sizing: border-box !important;
+  width: clamp(42px, 10vw, 50px) !important;
+  height: 52px !important;
+  background: #fffaf0 !important;
+  border: 2px solid rgba(18, 23, 63, 0.48) !important;
+  border-radius: 12px !important;
+  color: var(--lp-ink) !important;
+  caret-color: var(--lp-orange-deep) !important;
+  font-size: 1.15rem !important;
+  font-weight: 700 !important;
+  opacity: 1 !important;
+  box-shadow: 0 2px 6px rgba(18, 23, 63, 0.08) !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+.lp-ck-otp-input:focus,
+.lp-ck-otp-input[data-focus="true"] {
+  border-color: var(--lp-orange-deep) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(212, 88, 28, 0.24) !important;
+}
 .lp-ck-primary {
   min-height: 52px !important;
   background: var(--lp-ink) !important;
@@ -767,20 +802,19 @@
    A real sequence (draft, review, get paid), so numbering earns its keep. */
 
 .lp-how {
-  background: var(--lp-cobalt-deep);
-  color: var(--lp-cream);
+  background: var(--lp-paper);
+  color: var(--lp-ink);
   padding: clamp(4rem, 9vw, 7rem) clamp(1.25rem, 4vw, 3rem);
 }
 .lp-how-inner {
   max-width: 1040px;
   margin: 0 auto;
 }
-.lp-how .lp-h2,
-.lp-how .lp-what-lede {
-  color: var(--lp-cream);
+.lp-how .lp-h2 {
+  color: var(--lp-ink);
 }
 .lp-how .lp-what-lede {
-  opacity: 0.75;
+  color: var(--lp-ink-soft);
 }
 
 .lp-steps {
@@ -796,14 +830,14 @@
   align-items: center;
   gap: 1.5rem;
   padding: 1.75rem 0;
-  border-top: 1px solid rgba(246, 228, 190, 0.18);
+  border-top: 1px solid rgba(18, 23, 63, 0.16);
 }
 .lp-step:last-child {
-  border-bottom: 1px solid rgba(246, 228, 190, 0.18);
+  border-bottom: 1px solid rgba(18, 23, 63, 0.16);
 }
 .lp-step-num {
   font-size: 1.1rem;
-  color: var(--lp-orange);
+  color: var(--lp-orange-deep);
   letter-spacing: 0.04em;
 }
 .lp-step-body h3 {
@@ -814,7 +848,7 @@
   margin-bottom: 0.35rem;
 }
 .lp-step-body p {
-  color: rgba(246, 228, 190, 0.72);
+  color: var(--lp-ink-soft);
   line-height: 1.55;
   font-size: 0.95rem;
   max-width: 52ch;
@@ -825,8 +859,8 @@
   width: 52px;
   height: 52px;
   border-radius: 14px;
-  background: rgba(246, 228, 190, 0.1);
-  color: var(--lp-cream);
+  background: rgba(18, 23, 63, 0.08);
+  color: var(--lp-cobalt-deep);
   flex: none;
 }
 .lp-step-icon svg {

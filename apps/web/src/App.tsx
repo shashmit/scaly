@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
-import { invoicesApi, dashboardApi, customersApi, configureAuth, usersApi, chatApi, proposalTotalCents, type InvoiceProposal } from "./lib/api";
+import { invoicesApi, dashboardApi, customersApi, configureAuth, usersApi, chatApi, type InvoiceProposal, type ChatConversationSummary } from "./lib/api";
 import {
   SignedIn,
   SignedOut,
@@ -32,25 +32,31 @@ import { RecurringInvoices } from "./RecurringInvoices";
 import { Customers } from "./Customers";
 import { Landing } from "./landing/Landing";
 import { Onboarding } from "./Onboarding";
-import { ChatMarkdown } from "./components/ChatMarkdown";
+import { ChatTranscript, type ChatMessage } from "./components/ChatTranscript";
+import { ChatConversationList } from "./components/ChatConversationList";
+import { DashboardHero } from "./DashboardHero";
+import { dashboardSuggestions } from "./lib/dashboardSuggestions";
 import { loadBusinesses } from "./lib/business";
 import { onboardingStepsNeeded, type OnboardingStep } from "./lib/onboarding";
 import {
-  appendThinking,
+  activateNewConversation,
+  beginChatSubmission,
+  beginFreshChatSubmission,
   createMessageId,
   failPending,
   replacePending,
   setNotice,
-  type ChatNotice,
 } from "./lib/chatMessages";
 
 export function shouldShowDashboardCustomization(view: string, selectedInvoiceId: string | null) {
   return view !== "view" || !selectedInvoiceId;
 }
 
-export function shouldShowFloatingChat(view: string) {
-  return view !== "create" && view !== "edit";
+/** Kept as a layout contract: the retired dock must not return on any view. */
+export function shouldShowFloatingChat(_view: string) {
+  return false;
 }
+
 
 export function App() {
   useEffect(() => {
@@ -131,40 +137,18 @@ function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [chatInput, setChatInput] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState<Array<{
-    id: string;
-    role: "user" | "assistant";
-    content: string;
-    // True while the assistant is working on this reply; renders as thinking.
-    pending?: boolean;
-    // Outcome of an action on this message (created, deleted, failed). Shown in
-    // the transcript rather than as a toast so it sits next to what it is about.
-    notice?: ChatNotice;
-    // Set while an AI-drafted invoice is awaiting the user's confirmation.
-    proposal?: InvoiceProposal;
-    resolved?: {
-      businessId?: string;
-      customerId?: string;
-      matchedCustomerName?: string;
-      matchedBusinessName?: string;
-      fuzzy?: boolean;
-    };
-    // Set once an invoice actually exists.
-    actions?: {
-      invoiceId: string;
-      invoiceNumber: string;
-      customerName: string;
-      title: string;
-      totalCents: number;
-      currency: string;
-    };
-  }>>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatHistoryError, setChatHistoryError] = useState<string | null>(null);
+  // The rail of past conversations in the assistant sheet.
+  const [conversations, setConversations] = useState<ChatConversationSummary[]>([]);
+  const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [conversationsError, setConversationsError] = useState<string | null>(null);
+  const [creatingConversation, setCreatingConversation] = useState(false);
   const [confirmingProposal, setConfirmingProposal] = useState<string | null>(null);
   // A chat draft on its way into the invoice editor.
   const [invoicePrefill, setInvoicePrefill] = useState<InvoicePrefill | null>(null);
   const [chatConversationId, setChatConversationId] = useState<string | null>(null);
   const [chatSending, setChatSending] = useState(false);
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
   // Setup the account still needs before it can invoice. Non-empty shows the
   // wizard; only set when empty so a reload mid-wizard cannot reset its step.
   const [onboardingSteps, setOnboardingSteps] = useState<OnboardingStep[]>([]);
@@ -190,21 +174,46 @@ function Dashboard() {
     localStorage.setItem("scalyTheme", theme);
   }, [theme]);
 
-  useEffect(() => {
-    if (!chatOpen) return;
-    chatEndRef.current?.scrollIntoView({ block: "end" });
-  }, [chatOpen, chatMessages]);
-
   const loadChatHistory = async (conversationId: string) => {
+    setChatConversationId(conversationId);
+    setChatHistoryError(null);
     try {
       const response = await chatApi.getHistory(conversationId);
       setChatMessages(response.messages || []);
       setChatConversationId(response.conversationId);
-    } catch (err) {
-      localStorage.removeItem("scalyChatConversationId");
-      setChatConversationId(null);
+    } catch {
       setChatMessages([]);
+      setChatHistoryError("Could not load this conversation.");
     }
+  };
+
+  const refreshConversations = async () => {
+    setConversationsLoading(true);
+    setConversationsError(null);
+    try {
+      const response = await chatApi.listConversations();
+      setConversations(response.conversations || []);
+    } catch (err) {
+      setConversationsError(
+        err instanceof Error ? err.message : "Could not load conversations."
+      );
+    } finally {
+      setConversationsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    refreshConversations();
+  }, [chatOpen]);
+
+  /** Switches the sheet to a past conversation and makes it the one that resumes on reload. */
+  const handleSelectConversation = (conversationId: string) => {
+    if (conversationId === chatConversationId) return;
+    setConversationsError(null);
+    localStorage.setItem("scalyChatConversationId", conversationId);
+    setChatMessages([]);
+    loadChatHistory(conversationId);
   };
 
   useEffect(() => {
@@ -282,26 +291,30 @@ function Dashboard() {
     setView("create");
   };
 
-  const handleChatSend = async () => {
-    if (chatSending) return;
-    const trimmed = chatInput.trim();
+  const handleChatSend = async (text?: string, startFresh = false) => {
+    if (chatSending || creatingConversation) return;
+    const trimmed = (text ?? chatInput).trim();
     if (!trimmed) return;
-    const newMessage = {
-      id: createMessageId(),
-      role: "user" as const,
-      content: trimmed,
-    };
     // The reply's slot is created now and shows the thinking indicator until
     // the response lands, so progress is visible in the transcript itself.
+    const userMessageId = createMessageId();
     const replyId = createMessageId();
-    setChatMessages(prev => appendThinking([...prev, newMessage], replyId));
+    const submission = startFresh
+      ? beginFreshChatSubmission(chatMessages, trimmed, userMessageId, replyId)
+      : beginChatSubmission(chatMessages, trimmed, userMessageId, replyId);
+    setChatMessages(submission.messages);
+    if (startFresh) {
+      setChatConversationId(null);
+      localStorage.removeItem("scalyChatConversationId");
+    }
     setChatInput("");
+    setChatHistoryError(null);
     setChatOpen(true);
     setChatSending(true);
     try {
       const response = await chatApi.send({
         message: trimmed,
-        conversationId: chatConversationId,
+        conversationId: startFresh ? null : chatConversationId,
       });
       setChatMessages(prev => replacePending(prev, replyId, {
         role: "assistant" as const,
@@ -311,10 +324,46 @@ function Dashboard() {
       }));
       setChatConversationId(response.conversationId);
       localStorage.setItem("scalyChatConversationId", response.conversationId);
+      refreshConversations();
     } catch (err: any) {
       setChatMessages(prev => failPending(prev, replyId, err?.message || "Unable to send message. Please try again."));
     } finally {
       setChatSending(false);
+    }
+  };
+
+  /** Dashboard prompts always start a separate conversation. */
+  const handleDashboardChatSend = (text?: string) => {
+    void handleChatSend(text, true);
+  };
+
+  /** Creates and activates an empty conversation so it immediately exists in history. */
+  const handleNewChat = async () => {
+    if (chatSending || creatingConversation) return;
+    setCreatingConversation(true);
+    setConversationsError(null);
+    setChatHistoryError(null);
+    try {
+      const response = await chatApi.createConversation();
+      const next = activateNewConversation<ChatMessage>(
+        response.conversation.conversationId
+      );
+      setChatMessages(next.messages);
+      setChatInput(next.chatInput);
+      setChatConversationId(next.conversationId);
+      localStorage.setItem("scalyChatConversationId", next.conversationId);
+      setConversations((previous) => [
+        response.conversation,
+        ...previous.filter(
+          (conversation) => conversation.conversationId !== next.conversationId
+        ),
+      ]);
+    } catch (err) {
+      setConversationsError(
+        err instanceof Error ? err.message : "Could not start a new conversation."
+      );
+    } finally {
+      setCreatingConversation(false);
     }
   };
 
@@ -536,6 +585,24 @@ function Dashboard() {
   const isSplitView = view === "view" && selectedInvoiceId;
   const showDashboardCustomization = shouldShowDashboardCustomization(view, selectedInvoiceId);
 
+  // Everything the transcript needs to act on a message in the assistant sheet.
+  const transcriptHandlers = {
+    formatCurrency,
+    confirmingProposal,
+    onConfirmProposal: handleConfirmProposal,
+    onEditProposal: handleEditProposal,
+    onDiscardProposal: handleDiscardProposal,
+    onViewInvoice: handleViewInvoice,
+    onEditInvoice: handleEditInvoice,
+    onDeleteInvoice: handleChatDeleteInvoice,
+  };
+
+  const overdueKpi = dashboardKpisByType.kpi_overdue;
+  const suggestions = dashboardSuggestions({
+    customers,
+    hasOverdue: (overdueKpi?.valueCents ?? 0) > 0 || (overdueKpi?.valueCount ?? 0) > 0,
+  });
+
   const renderContent = () => {
     if (loading && !invoices.length) {
       return <Loader label="Loading dashboard..." />;
@@ -608,25 +675,40 @@ function Dashboard() {
     // Default List/Dashboard View
     return (
       <>
-        <header className="header">
-          <div>
-            <p className="header-subtitle">Overview · {todayDate}</p>
-            <h1 className="header-title">{getGreeting()}, <em>{userName || "there"}</em></h1>
+        {isSplitView ? (
+          <header className="header">
+            <div>
+              <p className="header-subtitle">Overview · {todayDate}</p>
+              <h1 className="header-title">{getGreeting()}, <em>{userName || "there"}</em></h1>
+            </div>
+          </header>
+        ) : (
+          <DashboardHero
+            greeting={getGreeting()}
+            userName={userName}
+            todayDate={todayDate}
+            value={chatInput}
+            onChange={setChatInput}
+            onSend={handleDashboardChatSend}
+            sending={chatSending || creatingConversation}
+            suggestions={suggestions}
+          />
+        )}
+
+        {showDashboardCustomization && (
+          <div className="widgets-section-head">
+            <span className="eyebrow">Your numbers</span>
+            <button onClick={() => setIsCustomizing(!isCustomizing)} className={isCustomizing ? "primaryButton" : "secondaryButton"}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="7" height="7" />
+                <rect x="14" y="3" width="7" height="7" />
+                <rect x="14" y="14" width="7" height="7" />
+                <rect x="3" y="14" width="7" height="7" />
+              </svg>
+              {isCustomizing ? "Done" : "Customize"}
+            </button>
           </div>
-          <div className="header-actions">
-            {showDashboardCustomization && (
-              <button onClick={() => setIsCustomizing(!isCustomizing)} className={isCustomizing ? "primaryButton" : "secondaryButton"}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="7" height="7" />
-                  <rect x="14" y="3" width="7" height="7" />
-                  <rect x="14" y="14" width="7" height="7" />
-                  <rect x="3" y="14" width="7" height="7" />
-                </svg>
-                {isCustomizing ? "Done" : "Customize"}
-              </button>
-            )}
-          </div>
-        </header>
+        )}
 
         {showDashboardCustomization && isCustomizing && (
           <div className="card widget-panel" style={{ marginBottom: '2rem' }}>
@@ -649,7 +731,7 @@ function Dashboard() {
 
         {isSplitView ? (
           <div className="split-view">
-            <div className="split-panel" style={{ width: '450px' }}>
+            <div className="split-panel split-panel--list">
                <RecentInvoicesWidget 
                  invoices={invoices} 
                  customers={customers}
@@ -867,7 +949,7 @@ function Dashboard() {
               }
               if (widgetType === 'recent_invoices') {
                  return (
-                   <div key={widgetType} className="col-span-4" style={{ minHeight: '500px' }}>
+                   <div key={widgetType} className="col-span-4" style={{ minHeight: 'clamp(320px, 55vh, 500px)' }}>
                      <RecentInvoicesWidget 
                        invoices={invoices} 
                        customers={customers}
@@ -923,162 +1005,41 @@ function Dashboard() {
                 <h3 className="chat-modal-title">Scaly Assistant</h3>
                 <p className="chat-modal-subtitle">Ask anything about invoices, customers, or analytics.</p>
               </div>
-              <button className="chat-close-button" type="button" onClick={() => setChatOpen(false)} aria-label="Close chat">
-                ×
-              </button>
+              <div className="chat-sheet-header-actions">
+                <button className="secondaryButton" type="button" onClick={() => void handleNewChat()} disabled={chatSending || creatingConversation}>
+                  {creatingConversation ? "Starting…" : "New chat"}
+                </button>
+                <button className="chat-close-button" type="button" onClick={() => setChatOpen(false)} aria-label="Close chat">
+                  ×
+                </button>
+              </div>
             </div>
             <div className="chat-sheet-body">
+              <aside className="chat-sheet-side">
+                <ChatConversationList
+                  conversations={conversations}
+                  activeId={chatConversationId}
+                  onSelect={handleSelectConversation}
+                  loading={conversationsLoading}
+                  error={conversationsError}
+                  onRetry={() => void refreshConversations()}
+                />
+              </aside>
               <div className="chat-sheet-main">
-                <div className="chat-messages chat-messages-card">
-                  {chatMessages.length === 0 ? (
-                    <div className="empty-state"><p className="empty-state-body">Ask for an invoice in plain words — "Bill Meridian 12 hours at $95" — and Scaly drafts it for you to approve.</p></div>
-                  ) : (
-                    chatMessages.map(message => (
-                      <div key={message.id} className={`chat-message chat-message-${message.role}`}>
-                        <div className="chat-message-bubble">
-                          {message.pending ? (
-                            <div className="chat-thinking" role="status" aria-live="polite">
-                              <span className="chat-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
-                              <span className="chat-thinking-label">Scaly is thinking</span>
-                            </div>
-                          ) : message.role === "assistant" ? (
-                            message.content && <ChatMarkdown content={message.content} />
-                          ) : (
-                            <div className="chat-message-text">{message.content}</div>
-                          )}
-                          {message.proposal && (
-                            <div className="mt-2 rounded-field border border-border bg-card p-3 text-sm text-foreground">
-                              <div className="mb-2 flex items-center justify-between gap-2">
-                                <span className="text-[0.7rem] font-semibold uppercase tracking-wider text-warning">
-                                  Draft — not yet created
-                                </span>
-                                <strong>
-                                  {message.proposal.businessName
-                                    ? `${message.proposal.businessName} → ${message.proposal.customerName}`
-                                    : message.proposal.customerName}
-                                </strong>
-                              </div>
-                              <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                                {message.proposal.lineItems.map((item, index) => (
-                                  <li key={index} className="flex justify-between gap-4">
-                                    <span>
-                                      {item.description}
-                                      {item.quantity !== 1 ? ` × ${item.quantity}` : ""}
-                                    </span>
-                                    <span className="whitespace-nowrap">
-                                      {formatCurrency(
-                                        item.quantity * item.unitPriceCents,
-                                        message.proposal!.currency
-                                      )}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                              <div className="mt-2 flex justify-between border-t border-border pt-2">
-                                <span>Total</span>
-                                <strong>
-                                  {formatCurrency(
-                                    proposalTotalCents(message.proposal),
-                                    message.proposal.currency
-                                  )}
-                                </strong>
-                              </div>
-                              {message.proposal.dueDate && (
-                                <p className="mb-0 mt-1 text-xs text-muted-foreground">
-                                  Due {message.proposal.dueDate}
-                                </p>
-                              )}
-                              {/* A loose match is never silent — you see which
-                                  existing record it landed on. */}
-                              {message.resolved?.fuzzy && (
-                                <p className="mb-0 mt-1 text-xs text-muted-foreground">
-                                  Matched to{" "}
-                                  {[
-                                    message.resolved.matchedBusinessName,
-                                    message.resolved.matchedCustomerName,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" and ")}
-                                </p>
-                              )}
-                              <div className="chat-message-actions">
-                                <button
-                                  className="primaryButton"
-                                  type="button"
-                                  disabled={confirmingProposal === message.id}
-                                  onClick={() => handleConfirmProposal(message.id, message.proposal!, message.resolved)}
-                                >
-                                  {confirmingProposal === message.id ? "Creating..." : "Create invoice"}
-                                </button>
-                                <button
-                                  className="secondaryButton"
-                                  type="button"
-                                  disabled={confirmingProposal === message.id}
-                                  onClick={() => handleEditProposal(message.proposal!, message.resolved)}
-                                >
-                                  Open in editor
-                                </button>
-                                <button
-                                  className="ghostButton"
-                                  type="button"
-                                  disabled={confirmingProposal === message.id}
-                                  onClick={() => handleDiscardProposal(message.id)}
-                                >
-                                  Discard
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                          {message.actions && (
-                            <div className="chat-message-actions">
-                              <button
-                                className="secondaryButton"
-                                type="button"
-                                onClick={() => handleViewInvoice(message.actions!.invoiceId)}
-                              >
-                                View
-                              </button>
-                              <button
-                                className="secondaryButton"
-                                type="button"
-                                onClick={() => handleEditInvoice(message.actions!.invoiceId)}
-                              >
-                                Edit
-                              </button>
-                              <button
-                                className="secondaryButton"
-                                type="button"
-                                onClick={() => handleChatDeleteInvoice(message.id, message.actions!.invoiceId, message.actions!.invoiceNumber)}
-                                style={{ color: "var(--text-error)", borderColor: "var(--border-error)" }}
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          )}
-                          {message.notice && (
-                            <div className={`chat-notice chat-notice-${message.notice.variant}`} role="status">
-                              {message.notice.variant === "success" ? (
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                              ) : message.notice.variant === "error" ? (
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                              ) : (
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
-                              )}
-                              <span>{message.notice.text}</span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                  <div ref={chatEndRef} />
-                </div>
+                <ChatTranscript
+                  className="chat-messages-card"
+                  messages={chatMessages}
+                  emptyState={<div className="empty-state"><p className="empty-state-body">Ask for an invoice in plain words — "Bill Meridian 12 hours at $95" — and Scaly drafts it for you to approve.</p></div>}
+                  loadError={chatHistoryError}
+                  onRetryLoad={chatConversationId ? () => void loadChatHistory(chatConversationId) : undefined}
+                  {...transcriptHandlers}
+                />
                 <div className="chat-modal-input chat-sheet-input">
                   <input
                     type="text"
                     value={chatInput}
                     placeholder="Type a message..."
-                    disabled={chatSending}
+                    disabled={chatSending || creatingConversation}
                     onChange={(event) => setChatInput(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
@@ -1086,37 +1047,13 @@ function Dashboard() {
                       }
                     }}
                   />
-                  <button className="primaryButton" type="button" onClick={handleChatSend} disabled={chatSending}>
+                  <button className="primaryButton" type="button" onClick={() => handleChatSend()} disabled={chatSending || creatingConversation}>
                     Send
                   </button>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
-      {shouldShowFloatingChat(view) && (
-        <div className="floating-chat-dock">
-          <div className="floating-chat-input">
-            <input
-              type="text"
-              value={chatInput}
-              placeholder="Chat with Scaly..."
-              disabled={chatSending}
-              onChange={(event) => setChatInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  handleChatSend();
-                }
-              }}
-            />
-            <button className="primaryButton" type="button" onClick={handleChatSend} disabled={chatSending}>
-              Send
-            </button>
-          </div>
-          <button className="secondaryButton" type="button" onClick={handleNewInvoice}>
-            New Invoice
-          </button>
         </div>
       )}
     </div>

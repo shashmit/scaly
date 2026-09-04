@@ -88,7 +88,7 @@ export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: Bus
         <input value={values.name} onChange={set("name")} className="field-input" placeholder="Acme Studio LLC" />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+      <div className="form-grid-2" style={{ marginBottom: '1rem' }}>
         <div>
           <label className="field-label">Billing Email</label>
           <input value={values.email} onChange={set("email")} className="field-input" placeholder="billing@acme.com" />

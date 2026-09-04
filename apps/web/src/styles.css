@@ -430,8 +430,8 @@ tr:hover td {
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(6, 10, 50, 0.16), rgba(6, 10, 50, 0.34)),
-    radial-gradient(ellipse 145% 85% at 45% 35%, transparent 36%, rgba(6, 10, 50, 0.28) 100%);
+    linear-gradient(180deg, rgba(6, 10, 50, 0.7), rgba(6, 10, 50, 0.82)),
+    linear-gradient(90deg, rgba(6, 10, 50, 0.18), rgba(6, 10, 50, 0.34));
 }
 
 .sidebar.collapsed {
@@ -492,7 +492,7 @@ tr:hover td {
   padding: 0.6rem 0.85rem;
   border: 0;
   background: transparent;
-  color: rgba(246, 228, 190, 0.72);
+  color: #fff3d8;
   border-radius: 12px;
   cursor: pointer;
   font-family: var(--font-body);
@@ -511,8 +511,8 @@ tr:hover td {
 }
 
 .nav-item:hover {
-  background: rgba(246, 228, 190, 0.1);
-  color: var(--cream);
+  background: rgba(246, 228, 190, 0.16);
+  color: #fffaf0;
 }
 
 /* Active item is a cream ticket on the sky. */
@@ -1758,52 +1758,6 @@ svg text {
   box-shadow: none;
 }
 
-.floating-chat-dock {
-  position: fixed;
-  left: calc(50% + 130px); /* centred on the content, not the viewport */
-  bottom: 1.25rem;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem;
-  border-radius: 18px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-xl);
-  z-index: 900;
-  width: min(600px, calc(100vw - 260px - 4rem));
-  backdrop-filter: blur(8px);
-  background: color-mix(in srgb, var(--bg-card) 92%, transparent);
-}
-.floating-chat-dock .floating-chat-input input {
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0.6rem 0.4rem;
-  font-size: 0.9rem;
-}
-.floating-chat-dock .floating-chat-input input:focus { box-shadow: none; }
-.floating-chat-dock .primaryButton,
-.floating-chat-dock .secondaryButton {
-  padding: 0.55rem 0.95rem;
-  border-radius: 12px;
-}
-@media (max-width: 1200px) {
-  .floating-chat-dock { left: 50%; width: min(680px, 92vw); }
-}
-
-.floating-chat-input {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.floating-chat-input input {
-  border-radius: 999px;
-}
-
 .chat-sheet-backdrop {
   position: fixed;
   width: 100%;
@@ -1853,9 +1807,15 @@ svg text {
   font-size: 0.9rem;
 }
 
+.chat-sheet-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .chat-sheet-body {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 1.5rem;
   flex: 1;
   min-height: 0;
@@ -1871,6 +1831,114 @@ svg text {
 
 .chat-sheet-side {
   display: flex;
+  flex-direction: column;
+  width: 260px;
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+.chat-convo-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.chat-convo-toggle { display: none; }
+
+/* The rail of past conversations: quiet rows, the open one lifted to card. */
+.chat-convo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1;
+  min-height: 0;
+  padding: 1.25rem 1rem;
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+.chat-convo-list-title { padding: 0 0.5rem; }
+.chat-convo-empty {
+  margin: 0;
+  padding: 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.chat-convo-error {
+  padding: 0 0.5rem;
+  color: var(--error-color, #b42318);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.chat-convo-error p { margin: 0 0 0.65rem; }
+.chat-convo-error .secondaryButton {
+  min-height: 2rem;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+}
+.chat-history-error {
+  align-self: center;
+  margin: auto;
+  padding: 1.25rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.chat-history-error p { margin: 0 0 0.75rem; }
+.chat-convo-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  overflow-y: auto;
+  min-height: 0;
+}
+.chat-convo-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.chat-convo-item:hover {
+  background: var(--bg-hover);
+}
+.chat-convo-item:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-shadow);
+}
+.chat-convo-item--active {
+  background: var(--bg-card);
+  border-color: var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+.chat-convo-item-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-convo-item-meta {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
 }
 
 .chat-side-card {
@@ -2012,20 +2080,6 @@ svg text {
 }
 
 @media (max-width: 720px) {
-  .floating-chat-dock {
-    flex-direction: column;
-    border-radius: var(--radius-lg);
-  }
-  .floating-chat-input {
-    width: 100%;
-  }
-  .floating-chat-input input {
-    flex: 1;
-  }
-  .floating-chat-dock .secondaryButton {
-    width: 100%;
-    justify-content: center;
-  }
   .chat-sheet-backdrop {
     padding: 0;
   }
@@ -2033,14 +2087,57 @@ svg text {
     padding: 1.5rem;
     border-radius: 18px 18px 0 0;
   }
+  .chat-sheet-header-actions { gap: 0.5rem; }
+  .chat-sheet-header-actions .secondaryButton {
+    padding-inline: 0.7rem;
+    white-space: nowrap;
+  }
   .chat-sheet-body {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    gap: 0.75rem;
   }
   .chat-sheet-side {
-    order: 2;
+    display: block;
+    width: 100%;
+    flex: none;
   }
-  .chat-sheet-main {
-    order: 1;
+  .chat-convo-shell {
+    display: block;
+  }
+  .chat-convo-toggle {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    font-size: 0.85rem;
+    font-weight: 600;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .chat-convo-toggle::after {
+    content: "+";
+    color: var(--text-secondary);
+    font-size: 1rem;
+  }
+  .chat-convo-shell--open > .chat-convo-toggle::after { content: "−"; }
+  .chat-convo-shell:not(.chat-convo-shell--open) > .chat-convo-list { display: none; }
+  .chat-convo-list {
+    max-height: min(36vh, 16rem);
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+  }
+  .chat-convo-list-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
   }
   .chat-message-bubble {
     max-width: 90%;
@@ -3190,4 +3287,424 @@ tbody tr:last-child td {
 .chat-markdown input[type="checkbox"] {
   margin-right: 0.4rem;
   vertical-align: middle;
+}
+
+/* ---------------------------------------------------------------------------
+   SETTINGS PAGE, ROWS
+   Each preference is a row: copy on the left, control on the right. On phones
+   the two stack. The template picker is always stacked; its strip needs the
+   full width.
+   --------------------------------------------------------------------------- */
+.settings-card-title { margin: 0.2rem 0 0; }
+.settings-status {
+  flex: none;
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  background: var(--bg-warning);
+  color: var(--text-warning);
+}
+.settings-rows { display: flex; flex-direction: column; }
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 0.9fr) minmax(0, 1.4fr);
+  gap: 0.75rem 2rem;
+  align-items: start;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--border-color);
+}
+.settings-row:first-child { border-top: 0; padding-top: 0.25rem; }
+.settings-row--stacked { grid-template-columns: minmax(0, 1fr); }
+.settings-row-copy { min-width: 0; }
+.settings-row-label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-main);
+  margin-bottom: 0.25rem;
+}
+.settings-row-control { min-width: 0; }
+.settings-row-control .template-picker { margin-bottom: 0; }
+.settings-row-control .template-picker__head { display: none; }
+.settings-row-control select.field-input { padding: 0.6rem 0.75rem; }
+
+.settings-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.settings-actions-hint { font-size: 0.8rem; color: var(--text-tertiary); }
+.settings-actions-buttons { display: flex; gap: 0.5rem; margin-left: auto; }
+
+/* Theme tiles: a tiny mock of the app in each mode, instead of a swatch. */
+.theme-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.theme-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.6rem;
+  border-radius: 14px;
+  border: 1.5px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.theme-tile:hover { border-color: var(--border-hover); color: var(--text-main); }
+.theme-tile:disabled { cursor: default; opacity: 0.7; }
+.theme-tile--active { border-color: var(--button-primary-border); color: var(--text-main); box-shadow: var(--ring-shadow); }
+.theme-tile:focus-visible { outline: 3px solid var(--terracotta); outline-offset: 2px; }
+.theme-tile-preview {
+  display: flex;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(18, 23, 63, 0.12);
+}
+.theme-tile-rail { width: 24%; flex: none; }
+.theme-tile-page { flex: 1; padding: 10% 8%; display: flex; flex-direction: column; gap: 9%; position: relative; }
+.theme-tile-line { display: block; height: 7%; border-radius: 999px; width: 70%; }
+.theme-tile-line--title { height: 12%; width: 55%; }
+.theme-tile-line--short { width: 40%; }
+.theme-tile-dot { position: absolute; right: 9%; bottom: 12%; width: 18%; aspect-ratio: 1; border-radius: 50%; background: var(--terracotta); }
+.theme-tile-preview--light { background: #f6f2ea; }
+.theme-tile-preview--light .theme-tile-rail { background: #0f1e9a; }
+.theme-tile-preview--light .theme-tile-line { background: rgba(18, 23, 63, 0.22); }
+.theme-tile-preview--light .theme-tile-line--title { background: #12173f; }
+.theme-tile-preview--dark { background: #0f1333; }
+.theme-tile-preview--dark .theme-tile-rail { background: #0b0e2c; border-right: 1px solid rgba(246, 228, 190, 0.12); }
+.theme-tile-preview--dark .theme-tile-line { background: rgba(246, 228, 190, 0.28); }
+.theme-tile-preview--dark .theme-tile-line--title { background: #f6e4be; }
+.theme-tile-text { display: flex; flex-direction: column; gap: 0.1rem; padding-right: 1.5rem; }
+.theme-tile-name { font-weight: 600; font-size: 0.875rem; }
+.theme-tile-hint { font-size: 0.75rem; color: var(--text-tertiary); }
+.theme-tile-check {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.7rem;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+  opacity: 0;
+  transform: scale(0.6);
+  transition: var(--transition);
+}
+.theme-tile--active .theme-tile-check { opacity: 1; transform: scale(1); }
+
+@media (max-width: 760px) {
+  .settings-card { padding: 1.25rem; }
+  .settings-row { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; padding: 1rem 0; }
+  .account-row { align-items: flex-start; }
+  .account-meta { min-width: 0; flex-basis: calc(100% - 56px - 1rem); }
+  .account-email { overflow-wrap: anywhere; }
+  .account-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-actions { flex-direction: column; align-items: stretch; }
+  .settings-actions-hint { order: 2; text-align: center; }
+  .settings-actions-buttons { margin-left: 0; }
+  .settings-actions-buttons > * { flex: 1; }
+}
+@media (max-width: 420px) {
+  .theme-tiles { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------------------------------
+   MOBILE SHELL
+   Under 900px the sidebar becomes a drawer. A slim cobalt top bar carries the
+   wordmark and a hamburger, echoing the landing header; the drawer slides in
+   over a dimmed page and closes on a pick, a tap outside, or Escape.
+   --------------------------------------------------------------------------- */
+.mobile-topbar,
+.sidebar-backdrop,
+.sidebar-close { display: none; }
+
+@media (max-width: 900px) {
+  .app-container { flex-direction: column; }
+
+  .mobile-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 1rem;
+    background: #0f1e9a;
+    color: var(--cream);
+    border-bottom: 1px solid rgba(246, 228, 190, 0.12);
+  }
+  [data-theme="dark"] .mobile-topbar { background: #0b0e2c; }
+  .mobile-topbar .logo-container { flex: 1; min-width: 0; }
+  .mobile-topbar-view {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #fff3d8;
+    white-space: nowrap;
+  }
+  .mobile-topbar-menu,
+  .sidebar-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    flex: none;
+    border-radius: 999px;
+    border: 1.5px solid rgba(246, 228, 190, 0.45);
+    background: transparent;
+    color: var(--cream);
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .mobile-topbar-menu:hover,
+  .sidebar-close:hover { background: rgba(246, 228, 190, 0.12); border-color: rgba(246, 228, 190, 0.8); }
+  .mobile-topbar-menu:focus-visible,
+  .sidebar-close:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
+
+  .sidebar,
+  .sidebar.collapsed {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100dvh;
+    width: min(300px, 86vw);
+    z-index: 1000;
+    transform: translateX(-104%);
+    transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+    box-shadow: 0 30px 80px -20px rgba(6, 10, 50, 0.7);
+  }
+  .sidebar--open { transform: none; }
+  .collapse-toggle { display: none; }
+  .sidebar-header { display: flex; align-items: center; justify-content: space-between; padding-right: 0.9rem; }
+  .sidebar-nav { padding-top: 0.75rem; }
+  .nav-item { padding: 0.75rem 0.85rem; font-size: 0.95rem; }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 990;
+    background: rgba(6, 10, 50, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .sidebar-backdrop--open { opacity: 1; pointer-events: auto; }
+
+  .main-content { padding: 1.25rem 1rem 2rem; }
+  .header { padding-bottom: 1.25rem; gap: 1rem; }
+  .header-actions { width: 100%; }
+  .header-actions > .primaryButton,
+  .header-actions > .secondaryButton { flex: 1 1 auto; }
+
+  .toast-container { top: 4.25rem; right: 0.75rem; left: 0.75rem; max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar-backdrop { transition: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   MOBILE FIXES ACROSS PAGES
+   Widths that used to be inline styles, plus the places where phone widths
+   were never considered: table gutters, modal padding, alert buttons.
+   --------------------------------------------------------------------------- */
+.split-panel--list { width: 450px; }
+@media (max-width: 1200px) {
+  .split-panel--list { width: 100%; }
+}
+
+/* Two fields side by side in the customer and business modals. */
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 900px) {
+  .form-grid.three-col { grid-template-columns: 1fr; }
+}
+
+/* These action rows are flex, so the earlier grid-template-columns rule at
+   this container width did nothing. Wrap and let each action take the row. */
+@container (max-width: 390px) {
+  .invoice-view-primary-actions,
+  .invoice-view-utility-actions { flex-wrap: wrap; }
+  .invoice-view-primary-actions > *,
+  .invoice-view-utility-actions > * { flex: 1 1 100%; }
+}
+
+@media (max-width: 640px) {
+  th, td { padding-inline: 0.6rem; }
+  .recurring-table-card .table { min-width: 600px; }
+  .form-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .modal-backdrop { padding: 0.75rem; }
+  .modal-card { padding: 1.25rem; }
+  .alert-actions { flex-wrap: wrap; }
+  .alert-actions > * { flex: 1 1 auto; }
+  .kpi-value { font-size: clamp(1.5rem, 7vw, 2.1rem); }
+  .invoice-preview { min-height: clamp(400px, 90vh, 800px); }
+  .split-view { gap: 1rem; }
+  .card { padding: 1.1rem; }
+  .section-tabs { overflow-x: auto; scrollbar-width: none; }
+}
+
+@media (max-width: 600px) {
+  .inbox-header { align-items: stretch; }
+  .inbox-header .header-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .inbox-header .header-actions > * { min-width: 0; width: 100%; }
+  .inbox-header .header-actions > span { display: grid; place-items: center; }
+}
+
+/* The dashboard composer is the assistant's only entry surface. */
+.hero-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-bottom: 2.75rem;
+}
+.hero-chat .header-title { margin-top: 0; }
+
+.hero-chat-card {
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.hero-chat-card:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.chat-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+}
+.chat-composer textarea {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
+  padding: 0.65rem 0;
+  min-height: 2.75rem;
+  max-height: 12rem;
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  overflow-y: auto;
+}
+.chat-composer textarea::placeholder {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.15rem;
+  color: var(--text-tertiary);
+}
+.chat-composer textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+.chat-composer-send {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+  border: 1px solid var(--button-primary-border);
+  cursor: pointer;
+  transition: var(--transition);
+}
+.chat-composer-send:hover:not(:disabled) {
+  background: var(--button-primary-hover);
+  border-color: var(--button-primary-hover);
+}
+.chat-composer-send:disabled { opacity: 0.4; cursor: default; }
+.chat-composer-send:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+
+.hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.hero-chip {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: var(--transition);
+}
+.hero-chip:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-main); }
+.hero-chip:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.hero-chip:disabled { opacity: 0.5; cursor: default; }
+
+.widgets-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 720px) {
+  .hero-chat { margin-bottom: 2rem; }
+  .chat-composer { padding: 0.5rem 0.5rem 0.5rem 1rem; }
+  .chat-composer textarea::placeholder { font-size: 1rem; }
+}
+
+/* Wide widgets must never exceed the grid's column count: a `span 4` on a
+   two-column grid creates implicit columns and pushes the page sideways. */
+@media (max-width: 1200px) {
+  .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-grid .col-span-3,
+  .dashboard-grid .col-span-4 { grid-column: span 2; }
+}
+@media (max-width: 640px) {
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-grid [class*="col-span-"] { grid-column: span 1; }
+}
+
+/* Grid and split children default to min-width:auto, so a wide table inside
+   a card pushed the whole card past the viewport instead of scrolling. */
+.dashboard-grid > *,
+.split-panel { min-width: 0; }
+
+@media (max-width: 900px) {
+  /* The drawer's close button sits over the illustrated sun; give it a base. */
+  .sidebar-close { background: rgba(6, 10, 50, 0.35); }
 }

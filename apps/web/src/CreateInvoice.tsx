@@ -459,7 +459,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   if (createdInvoiceId && createdInvoiceData) {
     return (
       <div className="page">
-        <div className="card" style={{ maxWidth: '600px', margin: '4rem auto', textAlign: 'center', padding: '3rem' }}>
+        <div className="card" style={{ maxWidth: '600px', margin: 'clamp(1.5rem, 6vw, 4rem) auto', textAlign: 'center', padding: 'clamp(1.25rem, 6vw, 3rem)' }}>
           <div className="empty-state-art" style={{ margin: '0 auto 1rem', background: 'var(--bg-success)', color: 'var(--text-success)' }}>
             <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="20" cy="20" r="13" /><path d="M14 20.5l4 4 8-9" /></svg>
           </div>

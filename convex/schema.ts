@@ -189,6 +189,16 @@ export default defineSchema({
     // keeps it from collecting every payment ever recorded.
     .index("by_user_paidAt", ["userId", "paidAt"]),
 
+  chatConversations: defineTable({
+    userId: v.id("users"),
+    conversationId: v.string(),
+    title: v.string(),
+    lastAt: v.number(),
+    messageCount: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_conversation", ["userId", "conversationId"]),
+
   aiRuns: defineTable({
     userId: v.id("users"),
     kind: v.union(v.literal("invoice_draft"), v.literal("risk_score"), v.literal("reminder_tone"), v.literal("chat")),

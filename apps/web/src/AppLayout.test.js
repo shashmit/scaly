@@ -7,9 +7,10 @@ test("hides dashboard customization while a recent invoice is open", () => {
   expect(appModule.shouldShowDashboardCustomization?.("view", "invoice-123")).toBe(false);
 });
 
-test("shows the floating chat on History but not in invoice editors", () => {
+test("never shows the retired floating chat dock", () => {
   expect(typeof appModule.shouldShowFloatingChat).toBe("function");
-  expect(appModule.shouldShowFloatingChat?.("history")).toBe(true);
+  expect(appModule.shouldShowFloatingChat?.("list")).toBe(false);
+  expect(appModule.shouldShowFloatingChat?.("history")).toBe(false);
   expect(appModule.shouldShowFloatingChat?.("create")).toBe(false);
   expect(appModule.shouldShowFloatingChat?.("edit")).toBe(false);
 });
