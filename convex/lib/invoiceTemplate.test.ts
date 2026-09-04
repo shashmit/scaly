@@ -8,9 +8,9 @@ import {
 } from "./invoiceTemplate";
 
 describe("template ids", () => {
-  test("six ids in the agreed order", () => {
+  test("seven ids in the agreed order", () => {
     expect([...INVOICE_TEMPLATE_IDS]).toEqual([
-      "classic", "modern", "minimal", "bold", "ledger", "editorial",
+      "classic", "modern", "minimal", "bold", "ledger", "editorial", "kami",
     ]);
     expect(DEFAULT_TEMPLATE_ID).toBe("classic");
   });
@@ -19,6 +19,7 @@ describe("template ids", () => {
 describe("resolveTemplateId", () => {
   test("returns known ids unchanged", () => {
     expect(resolveTemplateId("ledger")).toBe("ledger");
+    expect(resolveTemplateId("kami")).toBe("kami");
   });
   test("falls back to classic for absent or unknown", () => {
     expect(resolveTemplateId(undefined)).toBe("classic");

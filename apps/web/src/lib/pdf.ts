@@ -78,10 +78,12 @@ function waitForMount(stage: HTMLElement, maxFrames = 60, maxWaitMs = 5000): Pro
   });
 }
 
-/** Row rectangles relative to the stage, for the slicer. */
+/** Protected block rectangles relative to the stage, for the slicer. */
 function measureRows(stage: HTMLElement): RowRect[] {
   const stageTop = stage.getBoundingClientRect().top;
-  return Array.from(stage.querySelectorAll<HTMLElement>(".invoice-tpl__row")).map((el) => {
+  return Array.from(
+    stage.querySelectorAll<HTMLElement>(".invoice-tpl__row, .invoice-tpl__keep")
+  ).map((el) => {
     const r = el.getBoundingClientRect();
     return { top: r.top - stageTop, bottom: r.bottom - stageTop };
   });

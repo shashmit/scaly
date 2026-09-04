@@ -144,7 +144,7 @@ export default defineSchema({
       v.literal("void")
     ),
     note: v.optional(v.string()),
-    // Which of the six looks this invoice renders in. Absent means classic, so
+    // Which of the seven looks this invoice renders in. Absent means classic, so
     // rows saved before templates existed need no migration. Frozen once the
     // invoice leaves draft (see invoices.update), like the sender snapshot.
     template: v.optional(invoiceTemplateValidator),

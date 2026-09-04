@@ -61,8 +61,10 @@
 }
 .invoice-tpl-print-stage .invoice-tpl { min-height: 1123px; }
 
-/* Rows must not straddle a page cut. The slicer measures these. */
-.invoice-tpl__row { break-inside: avoid; }
+/* Marked blocks must not straddle a page cut. The PDF slicer measures both
+   table rows and larger closing sections such as totals and footers. */
+.invoice-tpl__row,
+.invoice-tpl__keep { break-inside: avoid; }
 
 /* ---------- Classic ----------
    Moved here from styles.css, where these rules were scoped to the on-screen
@@ -427,13 +429,206 @@
 .editorial-notes { margin-top: 3rem; text-align: center; font-style: italic; color: var(--tpl-muted); max-width: 32rem; margin-left: auto; margin-right: auto; }
 .editorial-footer { margin-top: auto; padding-top: 2.5rem; text-align: center; font-family: var(--tpl-serif); font-style: italic; color: var(--tpl-faint); font-size: 0.9rem; }
 
+/* ---------- Kami ----------
+   Adapted from the Kami print language: warm parchment, one ink-blue accent,
+   warm neutrals, and a single serif family carrying the full hierarchy. */
+.invoice-tpl--kami {
+  --kami-parchment: #f5f4ed;
+  --kami-ivory: #faf9f5;
+  --kami-ink: #141413;
+  --kami-dark-warm: #3d3d3a;
+  --kami-olive: #504e49;
+  --kami-stone: #6b6a64;
+  --kami-blue: #1b365d;
+  --kami-border: #e8e6dc;
+  --kami-border-soft: #e5e3d8;
+  --kami-serif: Charter, Georgia, Palatino, "Times New Roman", serif;
+  --tpl-block: 2.75rem;
+  --tpl-inline: 3rem;
+
+  background: var(--kami-parchment);
+  color: var(--kami-ink);
+  font-family: var(--kami-serif);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.kami-breakable {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kami-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+  border-left: 3px solid var(--kami-blue);
+  border-radius: 2px;
+  padding-left: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.kami-title-block { min-width: 0; }
+.kami-eyebrow {
+  color: var(--kami-blue);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-bottom: 0.3rem !important;
+}
+.kami-title {
+  font-family: var(--kami-serif);
+  font-size: 3rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  margin: 0 0 0.35rem;
+}
+.kami-subtitle { color: var(--kami-olive); font-size: 1rem; line-height: 1.4; }
+.kami-meta {
+  color: var(--kami-stone);
+  flex: 0 1 42%;
+  max-width: 42%;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.6;
+  text-align: right;
+}
+.kami-meta__number { color: var(--kami-dark-warm); }
+
+.kami-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  padding: 0.35rem 0 0.85rem;
+  margin-bottom: 2rem;
+  border-bottom: 1px dotted var(--kami-border);
+}
+.kami-metric { min-width: 0; }
+.kami-metric__value {
+  color: var(--kami-blue);
+  font-size: 1.65rem;
+  font-weight: 500;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.kami-metric__label { color: var(--kami-olive); font-size: 0.72rem; margin-top: 0.25rem !important; }
+
+.kami-parties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.25rem;
+  margin-bottom: 2.2rem;
+}
+.kami-parties--shipping { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+.kami-section-title {
+  font-family: var(--kami-serif);
+  font-size: 1.45rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 0 0 0.75rem;
+}
+.kami-section-title__sub {
+  color: var(--kami-stone);
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-left: 0.65rem;
+}
+.kami-party-name { color: var(--kami-blue); font-size: 0.98rem; font-weight: 500; }
+.kami-pre { white-space: pre-line; }
+.kami-party-note { color: var(--kami-olive); font-size: 0.78rem; margin-top: 0.4rem !important; }
+.kami-placeholder { color: var(--kami-stone); }
+
+.kami-services { margin-bottom: 1.7rem; }
+.kami-table {
+  table-layout: fixed;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.kami-table th {
+  color: var(--kami-dark-warm);
+  font-family: var(--kami-serif);
+  font-size: 0.74rem;
+  font-weight: 500;
+  padding: 0.55rem 0.65rem;
+  text-align: left;
+  border-bottom: 1px solid var(--kami-border);
+}
+.kami-table td {
+  padding: 0.55rem 0.65rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--kami-border-soft);
+}
+.kami-table tbody tr:nth-child(even) td { background: var(--kami-ivory); }
+.kami-table .num { text-align: right; white-space: nowrap; }
+.kami-table th:nth-child(2) { width: 10%; }
+.kami-table th:nth-child(3), .kami-table th:nth-child(4) { width: 20%; }
+
+.kami-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2.25rem;
+  margin-bottom: 1.75rem;
+}
+.kami-bottom--summary-only { display: block; }
+.kami-bottom--summary-only .kami-summary { width: calc(50% - 1.125rem); margin-left: auto; }
+.kami-payment {
+  border-left: 2px solid var(--kami-blue);
+  border-radius: 1px;
+  color: var(--kami-dark-warm);
+  padding-left: 0.9rem;
+}
+.kami-payment__sender { color: var(--kami-olive); margin-top: 0.55rem !important; }
+.kami-summary__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0.65rem;
+  color: var(--kami-dark-warm);
+  border-bottom: 1px solid var(--kami-border-soft);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.kami-summary__total {
+  color: var(--kami-ink);
+  font-size: 1rem;
+  font-weight: 500;
+  border-top: 2px solid var(--kami-blue);
+  border-bottom: 0;
+}
+.kami-summary__total span:last-child { color: var(--kami-blue); }
+
+.kami-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: auto;
+  padding-top: 0.8rem;
+  color: var(--kami-stone);
+  border-top: 1px dotted var(--kami-border);
+  font-size: 0.72rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+@container (max-width: 620px) {
+  .invoice-page-shell--panel .invoice-tpl--kami .kami-head { align-items: flex-start; }
+  .invoice-page-shell--panel .invoice-tpl--kami .kami-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .invoice-page-shell--panel .invoice-tpl--kami .kami-parties,
+  .invoice-page-shell--panel .invoice-tpl--kami .kami-parties--shipping,
+  .invoice-page-shell--panel .invoice-tpl--kami .kami-bottom { grid-template-columns: 1fr; }
+  .invoice-page-shell--panel .invoice-tpl--kami .kami-bottom--summary-only .kami-summary { width: 100%; }
+}
+
 /* ---------------------------------------------------------------------------
    Everything below this line is app chrome, not a template: the template
    picker strip and one Settings page layout rule that happens to live in
    this file. Both read the live theme tokens (--text-secondary,
    --border-color, hsl(var(--ring)), ...) same as the rest of the app. That
    is not a violation of this file's "templates never read the app theme"
-   rule at the top — that rule is about the six `.invoice-tpl--*` templates
+   rule at the top — that rule is about the seven `.invoice-tpl--*` templates
    themselves, which stay on the fixed --tpl-* palette above this line.
    --------------------------------------------------------------------------- */
 

@@ -12,6 +12,7 @@ export const INVOICE_TEMPLATE_IDS = [
   "bold",
   "ledger",
   "editorial",
+  "kami",
 ] as const;
 
 export type InvoiceTemplateId = (typeof INVOICE_TEMPLATE_IDS)[number];

@@ -6,6 +6,7 @@ import { MinimalTemplate } from "./MinimalTemplate";
 import { BoldTemplate } from "./BoldTemplate";
 import { LedgerTemplate } from "./LedgerTemplate";
 import { EditorialTemplate } from "./EditorialTemplate";
+import { KamiTemplate } from "./KamiTemplate";
 
 /**
  * Mirrors convex/lib/invoiceTemplate.ts. Duplicated rather than imported so the
@@ -18,6 +19,7 @@ export const INVOICE_TEMPLATE_IDS = [
   "bold",
   "ledger",
   "editorial",
+  "kami",
 ] as const;
 
 export type InvoiceTemplateId = (typeof INVOICE_TEMPLATE_IDS)[number];
@@ -42,6 +44,7 @@ export const INVOICE_TEMPLATES: readonly InvoiceTemplateEntry[] = [
   { id: "bold", name: "Bold", description: "Oversized wordmark with a terracotta total.", component: BoldTemplate },
   { id: "ledger", name: "Ledger", description: "Dense bordered grid. Fits long item lists.", component: LedgerTemplate },
   { id: "editorial", name: "Editorial", description: "Centered serif header on cream paper.", component: EditorialTemplate },
+  { id: "kami", name: "Kami", description: "Warm parchment, ink-blue details, and serif-led hierarchy.", component: KamiTemplate },
 ];
 
 export function resolveTemplateId(id: unknown): InvoiceTemplateId {
