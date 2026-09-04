@@ -3,6 +3,14 @@ import { businessesApi } from "./lib/api";
 import { invalidateBusinesses, type Business } from "./lib/business";
 import { useFeedback } from "./components/Feedback";
 
+interface BusinessFormProps {
+  onSuccess: (business: any) => void;
+  /** Omit to hide the Cancel button, as the onboarding wizard does. */
+  onCancel?: () => void;
+  business?: Business & { _id?: string };
+  submitLabel?: string;
+}
+
 interface BusinessModalProps {
   onClose: () => void;
   onSuccess: (business: any) => void;
@@ -10,10 +18,11 @@ interface BusinessModalProps {
 }
 
 /**
- * Add/edit one sender business. Deliberately shaped like AddCustomerModal — the
- * two sides of an invoice should feel the same to fill in.
+ * The sender form on its own, shared by the modal and the onboarding wizard.
+ * Deliberately shaped like CustomerForm — the two sides of an invoice should
+ * feel the same to fill in.
  */
-export function BusinessModal({ onClose, onSuccess, business }: BusinessModalProps) {
+export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: BusinessFormProps) {
   const isEdit = !!business?._id;
   const [loading, setLoading] = useState(false);
   const { showLoading, updateToast } = useFeedback();
@@ -58,7 +67,6 @@ export function BusinessModal({ onClose, onSuccess, business }: BusinessModalPro
         duration: 3500,
         persist: false,
       });
-      onClose();
     } catch (err: any) {
       updateToast(toastId, {
         variant: "error",
@@ -74,64 +82,79 @@ export function BusinessModal({ onClose, onSuccess, business }: BusinessModalPro
 
 
   return (
+    <form onSubmit={handleSubmit}>
+      <div style={{ marginBottom: '1rem' }}>
+        <label className="field-label">Business Name *</label>
+        <input value={values.name} onChange={set("name")} className="field-input" placeholder="Acme Studio LLC" />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+        <div>
+          <label className="field-label">Billing Email</label>
+          <input value={values.email} onChange={set("email")} className="field-input" placeholder="billing@acme.com" />
+        </div>
+        <div>
+          <label className="field-label">Phone</label>
+          <input value={values.phone} onChange={set("phone")} className="field-input" placeholder="+1 555 010 1234" />
+        </div>
+      </div>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <label className="field-label">Tax ID / GST Number</label>
+        <input value={values.taxId} onChange={set("taxId")} className="field-input" placeholder="22AAAAA0000A1Z5" />
+      </div>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <label className="field-label">Address</label>
+        <textarea
+          value={values.address}
+          onChange={set("address")}
+          rows={3}
+          className="field-input" style={{ resize: 'vertical' }}
+          placeholder={"12 Market Street\nSuite 400\nSan Francisco, CA 94103"}
+        />
+      </div>
+
+      <div style={{ marginBottom: '1.5rem' }}>
+        <label className="field-label">Additional Details</label>
+        <textarea
+          value={values.message}
+          onChange={set("message")}
+          rows={3}
+          className="field-input" style={{ resize: 'vertical' }}
+          placeholder={"Bank: HDFC 0001234567890, IFSC HDFC0000123\nPayment due within 15 days"}
+        />
+        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+          Printed under the From block on invoices from this business.
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+        {onCancel && <button type="button" onClick={onCancel} className="ghostButton">Cancel</button>}
+        <button type="submit" className="primaryButton" disabled={loading || !values.name.trim()}>
+          {loading ? "Saving..." : submitLabel ?? (isEdit ? "Save changes" : "Add business")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Add/edit one sender business in a modal. */
+export function BusinessModal({ onClose, onSuccess, business }: BusinessModalProps) {
+  const isEdit = !!business?._id;
+  return (
     <div className="modal-backdrop">
       <div className="card modal-card" style={{ width: 'min(520px, 100%)' }}>
         <span className="eyebrow">From</span>
         <h2 style={{ margin: "0.2rem 0 1.25rem" }}>{isEdit ? "Edit business" : "New business"}</h2>
-        <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="field-label">Business Name *</label>
-            <input value={values.name} onChange={set("name")} className="field-input" placeholder="Acme Studio LLC" />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div>
-              <label className="field-label">Billing Email</label>
-              <input value={values.email} onChange={set("email")} className="field-input" placeholder="billing@acme.com" />
-            </div>
-            <div>
-              <label className="field-label">Phone</label>
-              <input value={values.phone} onChange={set("phone")} className="field-input" placeholder="+1 555 010 1234" />
-            </div>
-          </div>
-
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="field-label">Tax ID / GST Number</label>
-            <input value={values.taxId} onChange={set("taxId")} className="field-input" placeholder="22AAAAA0000A1Z5" />
-          </div>
-
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="field-label">Address</label>
-            <textarea
-              value={values.address}
-              onChange={set("address")}
-              rows={3}
-              className="field-input" style={{ resize: 'vertical' }}
-              placeholder={"12 Market Street\nSuite 400\nSan Francisco, CA 94103"}
-            />
-          </div>
-
-          <div style={{ marginBottom: '1.5rem' }}>
-            <label className="field-label">Additional Details</label>
-            <textarea
-              value={values.message}
-              onChange={set("message")}
-              rows={3}
-              className="field-input" style={{ resize: 'vertical' }}
-              placeholder={"Bank: HDFC 0001234567890, IFSC HDFC0000123\nPayment due within 15 days"}
-            />
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-              Printed under the From block on invoices from this business.
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
-            <button type="button" onClick={onClose} className="ghostButton">Cancel</button>
-            <button type="submit" className="primaryButton" disabled={loading || !values.name.trim()}>
-              {loading ? "Saving..." : isEdit ? "Save changes" : "Add business"}
-            </button>
-          </div>
-        </form>
+        <BusinessForm
+          business={business}
+          onSuccess={(saved) => {
+            onSuccess(saved);
+            onClose();
+          }}
+          onCancel={onClose}
+        />
       </div>
     </div>
   );

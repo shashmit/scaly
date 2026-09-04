@@ -3,14 +3,26 @@ import {
   DASHES_D,
   DEPART_SECONDS,
   DWELL_SECONDS,
+  HEAVE_DAMPING,
+  HEAVE_FREQ,
+  HEAVE_GAIN,
   HUT,
+  PITCH_DAMPING,
+  PITCH_FREQ,
+  PITCH_GAIN,
   REST_SECONDS,
   ROAD_D,
   STATIC_S,
-  STOP_S,
+  STOP_W,
   WHEEL_RADIUS,
+  WORLD_SPEED,
   advance,
+  brakePitch,
   poseAt,
+  roughness,
+  stepSpring,
+  worldSpeedAt,
+  type Spring,
 } from "./road";
 
 /**
@@ -49,9 +61,11 @@ type Phase = "travel" | "dwell" | "depart" | "rest";
  * world; its screen speed and size both follow its depth along the road, so it
  * hurries past in the foreground and slows as it recedes. Near the hut it
  * brakes to a stop, waits, fades out, and a fresh tram sets out from the
- * bottom. World distance turns the wheels and rocks the body on its springs;
- * deceleration leans the body forward. Runs only while the hero is on screen,
- * and writes straight to the DOM so React never re-renders.
+ * bottom. World distance turns the wheels. The body rides on two damped
+ * springs, heave and pitch, that the road surface shakes while the tram moves
+ * and that settle once it stops; braking dips the nose and lets it rock back.
+ * Runs only while the hero is on screen, and writes straight to the DOM so
+ * React never re-renders.
  */
 function useTramMotion({ svg, vehicle, body, wheels }: TramRefs, enabled: boolean) {
   useEffect(() => {
@@ -70,26 +84,32 @@ function useTramMotion({ svg, vehicle, body, wheels }: TramRefs, enabled: boolea
 
     let phase: Phase = "travel";
     let timer = 0; // seconds left in the current dwell / depart / rest phase
-    let s = 0; // arc length along the route, in scene units
-    let dist = 0; // distance travelled in the world, drives wheels and springs
-    let v = 0; // world speed
-    let lean = 0; // body pitch from acceleration, degrees, smoothed
+    let w = 0; // distance travelled in the world; drives wheels and the ride
+    let s = 0; // the matching arc length along the route, in scene units
+    let v = worldSpeedAt(0); // world speed; already cruising as it enters
+    let heave: Spring = { x: 0, v: 0 }; // body rise and fall, tram units
+    let pitch: Spring = { x: 0, v: 0 }; // body pitch, degrees, nose down positive
     let last = 0;
     let frame = 0;
 
     const place = (opacity: number) => {
       car.setAttribute("transform", poseAt(s).transform);
       car.setAttribute("opacity", opacity.toFixed(3));
+      cab.setAttribute("transform", `translate(0 ${heave.x.toFixed(2)}) rotate(${pitch.x.toFixed(2)})`);
 
-      // Two out-of-phase springs so the ride never settles into a metronome.
-      // Both are driven by distance, so they go still when the tram does.
-      const bob = -1.5 * Math.sin(dist / 19) - 0.6 * Math.sin(dist / 7.7);
-      const pitch = 0.7 * Math.sin(dist / 27 + 1) + lean;
-      cab.setAttribute("transform", `translate(0 ${bob.toFixed(2)}) rotate(${pitch.toFixed(2)})`);
-
-      const deg = ((dist / WHEEL_RADIUS) * 180) / Math.PI;
+      const deg = ((w / WHEEL_RADIUS) * 180) / Math.PI;
       const rot = `rotate(${(deg % 360).toFixed(1)})`;
-      for (const w of wheelEls) w!.setAttribute("transform", rot);
+      for (const el of wheelEls) el!.setAttribute("transform", rot);
+    };
+
+    // Advance the suspension. The road surface shakes the body in proportion
+    // to speed, so the shaking dies away as the tram slows; acceleration sets
+    // where the pitch spring wants to rest, so braking dips the nose and the
+    // spring rocks it back once the tram is still.
+    const ride = (dt: number, accel: number) => {
+      const shake = v / WORLD_SPEED;
+      heave = stepSpring(heave, dt, HEAVE_FREQ, HEAVE_DAMPING, 0, roughness(w) * shake * HEAVE_GAIN);
+      pitch = stepSpring(pitch, dt, PITCH_FREQ, PITCH_DAMPING, brakePitch(accel), roughness(w * 0.61 + 40) * shake * PITCH_GAIN);
     };
 
     const tick = (now: number) => {
@@ -100,23 +120,21 @@ function useTramMotion({ svg, vehicle, body, wheels }: TramRefs, enabled: boolea
 
       switch (phase) {
         case "travel": {
-          const next = advance(s, dt);
+          const next = advance(w, dt);
           const accel = (next.v - v) / dt;
-          // Braking pitches the nose down; the spring lets it rock back once
-          // the tram is still.
-          lean += (accel * 0.18 - lean) * Math.min(1, dt * 5);
-          dist += next.v * dt;
-          v = next.v;
+          w = next.w;
           s = next.s;
+          v = next.v;
+          ride(dt, accel);
           place(1);
-          if (s >= STOP_S - 0.05) {
+          if (w >= STOP_W) {
             phase = "dwell";
             timer = DWELL_SECONDS;
           }
           return;
         }
         case "dwell": {
-          lean += (0 - lean) * Math.min(1, dt * 5);
+          ride(dt, 0);
           place(1);
           timer -= dt;
           if (timer <= 0) {
@@ -127,6 +145,7 @@ function useTramMotion({ svg, vehicle, body, wheels }: TramRefs, enabled: boolea
         }
         case "depart": {
           timer -= dt;
+          ride(dt, 0);
           place(Math.max(0, timer / DEPART_SECONDS));
           if (timer <= 0) {
             phase = "rest";
@@ -138,10 +157,11 @@ function useTramMotion({ svg, vehicle, body, wheels }: TramRefs, enabled: boolea
           timer -= dt;
           if (timer <= 0) {
             phase = "travel";
+            w = 0;
             s = 0;
-            dist = 0;
-            v = 0;
-            lean = 0;
+            v = worldSpeedAt(0);
+            heave = { x: 0, v: 0 };
+            pitch = { x: 0, v: 0 };
             place(1);
           }
           return;

@@ -62,21 +62,34 @@ export interface Sample {
   /** Heading in radians, screen coordinates (y down). */
   ang: number;
   along: number;
+  /**
+   * Distance travelled in the world to reach this point. Screen distance is
+   * world distance scaled by perspective, so this is the arc length divided by
+   * the local vehicle scale, accumulated along the route.
+   */
+  w: number;
 }
 
 function buildRoute(steps = 48): Sample[] {
   const out: Sample[] = [];
   let s = 0;
-  let prev: Pt | null = null;
+  let w = 0;
+  let prev: Sample | null = null;
   ROAD.forEach((seg, si) => {
     for (let i = si === 0 ? 0 : 1; i <= steps; i++) {
       const t = i / steps;
       const [x, y] = cubic(seg, t);
       const [dx, dy] = cubicTangent(seg, t);
       const len = Math.hypot(dx, dy) || 1;
-      if (prev) s += Math.hypot(x - prev[0], y - prev[1]);
-      out.push({ s, x, y, nx: -dy / len, ny: dx / len, ang: Math.atan2(dy, dx), along: (si + t) / ROAD.length });
-      prev = [x, y];
+      const along = (si + t) / ROAD.length;
+      if (prev) {
+        const ds = Math.hypot(x - prev.x, y - prev.y);
+        s += ds;
+        w += ds / vehicleScale((prev.along + along) / 2);
+      }
+      const sample = { s, x, y, nx: -dy / len, ny: dx / len, ang: Math.atan2(dy, dx), along, w };
+      out.push(sample);
+      prev = sample;
     }
   });
   return out;
@@ -84,6 +97,7 @@ function buildRoute(steps = 48): Sample[] {
 
 export const ROUTE: Sample[] = buildRoute();
 export const ROUTE_LENGTH = ROUTE[ROUTE.length - 1].s;
+export const WORLD_LENGTH = ROUTE[ROUTE.length - 1].w;
 
 /** Interpolated centerline sample at arc length `s`, clamped to the route. */
 export function sampleAt(s: number): Sample {
@@ -105,7 +119,22 @@ export function sampleAt(s: number): Sample {
     ny: mix(a.ny, b.ny),
     ang: mix(a.ang, b.ang),
     along: mix(a.along, b.along),
+    w: mix(a.w, b.w),
   };
+}
+
+/** Arc length along the route after `w` units of world distance. */
+export function arcAtWorld(w: number): number {
+  const c = Math.min(Math.max(w, 0), WORLD_LENGTH);
+  let lo = 0, hi = ROUTE.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (ROUTE[mid].w <= c) lo = mid;
+    else hi = mid;
+  }
+  const a = ROUTE[lo], b = ROUTE[hi];
+  const t = b.w === a.w ? 0 : (c - a.w) / (b.w - a.w);
+  return a.s + (b.s - a.s) * t;
 }
 
 const f = (n: number) => n.toFixed(1);
@@ -158,19 +187,22 @@ export function centerDashes(): string {
 export const DASHES_D = centerDashes();
 
 /* Tram motion ---------------------------------------------------------------
-   The tram moves at a constant speed in the world. On screen that speed is
-   multiplied by its scale, so it covers ground quickly in the foreground and
-   slows as it recedes, the way perspective actually behaves. Near the hut it
-   brakes at a constant rate and comes to rest. */
+   The tram moves at a constant speed in the world. Its position is integrated
+   in world distance and mapped back onto the road, so on screen it covers
+   ground quickly in the foreground and slows as it recedes, the way perspective
+   actually behaves. Near the hut it brakes at a constant rate and comes to
+   rest exactly at the stop. */
 
-/** Cruising speed, scene units per second at the near edge (scale 1). */
+/** Cruising speed, world units per second (scene units at the near edge). */
 export const WORLD_SPEED = 48;
-/** Braking rate in the same world units per second squared. */
+/** Braking rate in world units per second squared. */
 export const BRAKE_DECEL = 7;
 /** Wheel radius in the tram's own units; turns world distance into rotation. */
 export const WHEEL_RADIUS = 9;
 /** Where the tram comes to rest: just short of the road's end, by the hut. */
 export const STOP_S = ROUTE_LENGTH - 9;
+/** The stop, measured in world distance from the bottom edge. */
+export const STOP_W = sampleAt(STOP_S).w;
 /** Seconds the tram waits at the hut before it fades out. */
 export const DWELL_SECONDS = 4;
 /** Seconds the fade-out takes. */
@@ -199,22 +231,82 @@ export function poseAt(s: number): Pose {
 }
 
 /**
- * World speed at arc length `s`: cruising, or whatever speed lets a constant
- * deceleration bring the tram to rest exactly at the stop. The remaining
- * screen distance is divided by the local scale to get world distance.
+ * World speed after `w` units of travel: cruising, or whatever speed lets a
+ * constant deceleration bring the tram to rest exactly at the stop.
  */
-export function worldSpeedAt(s: number): number {
-  const p = sampleAt(s);
-  const k = vehicleScale(p.along);
-  const remaining = Math.max(0, STOP_S - s) / k;
+export function worldSpeedAt(w: number): number {
+  const remaining = Math.max(0, STOP_W - w);
   return Math.min(WORLD_SPEED, Math.sqrt(2 * BRAKE_DECEL * remaining));
 }
 
-/** Integrate one frame. Returns the new arc length and the world speed used. */
-export function advance(s: number, dt: number): { s: number; v: number } {
-  const v = worldSpeedAt(s);
-  const k = vehicleScale(sampleAt(s).along);
-  return { s: Math.min(STOP_S, s + v * k * dt), v };
+/** Integrate one frame. Returns the new world distance, arc length and speed. */
+export function advance(w: number, dt: number): { w: number; s: number; v: number } {
+  const v = worldSpeedAt(w);
+  const next = Math.min(STOP_W, w + v * dt);
+  return { w: next, s: arcAtWorld(next), v };
+}
+
+/* Suspension ------------------------------------------------------------------
+   The body rides on springs. Each axis is a damped harmonic oscillator that is
+   pushed around by the road surface while the tram moves and settles back to
+   rest once it stops, so a hard brake dips the nose and lets it rock back. */
+
+export interface Spring {
+  /** Displacement from rest. */
+  x: number;
+  /** Velocity of that displacement. */
+  v: number;
+}
+
+/**
+ * Step a damped spring by `dt` seconds toward `target`, with an extra push of
+ * `force` (in displacement units per second squared). `freq` is the natural
+ * frequency in Hz; `damping` is the damping ratio, below 1 for a visible
+ * overshoot. Semi-implicit Euler, sub-stepped so a slow frame stays stable.
+ */
+export function stepSpring(sp: Spring, dt: number, freq: number, damping: number, target = 0, force = 0): Spring {
+  const omega = 2 * Math.PI * freq;
+  const n = Math.max(1, Math.ceil(dt / 0.02));
+  const h = dt / n;
+  let { x, v } = sp;
+  for (let i = 0; i < n; i++) {
+    const a = -omega * omega * (x - target) - 2 * damping * omega * v + force;
+    v += a * h;
+    x += v * h;
+  }
+  return { x, v };
+}
+
+/**
+ * The road surface as felt at world distance `w`: a few sines that never line
+ * up, so the ride is uneven without repeating. Roughly zero-mean, within ±1.9.
+ */
+export function roughness(w: number): number {
+  return Math.sin(w / 19) + 0.55 * Math.sin(w / 7.7 + 1.3) + 0.3 * Math.sin(w / 3.4 + 0.4);
+}
+
+/** Body heave spring: natural frequency (Hz) and damping ratio. */
+export const HEAVE_FREQ = 1.6;
+export const HEAVE_DAMPING = 0.35;
+/** How hard the road surface pushes the body up and down at cruising speed. */
+export const HEAVE_GAIN = 90;
+/** Body pitch spring: natural frequency (Hz) and damping ratio. */
+export const PITCH_FREQ = 1.3;
+export const PITCH_DAMPING = 0.4;
+/** Pitch felt from the road surface at cruising speed, degrees per second squared. */
+export const PITCH_GAIN = 30;
+/** Degrees of nose dip per world unit of deceleration. */
+export const BRAKE_DIVE = 0.25;
+/** Hard cap on how far the body may pitch, degrees. */
+export const MAX_PITCH = 4;
+
+/**
+ * Pitch angle the body leans toward under a given acceleration, in degrees.
+ * Positive is nose down (clockwise in screen space, since the tram faces
+ * right), which is what braking does; accelerating lifts the nose.
+ */
+export function brakePitch(accel: number): number {
+  return Math.max(-MAX_PITCH, Math.min(MAX_PITCH, -accel * BRAKE_DIVE));
 }
 
 /* The hut ------------------------------------------------------------------- */

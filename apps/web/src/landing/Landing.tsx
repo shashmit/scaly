@@ -71,18 +71,54 @@ export function Landing() {
     ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
+  // On phones the nav links fold into a menu behind a hamburger button. The
+  // menu closes on Escape, on a tap outside the header, or after picking a link.
+  const navRef = useRef<HTMLElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (navRef.current && !navRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [menuOpen]);
+
   return (
     <div className="lp">
       <section className="lp-hero" ref={heroRef}>
         <Scene />
         <div className="lp-grain" aria-hidden="true" />
 
-        <header className="lp-nav">
+        <header className={`lp-nav lp-nav--menu${menuOpen ? " lp-nav--open" : ""}`} ref={navRef}>
           <a className="lp-wordmark" href="#top">
             <TramMark />
             <span>Scaly</span>
           </a>
-          <nav className="lp-navlinks">
+          <button
+            type="button"
+            className="lp-menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="lp-menu"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+              {menuOpen ? (
+                <path d="M5 5l12 12M17 5L5 17" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              ) : (
+                <path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              )}
+            </svg>
+          </button>
+          <nav className="lp-navlinks" id="lp-menu" onClick={() => setMenuOpen(false)}>
             <a className="lp-navlink" href="#how">
               How it works
             </a>
@@ -97,7 +133,7 @@ export function Landing() {
 
         <div className="lp-stage" id="top">
           <div className="lp-float lp-float--a" ref={floatRefs[0]}>
-            <div className="lp-card" style={{ ["--r" as string]: "-4deg", ["--d" as string]: "0s" }}>
+            <div className="lp-card" style={{ ["--r" as string]: "-4deg" }}>
               <span className="lp-card-label">Drafted from one sentence</span>
               <p className="lp-bubble">
                 Invoice Meridian Studio for 12 hours of brand design at $95 an hour
@@ -116,7 +152,7 @@ export function Landing() {
           </div>
 
           <div className="lp-float lp-float--b" ref={floatRefs[1]}>
-            <div className="lp-card" style={{ ["--r" as string]: "3deg", ["--d" as string]: "-2.3s" }}>
+            <div className="lp-card" style={{ ["--r" as string]: "3deg" }}>
               <span className="lp-card-label">Payments tracked</span>
               <div className="lp-inv-head">
                 <span className="lp-mono">INV-0042</span>
@@ -131,7 +167,7 @@ export function Landing() {
           </div>
 
           <div className="lp-float lp-float--c" ref={floatRefs[2]}>
-            <div className="lp-card" style={{ ["--r" as string]: "2.5deg", ["--d" as string]: "-4.1s" }}>
+            <div className="lp-card" style={{ ["--r" as string]: "2.5deg" }}>
               <span className="lp-card-label">Recurring, on schedule</span>
               <div className="lp-rec-title">Monthly retainer · Northwind Co.</div>
               <div className="lp-rec-strip">
@@ -143,7 +179,7 @@ export function Landing() {
           </div>
 
           <div className="lp-float lp-float--d" ref={floatRefs[3]}>
-            <div className="lp-card" style={{ ["--r" as string]: "-3deg", ["--d" as string]: "-6s" }}>
+            <div className="lp-card" style={{ ["--r" as string]: "-3deg" }}>
               <span className="lp-card-label">Every client in one place</span>
               <div className="lp-client">
                 <span className="lp-avatar" aria-hidden="true">

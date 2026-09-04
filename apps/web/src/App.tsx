@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { invoicesApi, dashboardApi, customersApi, configureAuth, usersApi, chatApi, proposalTotalCents, type InvoiceProposal } from "./lib/api";
 import {
@@ -31,6 +31,18 @@ import { Document } from "./Document";
 import { RecurringInvoices } from "./RecurringInvoices";
 import { Customers } from "./Customers";
 import { Landing } from "./landing/Landing";
+import { Onboarding } from "./Onboarding";
+import { ChatMarkdown } from "./components/ChatMarkdown";
+import { loadBusinesses } from "./lib/business";
+import { onboardingStepsNeeded, type OnboardingStep } from "./lib/onboarding";
+import {
+  appendThinking,
+  createMessageId,
+  failPending,
+  replacePending,
+  setNotice,
+  type ChatNotice,
+} from "./lib/chatMessages";
 
 export function shouldShowDashboardCustomization(view: string, selectedInvoiceId: string | null) {
   return view !== "view" || !selectedInvoiceId;
@@ -87,7 +99,7 @@ export function App() {
 function Dashboard() {
   const { getToken, isLoaded } = useAuth();
   const clerk = useClerk();
-  const { showLoading, updateToast, showConfirm, showAlert } = useFeedback();
+  const { showLoading, updateToast, showConfirm } = useFeedback();
   
   const [view, setView] = useState<"list" | "create" | "view" | "edit" | "analytics" | "recurring" | "history" | "customers" | "settings" | "inbox">("list");
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
@@ -123,6 +135,11 @@ function Dashboard() {
     id: string;
     role: "user" | "assistant";
     content: string;
+    // True while the assistant is working on this reply; renders as thinking.
+    pending?: boolean;
+    // Outcome of an action on this message (created, deleted, failed). Shown in
+    // the transcript rather than as a toast so it sits next to what it is about.
+    notice?: ChatNotice;
     // Set while an AI-drafted invoice is awaiting the user's confirmation.
     proposal?: InvoiceProposal;
     resolved?: {
@@ -147,6 +164,10 @@ function Dashboard() {
   const [invoicePrefill, setInvoicePrefill] = useState<InvoicePrefill | null>(null);
   const [chatConversationId, setChatConversationId] = useState<string | null>(null);
   const [chatSending, setChatSending] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  // Setup the account still needs before it can invoice. Non-empty shows the
+  // wizard; only set when empty so a reload mid-wizard cannot reset its step.
+  const [onboardingSteps, setOnboardingSteps] = useState<OnboardingStep[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -168,6 +189,11 @@ function Dashboard() {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("scalyTheme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (!chatOpen) return;
+    chatEndRef.current?.scrollIntoView({ block: "end" });
+  }, [chatOpen, chatMessages]);
 
   const loadChatHistory = async (conversationId: string) => {
     try {
@@ -203,16 +229,23 @@ function Dashboard() {
       setLoading(true);
       setError(null);
       
-      const [invoicesRes, customersRes, metricsRes, analyticsRes, userRes] = await Promise.all([
+      const [invoicesRes, customersRes, metricsRes, analyticsRes, userRes, businessesRes] = await Promise.all([
         invoicesApi.list(),
         customersApi.list(),
         dashboardApi.getMetrics(),
         dashboardApi.getAnalytics(),
         usersApi.getMe(),
+        loadBusinesses(),
       ]);
       
       setInvoices(invoicesRes.invoices || []);
       setCustomers(customersRes.customers || []);
+      const steps = onboardingStepsNeeded({
+        businesses: businessesRes.businesses,
+        customers: customersRes.customers || [],
+        invoices: invoicesRes.invoices || [],
+      });
+      setOnboardingSteps((prev) => (prev.length > 0 ? prev : steps));
       setDashboardKpisByType(metricsRes.kpisByType || {});
       setAnalyticsKpisByType(analyticsRes.analyticsKpisByType || {});
       setRevenueChart({
@@ -254,49 +287,32 @@ function Dashboard() {
     const trimmed = chatInput.trim();
     if (!trimmed) return;
     const newMessage = {
-      id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      id: createMessageId(),
       role: "user" as const,
       content: trimmed,
     };
-    setChatMessages(prev => [...prev, newMessage]);
+    // The reply's slot is created now and shows the thinking indicator until
+    // the response lands, so progress is visible in the transcript itself.
+    const replyId = createMessageId();
+    setChatMessages(prev => appendThinking([...prev, newMessage], replyId));
     setChatInput("");
     setChatOpen(true);
-    const toastId = showLoading({
-      title: "Sending message",
-      message: "Waiting for Scaly Assistant...",
-    });
     setChatSending(true);
     try {
       const response = await chatApi.send({
         message: trimmed,
         conversationId: chatConversationId,
       });
-      setChatMessages(prev => [...prev, {
-        id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      setChatMessages(prev => replacePending(prev, replyId, {
         role: "assistant" as const,
         content: response.message,
         proposal: response.proposal,
         resolved: response.resolved,
-      }]);
+      }));
       setChatConversationId(response.conversationId);
       localStorage.setItem("scalyChatConversationId", response.conversationId);
-      updateToast(toastId, {
-        variant: response.proposal ? "warning" : "success",
-        title: response.proposal ? "Invoice drafted" : "Response ready",
-        message: response.proposal
-          ? "Review the draft and confirm to create it."
-          : "Scaly Assistant replied.",
-        duration: 2500,
-        persist: false,
-      });
     } catch (err: any) {
-      updateToast(toastId, {
-        variant: "error",
-        title: "Chat failed",
-        message: err?.message || "Unable to send message.",
-        duration: 3500,
-        persist: false,
-      });
+      setChatMessages(prev => failPending(prev, replyId, err?.message || "Unable to send message. Please try again."));
     } finally {
       setChatSending(false);
     }
@@ -332,10 +348,7 @@ function Dashboard() {
   ) => {
     if (!chatConversationId || confirmingProposal) return;
     setConfirmingProposal(messageId);
-    const toastId = showLoading({
-      title: "Creating invoice",
-      message: `Billing ${proposal.customerName}...`,
-    });
+    setChatMessages(prev => setNotice(prev, messageId, undefined));
     try {
       const response = await chatApi.confirmInvoice({
         conversationId: chatConversationId,
@@ -361,26 +374,20 @@ function Dashboard() {
                   totalCents: response.invoice.totalCents,
                   currency: response.invoice.currency,
                 },
+                notice: {
+                  variant: "success" as const,
+                  text: `Invoice ${response.invoice.invoiceNumber} created and ready.`,
+                },
               }
             : message
         )
       );
       await loadData();
-      updateToast(toastId, {
-        variant: "success",
-        title: "Invoice created",
-        message: `${response.invoice.invoiceNumber} is ready.`,
-        duration: 3000,
-        persist: false,
-      });
     } catch (err: any) {
-      updateToast(toastId, {
+      setChatMessages(prev => setNotice(prev, messageId, {
         variant: "error",
-        title: "Could not create invoice",
-        message: err?.message || "Please try again.",
-        duration: 4500,
-        persist: false,
-      });
+        text: `Could not create the invoice: ${err?.message || "please try again."}`,
+      }));
     } finally {
       setConfirmingProposal(null);
     }
@@ -394,7 +401,7 @@ function Dashboard() {
     );
   };
 
-  const handleChatDeleteInvoice = async (invoiceId: string) => {
+  const handleChatDeleteInvoice = async (messageId: string, invoiceId: string, invoiceNumber: string) => {
     const confirmed = await showConfirm({
       title: "Delete invoice?",
       message: "This action cannot be undone.",
@@ -403,40 +410,22 @@ function Dashboard() {
       variant: "error",
     });
     if (!confirmed) return;
-    const toastId = showLoading({
-      title: "Deleting invoice",
-      message: "Removing invoice data...",
-    });
+    setChatMessages(prev => setNotice(prev, messageId, { variant: "info", text: `Deleting ${invoiceNumber}...` }));
     try {
       await invoicesApi.delete(invoiceId);
       setChatMessages(prev =>
         prev.map(message =>
-          message.actions?.invoiceId === invoiceId
-            ? { ...message, actions: undefined }
+          message.id === messageId
+            ? { ...message, actions: undefined, notice: { variant: "info" as const, text: `Invoice ${invoiceNumber} deleted.` } }
             : message
         )
       );
       await loadData();
-      updateToast(toastId, {
-        variant: "success",
-        title: "Invoice deleted",
-        message: "The invoice has been removed.",
-        duration: 3000,
-        persist: false,
-      });
-    } catch (err) {
-      updateToast(toastId, {
+    } catch (err: any) {
+      setChatMessages(prev => setNotice(prev, messageId, {
         variant: "error",
-        title: "Delete failed",
-        message: "Unable to delete the invoice.",
-        duration: 4000,
-        persist: false,
-      });
-      await showAlert({
-        title: "Delete failed",
-        message: "Unable to delete the invoice.",
-        variant: "error",
-      });
+        text: `Could not delete ${invoiceNumber}: ${err?.message || "please try again."}`,
+      }));
     }
   };
 
@@ -917,6 +906,15 @@ function Dashboard() {
       <main className="main-content">
       {renderContent()}
       </main>
+      {!loading && !error && onboardingSteps.length > 0 && (
+        <Onboarding
+          steps={onboardingSteps}
+          onComplete={() => {
+            setOnboardingSteps([]);
+            loadData();
+          }}
+        />
+      )}
       {chatOpen && (
         <div className="chat-sheet-backdrop">
           <div className="card chat-sheet-card">
@@ -938,7 +936,16 @@ function Dashboard() {
                     chatMessages.map(message => (
                       <div key={message.id} className={`chat-message chat-message-${message.role}`}>
                         <div className="chat-message-bubble">
-                          <div>{message.content}</div>
+                          {message.pending ? (
+                            <div className="chat-thinking" role="status" aria-live="polite">
+                              <span className="chat-thinking-dots" aria-hidden="true"><span /><span /><span /></span>
+                              <span className="chat-thinking-label">Scaly is thinking</span>
+                            </div>
+                          ) : message.role === "assistant" ? (
+                            message.content && <ChatMarkdown content={message.content} />
+                          ) : (
+                            <div className="chat-message-text">{message.content}</div>
+                          )}
                           {message.proposal && (
                             <div className="mt-2 rounded-field border border-border bg-card p-3 text-sm text-foreground">
                               <div className="mb-2 flex items-center justify-between gap-2">
@@ -1041,17 +1048,30 @@ function Dashboard() {
                               <button
                                 className="secondaryButton"
                                 type="button"
-                                onClick={() => handleChatDeleteInvoice(message.actions!.invoiceId)}
+                                onClick={() => handleChatDeleteInvoice(message.id, message.actions!.invoiceId, message.actions!.invoiceNumber)}
                                 style={{ color: "var(--text-error)", borderColor: "var(--border-error)" }}
                               >
                                 Delete
                               </button>
                             </div>
                           )}
+                          {message.notice && (
+                            <div className={`chat-notice chat-notice-${message.notice.variant}`} role="status">
+                              {message.notice.variant === "success" ? (
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                              ) : message.notice.variant === "error" ? (
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                              ) : (
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
+                              )}
+                              <span>{message.notice.text}</span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))
                   )}
+                  <div ref={chatEndRef} />
                 </div>
                 <div className="chat-modal-input chat-sheet-input">
                   <input

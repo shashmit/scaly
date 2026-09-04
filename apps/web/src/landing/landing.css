@@ -87,7 +87,7 @@
 
 .lp-nav {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -126,6 +126,88 @@
 .lp-navlink:hover {
   background: rgba(246, 228, 190, 0.12);
   border-color: rgba(246, 228, 190, 0.8);
+}
+
+/* Phone menu. The hamburger is the same outlined cream pill as the links it
+   replaces; the open menu is a small cream card, like the ticket, dropped
+   from the top-right corner. Only headers marked .lp-nav--menu take part. */
+.lp-menu-toggle {
+  display: none;
+  width: 42px;
+  height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 999px;
+  border: 1.5px solid rgba(246, 228, 190, 0.45);
+  background: transparent;
+  color: var(--lp-cream);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.lp-menu-toggle:hover {
+  background: rgba(246, 228, 190, 0.12);
+  border-color: rgba(246, 228, 190, 0.8);
+}
+.lp-menu-toggle:focus-visible {
+  outline: 3px solid var(--lp-orange);
+  outline-offset: 3px;
+}
+.lp-nav--open .lp-menu-toggle {
+  background: var(--lp-cream);
+  border-color: var(--lp-cream);
+  color: var(--lp-ink);
+}
+
+@media (max-width: 640px) {
+  .lp-nav--menu .lp-menu-toggle {
+    display: inline-flex;
+  }
+  .lp-nav--menu .lp-navlinks {
+    position: absolute;
+    top: calc(100% - 0.75rem);
+    right: clamp(1.25rem, 4vw, 3rem);
+    min-width: 220px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.15rem;
+    padding: 0.5rem;
+    background: var(--lp-cream);
+    border-radius: 20px;
+    box-shadow:
+      0 30px 60px -24px rgba(6, 10, 50, 0.7),
+      0 0 0 1px rgba(18, 23, 63, 0.06) inset,
+      0 0 0 6px rgba(246, 228, 190, 0.16);
+    transform-origin: top right;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+  .lp-nav--menu.lp-nav--open .lp-navlinks {
+    opacity: 1;
+    transform: none;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  .lp-nav--menu .lp-navlink {
+    color: var(--lp-ink);
+    font-size: 1rem;
+    padding: 0.8rem 1rem;
+    border: 0;
+    border-radius: 14px;
+  }
+  .lp-nav--menu .lp-navlink:hover {
+    background: rgba(18, 23, 63, 0.08);
+    border-color: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-nav--menu .lp-navlinks {
+    transition: none;
+  }
 }
 
 .lp-stage {
@@ -492,32 +574,36 @@
 
 /* Floating feature cards --------------------------------------------------- */
 
+/* The cards sit tucked into the left and right edges of the hero, half on
+   screen. Pointing at one slides it fully into view; moving away tucks it back.
+   The outer wrapper only fades in and carries the scroll parallax; the slide
+   lives on the card itself so the two never fight over one transform. */
 .lp-float {
   position: absolute;
   z-index: 1;
   width: 260px;
-  animation: lp-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: lp-fade 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   transform: translateY(var(--py, 0px));
   transition: transform 0.05s linear;
   will-change: transform;
 }
 .lp-float--a {
-  left: calc(50% - 300px - clamp(220px, 20vw, 300px));
+  left: 0;
   top: 12%;
   animation-delay: 0.15s;
 }
 .lp-float--b {
-  right: calc(50% - 300px - clamp(220px, 20vw, 300px));
+  right: 0;
   top: 16%;
   animation-delay: 0.25s;
 }
 .lp-float--c {
-  left: calc(50% - 280px - clamp(220px, 20vw, 300px));
+  left: 0;
   bottom: 14%;
   animation-delay: 0.35s;
 }
 .lp-float--d {
-  right: calc(50% - 280px - clamp(220px, 20vw, 300px));
+  right: 0;
   bottom: 18%;
   animation-delay: 0.45s;
 }
@@ -531,9 +617,19 @@
   font-size: 0.82rem;
   line-height: 1.4;
   box-shadow: 0 24px 50px -24px rgba(6, 10, 50, 0.7);
-  transform: rotate(var(--r, 0deg));
-  animation: lp-bob 7s ease-in-out infinite;
-  animation-delay: var(--d, 0s);
+  transform: translateX(var(--px, 0%)) rotate(var(--r, 0deg));
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.lp-float--a .lp-card,
+.lp-float--c .lp-card {
+  --px: -50%;
+}
+.lp-float--b .lp-card,
+.lp-float--d .lp-card {
+  --px: 50%;
+}
+.lp-float .lp-card:hover {
+  --px: 0%;
 }
 
 .lp-card-label {
@@ -987,13 +1083,12 @@
     transform: translateY(0);
   }
 }
-@keyframes lp-bob {
-  0%,
-  100% {
-    transform: rotate(var(--r, 0deg)) translateY(0);
+@keyframes lp-fade {
+  from {
+    opacity: 0;
   }
-  50% {
-    transform: rotate(var(--r, 0deg)) translateY(-9px);
+  to {
+    opacity: 1;
   }
 }
 @keyframes lp-drift {
@@ -1007,12 +1102,14 @@
 @media (prefers-reduced-motion: reduce) {
   .lp-ticket,
   .lp-ticket-form,
-  .lp-float,
-  .lp-card {
+  .lp-float {
     animation: none;
   }
   .lp-float {
     transform: none;
+  }
+  .lp-card {
+    transition: none;
   }
   .lp-birds {
     animation: none;
@@ -1027,14 +1124,6 @@
 @media (max-width: 1100px) {
   .lp-float {
     width: 230px;
-  }
-  .lp-float--a,
-  .lp-float--c {
-    left: 1.5rem;
-  }
-  .lp-float--b,
-  .lp-float--d {
-    right: 1.5rem;
   }
 }
 
@@ -1063,8 +1152,8 @@
     transform: none;
   }
   .lp-card {
+    --px: 0%;
     transform: none;
-    animation: none;
   }
 }
 

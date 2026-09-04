@@ -23,13 +23,26 @@ const customerSchema = z.object({
 
 type CustomerFormValues = z.infer<typeof customerSchema>;
 
+interface CustomerFormProps {
+  /** Called with the saved customer (including its id) once the request succeeds. */
+  onSuccess: (customer: any) => void;
+  /** Omit to hide the Cancel button, as the onboarding wizard does. */
+  onCancel?: () => void;
+  customer?: any;
+  submitLabel?: string;
+}
+
 interface AddCustomerModalProps {
   onClose: () => void;
   onSuccess: (customer: any) => void;
   customer?: any;
 }
 
-export function AddCustomerModal({ onClose, onSuccess, customer }: AddCustomerModalProps) {
+/**
+ * The customer form on its own, shared by the modal and the onboarding wizard
+ * so the two never drift apart on fields or validation.
+ */
+export function CustomerForm({ onSuccess, onCancel, customer, submitLabel }: CustomerFormProps) {
   const [loading, setLoading] = useState(false);
   const { showLoading, updateToast, showAlert } = useFeedback();
   const { register, handleSubmit, formState: { errors } } = useForm<CustomerFormValues>({
@@ -101,93 +114,99 @@ export function AddCustomerModal({ onClose, onSuccess, customer }: AddCustomerMo
   };
 
   return (
+    <form onSubmit={handleSubmit(onSubmit)}>
+      <div style={{ marginBottom: '1rem' }}>
+        <label className="field-label">Name *</label>
+        <input {...register("name")} className="field-input" />
+        {errors.name && <span style={{ color: 'var(--text-error)', fontSize: '0.8rem' }}>{errors.name.message}</span>}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+        <div>
+          <label className="field-label">Email</label>
+          <input {...register("email")} className="field-input" />
+          {errors.email && <span style={{ color: 'var(--text-error)', fontSize: '0.8rem' }}>{errors.email.message}</span>}
+        </div>
+        <div>
+          <label className="field-label">Phone</label>
+          <input {...register("phone")} className="field-input" />
+        </div>
+      </div>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+          <label className="field-label" style={{ marginBottom: 0 }}>Billing Address</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 400, cursor: 'pointer' }}>
+            <input type="checkbox" {...register("showBillingAddress")} style={{ margin: 0, cursor: 'pointer' }} />
+            Show on invoice
+          </label>
+        </div>
+        <textarea {...register("billingAddress")} rows={3} className="field-input" placeholder="Street, City, State, Zip" />
+      </div>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+          <label className="field-label" style={{ marginBottom: 0 }}>Shipping Address</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 400, cursor: 'pointer' }}>
+            <input type="checkbox" {...register("showShippingAddress")} style={{ margin: 0, cursor: 'pointer' }} />
+            Show on invoice
+          </label>
+        </div>
+        <textarea {...register("shippingAddress")} rows={3} className="field-input" placeholder="Street, City, State, Zip" />
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
+        <div>
+          <label className="field-label">Tax ID / PAN</label>
+          <input {...register("taxId")} className="field-input" />
+        </div>
+        <div>
+          <label className="field-label">GST Number</label>
+          <input {...register("gstNumber")} className="field-input" />
+        </div>
+      </div>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <label className="field-label">Additional Details</label>
+        <textarea
+          {...register("message")}
+          rows={3}
+          className="field-input"
+          style={{ resize: 'vertical' }}
+          placeholder="PO number, attention line, delivery instructions..."
+        />
+        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+          Printed under Bill To on this customer's invoices.
+        </span>
+      </div>
+
+      <div style={{ marginBottom: '1.5rem' }}>
+         <label className="field-label">Currency</label>
+         <select {...register("currency")} className="field-input">
+           <option value="">Select Currency</option>
+           {CURRENCIES.map(c => (
+             <option key={c.code} value={c.code}>{c.code} - {c.name}</option>
+           ))}
+         </select>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
+        {onCancel && <button type="button" onClick={onCancel} className="ghostButton">Cancel</button>}
+        <button type="submit" disabled={loading} className="primaryButton">
+          {loading ? 'Saving...' : submitLabel ?? 'Save customer'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function AddCustomerModal({ onClose, onSuccess, customer }: AddCustomerModalProps) {
+  return (
     <div className="modal-backdrop">
       <div className="card modal-card" style={{ width: 'min(520px, 100%)' }}>
         <span className="eyebrow">Bill to</span>
         <h2 style={{ margin: "0.2rem 0 1.25rem" }}>{customer ? "Edit customer" : "New customer"}</h2>
-        <form onSubmit={handleSubmit(onSubmit)}>
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="field-label">Name *</label>
-            <input {...register("name")} className="field-input" />
-            {errors.name && <span style={{ color: 'var(--text-error)', fontSize: '0.8rem' }}>{errors.name.message}</span>}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
-            <div>
-              <label className="field-label">Email</label>
-              <input {...register("email")} className="field-input" />
-              {errors.email && <span style={{ color: 'var(--text-error)', fontSize: '0.8rem' }}>{errors.email.message}</span>}
-            </div>
-            <div>
-              <label className="field-label">Phone</label>
-              <input {...register("phone")} className="field-input" />
-            </div>
-          </div>
-
-          <div style={{ marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-              <label className="field-label" style={{ marginBottom: 0 }}>Billing Address</label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 400, cursor: 'pointer' }}>
-                <input type="checkbox" {...register("showBillingAddress")} style={{ margin: 0, cursor: 'pointer' }} />
-                Show on invoice
-              </label>
-            </div>
-            <textarea {...register("billingAddress")} rows={3} className="field-input" placeholder="Street, City, State, Zip" />
-          </div>
-
-          <div style={{ marginBottom: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-              <label className="field-label" style={{ marginBottom: 0 }}>Shipping Address</label>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 400, cursor: 'pointer' }}>
-                <input type="checkbox" {...register("showShippingAddress")} style={{ margin: 0, cursor: 'pointer' }} />
-                Show on invoice
-              </label>
-            </div>
-            <textarea {...register("shippingAddress")} rows={3} className="field-input" placeholder="Street, City, State, Zip" />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
-            <div>
-              <label className="field-label">Tax ID / PAN</label>
-              <input {...register("taxId")} className="field-input" />
-            </div>
-            <div>
-              <label className="field-label">GST Number</label>
-              <input {...register("gstNumber")} className="field-input" />
-            </div>
-          </div>
-
-          <div style={{ marginBottom: '1rem' }}>
-            <label className="field-label">Additional Details</label>
-            <textarea
-              {...register("message")}
-              rows={3}
-              className="field-input"
-              style={{ resize: 'vertical' }}
-              placeholder="PO number, attention line, delivery instructions..."
-            />
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-              Printed under Bill To on this customer's invoices.
-            </span>
-          </div>
-
-          <div style={{ marginBottom: '1.5rem' }}>
-             <label className="field-label">Currency</label>
-             <select {...register("currency")} className="field-input">
-               <option value="">Select Currency</option>
-               {CURRENCIES.map(c => (
-                 <option key={c.code} value={c.code}>{c.code} - {c.name}</option>
-               ))}
-             </select>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
-            <button type="button" onClick={onClose} className="ghostButton">Cancel</button>
-            <button type="submit" disabled={loading} className="primaryButton">
-              {loading ? 'Saving...' : 'Save customer'}
-            </button>
-          </div>
-        </form>
+        <CustomerForm customer={customer} onSuccess={onSuccess} onCancel={onClose} />
       </div>
     </div>
   );
