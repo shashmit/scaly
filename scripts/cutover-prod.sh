@@ -129,6 +129,7 @@ fi
 # ---------------------------------------------------------------------------
 step "4/8  Convex prod deployment: env + functions"
 bunx convex env set --prod CLERK_JWT_ISSUER_DOMAIN "$CLERK_ISSUER"
+bunx convex env set --prod CLERK_SECRET_KEY "$SK"   # users.syncProfile calls the Clerk API from Convex
 bunx convex deploy -y
 
 # ---------------------------------------------------------------------------
