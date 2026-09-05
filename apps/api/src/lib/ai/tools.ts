@@ -2,7 +2,8 @@ import { tool } from "ai";
 import { z } from "zod";
 import type { ConvexHttpClient } from "convex/browser";
 import { api } from "../../../../../convex/_generated/api";
-import { invoiceProposalSchema, type InvoiceProposal } from "./schemas";
+import { invoiceProposalSchema, recurringProposalSchema, type InvoiceProposal, type RecurringProposal } from "./schemas";
+import { calculateInvoice } from "../../../../../convex/lib/finance";
 
 export type ToolContext = {
   /** Convex client bound to the caller's verified identity. Every query below
@@ -26,6 +27,7 @@ const toMajor = (cents: number) => Math.round(cents) / 100;
  */
 export function createInvoiceTools(ctx: ToolContext) {
   let proposal: InvoiceProposal | null = null;
+  let recurringProposal: RecurringProposal | null = null;
 
   const tools = {
     getFinancialSummary: tool({
@@ -43,6 +45,7 @@ export function createInvoiceTools(ctx: ToolContext) {
             kpis.kpisByType.kpi_paid?.valueCents ?? 0
           ),
           totalRevenueAllTime: toMajor(kpis.totals.totalRevenue),
+          reportingWarnings: kpis.reportingWarnings,
         };
       },
     }),
@@ -132,6 +135,8 @@ export function createInvoiceTools(ctx: ToolContext) {
           {}
         );
         return {
+          currency: analytics.currency,
+          reportingWarnings: analytics.reportingWarnings,
           months: analytics.analytics
             .slice(0, months ?? 6)
             .map((m: { month: string; revenue: number; count: number }) => ({
@@ -143,18 +148,57 @@ export function createInvoiceTools(ctx: ToolContext) {
       },
     }),
 
+    listRecurringSchedules: tool({
+      description:
+        "List the user's recurring invoice schedules: who is billed, how often, how much, and when the next invoice goes out. Use this for questions about subscriptions, retainers, or anything billed on repeat.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const [schedules, customers] = await Promise.all([
+          ctx.convex.query(api.recurring.list, {}),
+          ctx.convex.query(api.customers.list, {}),
+        ]);
+        const names = new Map((customers ?? []).map((c) => [c._id as string, c.name]));
+        return {
+          count: schedules.length,
+          schedules: schedules.slice(0, 20).map((s) => ({
+            customerName: names.get(s.customerId as string) ?? "Unknown",
+            interval: s.interval,
+            nextRunDate: s.nextRunDate,
+            status: s.status,
+            total: toMajor(calculateInvoice(s).totalCents),
+            currency: s.currency,
+            lineItemCount: s.lineItems.length,
+          })),
+        };
+      },
+    }),
+
+    proposeRecurringInvoice: tool({
+      description:
+        "Draft a recurring invoice schedule for the user to review. This does NOT create the schedule — the user must confirm it separately. Call this when the user wants to bill someone on repeat: 'every month', 'weekly', 'a monthly retainer', 'subscription'. Needs a customer, at least one line item with a price, and an interval. Use proposeInvoice instead for a one-off invoice.",
+      inputSchema: recurringProposalSchema,
+      execute: async (input) => {
+        recurringProposal = input;
+        const total = calculateInvoice(input).totalCents;
+        return {
+          status: "awaiting_user_confirmation",
+          customerName: input.customerName,
+          currency: input.currency,
+          interval: input.interval,
+          startDate: input.startDate ?? "today",
+          total: toMajor(total),
+          lineItemCount: input.lineItems.length,
+        };
+      },
+    }),
+
     proposeInvoice: tool({
       description:
         "Draft an invoice for the user to review. This does NOT create the invoice — the user must confirm it separately, so it is safe to call as soon as you have a customer name and at least one line item with a price. Call this whenever the user asks to invoice, bill, or charge someone. If a required detail is genuinely missing, ask for it in text instead of guessing.",
       inputSchema: invoiceProposalSchema,
       execute: async (input) => {
         proposal = input;
-        const subtotal = input.lineItems.reduce(
-          (sum, item) => sum + item.quantity * item.unitPriceCents,
-          0
-        );
-        const total =
-          subtotal + (input.taxCents ?? 0) - (input.discountCents ?? 0);
+        const total = calculateInvoice(input).totalCents;
         return {
           status: "awaiting_user_confirmation",
           customerName: input.customerName,
@@ -166,5 +210,9 @@ export function createInvoiceTools(ctx: ToolContext) {
     }),
   };
 
-  return { tools, getProposal: () => proposal };
+  return {
+    tools,
+    getProposal: () => proposal,
+    getRecurringProposal: () => recurringProposal,
+  };
 }

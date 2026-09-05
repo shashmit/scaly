@@ -1,190 +1,112 @@
 import { v } from "convex/values";
-import { mutation, query, internalMutation } from "./_generated/server";
+import { mutation, query, internalMutation, internalAction } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { requireUser } from "./lib/auth";
-import { resolveBusiness, businessSnapshot } from "./businesses";
-import { nextInvoiceNumber } from "./lib/invoiceNumber";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import type { RecurrenceInterval } from "./lib/recurrence";
+import { resolveBusiness } from "./businesses";
+import { createInvoiceForUser } from "./invoices";
 import { invoiceTemplateValidator, pickRecurringTemplate } from "./lib/invoiceTemplate";
+import { calculateInvoice, dateOnly, operationKey, validateInvoiceDates } from "./lib/finance";
+import { addUtcDays, nextRecurringDate, shouldGenerateFirst } from "./lib/recurrence";
 
-// Helper to calculate next date using UTC to avoid timezone issues
-function calculateNextDate(dateStr: string, interval: string): string {
-  const date = new Date(dateStr);
-  // Ensure we are working with the date components as provided in the string (YYYY-MM-DD)
-  // treating them as UTC to avoid local timezone shifts.
-  
-  const year = date.getUTCFullYear();
-  const month = date.getUTCMonth();
-  const day = date.getUTCDate();
+const intervalValidator = v.union(v.literal("weekly"), v.literal("monthly"), v.literal("quarterly"), v.literal("biannually"), v.literal("yearly"));
 
-  const newDate = new Date(date);
+const scheduleArgs = {
+  customerId: v.id("customers"), businessId: v.optional(v.id("businesses")),
+  template: v.optional(invoiceTemplateValidator), currency: v.string(),
+  taxCents: v.optional(v.number()), discountCents: v.optional(v.number()),
+  lineItems: v.array(v.object({ description: v.string(), quantity: v.number(), unitPriceCents: v.number() })),
+  note: v.optional(v.string()), interval: intervalValidator,
+  startDate: v.optional(v.string()), generateFirstImmediately: v.optional(v.boolean()),
+};
 
-  switch (interval) {
-    case "weekly":
-      newDate.setUTCDate(day + 7);
-      break;
-    case "monthly":
-      newDate.setUTCMonth(month + 1);
-      // Handle month overflow (e.g. Jan 31 -> Feb 28/29 instead of March 2/3)
-      if (newDate.getUTCDate() !== day) {
-        newDate.setUTCDate(0); // Set to last day of previous month
-      }
-      break;
-    case "quarterly":
-      newDate.setUTCMonth(month + 3);
-      if (newDate.getUTCDate() !== day) {
-        newDate.setUTCDate(0);
-      }
-      break;
-    case "biannually":
-      newDate.setUTCMonth(month + 6);
-      if (newDate.getUTCDate() !== day) {
-        newDate.setUTCDate(0);
-      }
-      break;
-    case "yearly":
-      newDate.setUTCFullYear(year + 1);
-      // Handle leap year (Feb 29 -> Feb 28 in non-leap year)
-      if (month === 1 && day === 29 && newDate.getUTCMonth() !== 1) {
-          newDate.setUTCDate(0);
-      }
-      break;
-  }
-  
-  return newDate.toISOString().split('T')[0];
+type ScheduleArgs = {
+  customerId: Id<"customers">; businessId?: Id<"businesses">; template?: Doc<"recurringInvoices">["template"];
+  currency: string; taxCents?: number; discountCents?: number;
+  lineItems: { description: string; quantity: number; unitPriceCents: number }[];
+  note?: string; interval: RecurrenceInterval; startDate?: string; generateFirstImmediately?: boolean;
+};
+
+/** Inserts a schedule (and its first invoice when due) for the manual form and the assistant alike. */
+async function createScheduleForUser(ctx: MutationCtx, user: Doc<"users">, args: ScheduleArgs) {
+  const today = new Date().toISOString().slice(0, 10);
+  const startDate = dateOnly(args.startDate ?? today, "Start date");
+  const anchorDay = Number(startDate.slice(8, 10));
+  const nextDate = nextRecurringDate(startDate, args.interval, anchorDay);
+  validateInvoiceDates({ currency: args.currency, issueDate: startDate });
+  const totals = calculateInvoice(args);
+  const customer = await ctx.db.get(args.customerId);
+  if (!customer || customer.userId !== user._id) throw new Error("Customer not found or access denied");
+  const business = await resolveBusiness(ctx.db, user, args.businessId);
+  const template = pickRecurringTemplate(args.template, user.defaultInvoiceTemplate);
+  const generate = shouldGenerateFirst(startDate, today, args.generateFirstImmediately);
+  const invoiceId = generate ? await createInvoiceForUser(ctx, user, {
+    customerId: args.customerId, businessId: business._id, template,
+    currency: args.currency, lineItems: args.lineItems, note: args.note,
+    taxCents: totals.taxCents, discountCents: totals.discountCents,
+    issueDate: startDate, dueDate: addUtcDays(startDate, 30),
+  }) : null;
+  const recurringId = await ctx.db.insert("recurringInvoices", {
+    userId: user._id, customerId: args.customerId, businessId: business._id, template,
+    currency: args.currency, lineItems: args.lineItems, note: args.note,
+    taxCents: totals.taxCents, discountCents: totals.discountCents,
+    interval: args.interval, anchorDay, nextRunDate: generate ? nextDate : startDate,
+    lastRunDate: generate ? startDate : undefined, status: "active",
+  });
+  return { recurringId, invoiceId };
 }
 
 export const create = mutation({
+  args: scheduleArgs,
+  handler: async (ctx, args) => createScheduleForUser(ctx, await requireUser(ctx), args),
+});
+
+/**
+ * Commits a schedule the assistant drafted and the user reviewed. Mirrors
+ * invoices.confirmProposal: names are resolved to rows here (creating the
+ * customer if needed) and the operation id makes a repeated confirm a no-op.
+ */
+export const confirmProposal = mutation({
   args: {
-    customerId: v.id("customers"),
-    businessId: v.optional(v.id("businesses")),
-    template: v.optional(invoiceTemplateValidator),
-    currency: v.string(),
-    lineItems: v.array(v.object({
-      description: v.string(),
-      quantity: v.number(),
-      unitPriceCents: v.number(),
-    })),
-    note: v.optional(v.string()),
-    interval: v.union(
-      v.literal("weekly"),
-      v.literal("monthly"),
-      v.literal("quarterly"),
-      v.literal("biannually"),
-      v.literal("yearly")
-    ),
-    startDate: v.optional(v.string()), // YYYY-MM-DD, defaults to today
-    generateFirstImmediately: v.optional(v.boolean()),
+    operationId: v.string(),
+    proposal: v.object({
+      customerName: v.string(), businessName: v.optional(v.string()),
+      currency: v.string(), interval: intervalValidator, startDate: v.optional(v.string()),
+      taxCents: v.optional(v.number()), discountCents: v.optional(v.number()), note: v.optional(v.string()),
+      lineItems: scheduleArgs.lineItems,
+    }),
+    resolved: v.optional(v.object({ businessId: v.optional(v.id("businesses")), customerId: v.optional(v.id("customers")) })),
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const today = new Date().toISOString().split('T')[0];
-    const startDate = args.startDate || today;
-
-    // Pinned now, not resolved per occurrence: otherwise changing the account
-    // default would retroactively change who future invoices come from.
-    const pinnedBusiness = await resolveBusiness(ctx.db, user, args.businessId);
-    // Pinned now for the same reason as the business.
-    const pinnedTemplate = pickRecurringTemplate(args.template, user.defaultInvoiceTemplate);
-
-    const recurringId = await ctx.db.insert("recurringInvoices", {
-      userId: user._id,
-      customerId: args.customerId,
-      businessId: pinnedBusiness._id,
-      template: pinnedTemplate,
-      currency: args.currency,
-      lineItems: args.lineItems,
-      note: args.note,
-      interval: args.interval,
-      nextRunDate: startDate,
-      status: "active",
-    });
-
-    // Check if we should generate the first invoice immediately
-    // If generateFirstImmediately is explicitly true, we do it.
-    // Otherwise, we fallback to the date logic:
-    // We compare the date strings directly.
-    // We allow the start date to be up to 24 hours in the future (relative to server UTC time)
-    // to accommodate users in timezones ahead of UTC (e.g. Australia, Japan, NZ).
-    
-    const now = new Date();
-    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const shouldGenerateImmediately = args.generateFirstImmediately || startDate <= tomorrow;
-
-    let invoiceId = null;
-
-    if (shouldGenerateImmediately) {
-      console.log(`Generating immediate invoice for recurring ${recurringId} (Start: ${startDate}, Cutoff: ${tomorrow})`);
-      
-      // 1. Get Customer Details
-      const customer = await ctx.db.get(args.customerId);
-      if (!customer) {
-        throw new Error("Customer not found");
-      }
-
-      // 2. Generate Invoice Number
-      // Next number in the user's sequence. Was a random value that could
-      // collide with an existing invoice and was not sequential.
-      const invoiceNumber = await nextInvoiceNumber(ctx.db, user._id);
-
-      // 3. Calculate Totals
-      let subtotalCents = 0;
-      args.lineItems.forEach(item => {
-        subtotalCents += item.quantity * item.unitPriceCents;
-      });
-      const taxCents = 0;
-      const discountCents = 0;
-      const totalCents = subtotalCents + taxCents - discountCents;
-
-      // 4. Create Invoice
-      invoiceId = await ctx.db.insert("invoices", {
-        userId: user._id,
-        customerId: args.customerId,
-        customerName: customer.name,
-        customerEmail: customer.email,
-        customerPhone: customer.phone,
-        customerAddress: customer.billingAddress,
-        shippingAddress: customer.shippingAddress,
-        customerTaxId: customer.taxId,
-        customerGst: customer.gstNumber,
-        showBillingAddress: customer.showBillingAddress ?? true,
-        showShippingAddress: customer.showShippingAddress ?? true,
-        customerMessage: customer.message,
-        ...businessSnapshot(pinnedBusiness),
-
-        invoiceNumber,
-        issueDate: startDate,
-        dueDate: new Date(new Date(startDate).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        currency: args.currency,
-        subtotalCents,
-        taxCents,
-        discountCents,
-        totalCents,
-        status: "draft",
-        note: args.note,
-        template: pinnedTemplate,
-      });
-
-      // 5. Create Invoice Line Items
-      for (const item of args.lineItems) {
-        await ctx.db.insert("invoiceLineItems", {
-          invoiceId,
-          description: item.description,
-          quantity: item.quantity,
-          unitPriceCents: item.unitPriceCents,
-          amountCents: item.quantity * item.unitPriceCents,
-        });
-      }
-
-      // 6. Update Recurring Record
-      const nextDate = calculateNextDate(startDate, args.interval);
-      await ctx.db.patch(recurringId, {
-        lastRunDate: startDate,
-        nextRunDate: nextDate,
-      });
-    } else {
-      console.log(`Skipping immediate generation. Start: ${startDate}, Cutoff: ${tomorrow} (UTC)`);
+    operationKey(args.operationId);
+    const canonical = (value: any): any => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object"
+      ? Object.fromEntries(Object.entries(value).filter(([,v]) => v !== undefined).sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => [k, canonical(v)])) : value;
+    const fingerprint = JSON.stringify(canonical({ proposal: args.proposal, resolved: args.resolved }));
+    const existing = await ctx.db.query("recurringOperations").withIndex("by_user_operation", q => q.eq("userId", user._id).eq("operationId", args.operationId)).unique();
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) throw new Error("Operation ID was already used for a different recurring proposal");
+      return { recurringId: existing.recurringId, invoiceId: null, duplicate: true };
     }
-
-    return { recurringId, invoiceId };
+    const { customerName, businessName, ...fields } = args.proposal;
+    if (!customerName.trim() || customerName.length > 200) throw new Error("A customer name is required (maximum 200 characters)");
+    let businessId = args.resolved?.businessId;
+    if (!businessId && businessName) {
+      const matches = (await ctx.db.query("businesses").withIndex("by_user", q => q.eq("userId", user._id)).collect()).filter(b => !b.archived && b.name.toLowerCase() === businessName.trim().toLowerCase());
+      if (matches.length !== 1) throw new Error("Select the sender business before confirming this schedule");
+      businessId = matches[0]._id;
+    }
+    let customerId = args.resolved?.customerId;
+    if (!customerId) {
+      const matches = await ctx.db.query("customers").withIndex("by_user_name", q => q.eq("userId", user._id).eq("name", customerName.trim())).collect();
+      if (matches.length > 1) throw new Error("Select which customer this schedule should bill");
+      customerId = matches[0]?._id ?? await ctx.db.insert("customers", { userId: user._id, name: customerName.trim() });
+    }
+    const result = await createScheduleForUser(ctx, user, { ...fields, customerId, businessId });
+    await ctx.db.insert("recurringOperations", { userId: user._id, operationId: args.operationId, fingerprint, recurringId: result.recurringId });
+    return { ...result, duplicate: false };
   },
 });
 
@@ -192,200 +114,113 @@ export const list = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    return await ctx.db
-      .query("recurringInvoices")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .collect();
+    return await ctx.db.query("recurringInvoices").withIndex("by_user", q => q.eq("userId", user._id)).collect();
   },
 });
 
 export const update = mutation({
   args: {
-    id: v.id("recurringInvoices"),
-    interval: v.optional(v.union(
-      v.literal("weekly"),
-      v.literal("monthly"),
-      v.literal("quarterly"),
-      v.literal("biannually"),
-      v.literal("yearly")
-    )),
-    nextRunDate: v.optional(v.string()),
-    status: v.optional(v.union(v.literal("active"), v.literal("paused"), v.literal("cancelled"))),
-    note: v.optional(v.string()),
+    id: v.id("recurringInvoices"), interval: v.optional(intervalValidator), nextRunDate: v.optional(v.string()),
+    status: v.optional(v.union(v.literal("active"), v.literal("paused"), v.literal("cancelled"))), note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const recurring = await ctx.db.get(args.id);
-    if (!recurring) throw new Error("Recurring invoice not found");
-
-    if (recurring.userId !== user._id) {
-        throw new Error("Unauthorized");
+    if (!recurring || recurring.userId !== user._id) throw new Error("Recurring invoice not found or access denied");
+    if (args.nextRunDate !== undefined) {
+      dateOnly(args.nextRunDate, "Next run date");
+      if (recurring.lastRunDate && args.nextRunDate <= recurring.lastRunDate) throw new Error("Next run date must follow the last generated occurrence");
     }
-
-    const updates: any = {};
-    if (args.interval) updates.interval = args.interval;
-    if (args.nextRunDate) updates.nextRunDate = args.nextRunDate;
-    if (args.status) updates.status = args.status;
-    if (args.note !== undefined) updates.note = args.note;
-
-    await ctx.db.patch(args.id, updates);
+    await ctx.db.patch(args.id, {
+      ...(args.interval !== undefined ? { interval: args.interval } : {}),
+      ...(args.status !== undefined ? { status: args.status } : {}),
+      ...(args.note !== undefined ? { note: args.note } : {}),
+      ...(args.nextRunDate !== undefined ? { nextRunDate: args.nextRunDate, anchorDay: Number(args.nextRunDate.slice(8, 10)) } : {}),
+      ...(args.status === "active" ? { lastError: undefined } : {}),
+    });
   },
 });
 
 export const remove = mutation({
-  args: {
-    id: v.id("recurringInvoices"),
-  },
+  args: { id: v.id("recurringInvoices") },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const recurring = await ctx.db.get(args.id);
-    if (!recurring) throw new Error("Recurring invoice not found");
-
-    if (recurring.userId !== user._id) {
-        throw new Error("Unauthorized");
-    }
-
+    if (!recurring || recurring.userId !== user._id) throw new Error("Recurring invoice not found or access denied");
     await ctx.db.delete(args.id);
   },
 });
 
-export const processRecurring = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    // Use tomorrow as cutoff to handle timezone differences (users ahead of UTC)
-    const now = new Date();
-    now.setDate(now.getDate() + 1);
-    const cutoffDate = now.toISOString().split('T')[0];
-    
-    console.log(`Processing recurring invoices due on or before ${cutoffDate}`);
-    
-    // Find all active recurring invoices due cutoffDate or earlier
-    const dueInvoices = await ctx.db
-      .query("recurringInvoices")
-      .withIndex("by_status_next_run", (q) => 
-        q.eq("status", "active").lte("nextRunDate", cutoffDate)
-      )
-      .collect();
+const occurrenceArgs = { id: v.id("recurringInvoices"), expectedRunDate: v.string(), cutoffDate: v.string() };
 
-    let generated = 0;
-    let failed = 0;
+/** One occurrence and its schedule advance commit together, or both roll back. */
+export const generateOccurrence = internalMutation({
+  args: occurrenceArgs,
+  handler: async (ctx, args) => {
+    const recurring = await ctx.db.get(args.id);
+    if (!recurring || recurring.status !== "active" || recurring.nextRunDate !== args.expectedRunDate) return null;
+    dateOnly(args.cutoffDate, "Cutoff date");
+    const issueDate = dateOnly(recurring.nextRunDate, "Next run date");
+    if (issueDate > args.cutoffDate) return null;
+    if (recurring.lastRunDate && issueDate <= recurring.lastRunDate) throw new Error("Occurrence already generated");
+    const anchorDay = recurring.anchorDay ?? Number(issueDate.slice(8, 10));
+    const nextRunDate = nextRecurringDate(issueDate, recurring.interval, anchorDay);
+    const user = await ctx.db.get(recurring.userId);
+    if (!user) throw new Error("Schedule owner is unavailable");
+    if (!recurring.businessId) throw new Error("Schedule needs a pinned sender business");
+    const invoiceId = await createInvoiceForUser(ctx, user, {
+      customerId: recurring.customerId, businessId: recurring.businessId,
+      template: pickRecurringTemplate(recurring.template, user.defaultInvoiceTemplate),
+      currency: recurring.currency, lineItems: recurring.lineItems, note: recurring.note,
+      taxCents: recurring.taxCents, discountCents: recurring.discountCents,
+      issueDate, dueDate: addUtcDays(issueDate, 30),
+    });
+    await ctx.db.patch(recurring._id, { lastRunDate: issueDate, nextRunDate, anchorDay, lastError: undefined });
+    return invoiceId;
+  },
+});
 
-    for (const recurring of dueInvoices) {
-      // Resolve the next run date BEFORE any writes.
-      //
-      // `nextRunDate` is stored unvalidated (the create route accepts any
-      // string), and a malformed value makes calculateNextDate throw inside
-      // toISOString(). Two things follow: without isolation one bad schedule
-      // aborted the entire mutation, so NO user received recurring invoices that
-      // day — every day, until someone found the row by hand. And because a
-      // Convex mutation is a single transaction, catching the throw *after*
-      // inserting would leave an invoice whose schedule never advanced,
-      // regenerating it daily. Validating up front skips a bad schedule cleanly.
-      let nextDate: string;
-      try {
-        nextDate = calculateNextDate(recurring.nextRunDate, recurring.interval);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
-          throw new Error(`produced invalid next date "${nextDate}"`);
-        }
-      } catch (err) {
-        failed += 1;
-        console.error(
-          `processRecurring: skipping schedule ${recurring._id} — nextRunDate="${recurring.nextRunDate}" interval="${recurring.interval}"`,
-          err
-        );
-        continue;
-      }
+export const recordFailure = internalMutation({
+  args: { id: v.id("recurringInvoices"), expectedRunDate: v.string() },
+  handler: async (ctx, args) => {
+    const recurring = await ctx.db.get(args.id);
+    // A concurrent success or manual reschedule must never be paused by an old worker.
+    if (!recurring || recurring.status !== "active" || recurring.nextRunDate !== args.expectedRunDate) return;
+    await ctx.db.patch(recurring._id, {
+      status: "paused",
+      lastError: "Generation failed. Check the customer, sender business, currency, amounts and next run date before resuming.",
+    });
+  },
+});
 
-      // 1. Get Customer Details (for snapshot)
-      const customer = await ctx.db.get(recurring.customerId);
-      if (!customer) {
-          console.log(`Customer ${recurring.customerId} not found for recurring invoice ${recurring._id}`);
-          continue;
-      }
-
-      // 1b. The sender pinned on the schedule. Skipping is deliberate: issuing an
-      // invoice with no From block would be worse than not issuing it, and the
-      // schedule stays active so it retries once the business is restored.
-      const business = recurring.businessId
-        ? await ctx.db.get(recurring.businessId)
-        : null;
-      if (!business || business.userId !== recurring.userId) {
-          console.log(
-            `processRecurring: skipping schedule ${recurring._id} — pinned business ${recurring.businessId} is missing`
-          );
-          failed += 1;
-          continue;
-      }
-
-      // The schedule's pin, else the owner's current default, else classic.
-      const owner = await ctx.db.get(recurring.userId);
-      const template = pickRecurringTemplate(recurring.template, owner?.defaultInvoiceTemplate);
-
-      // 2. Generate Invoice Number
-      // Next number in the user's sequence. Was a random value that could
-      // collide with an existing invoice and was not sequential.
-      const invoiceNumber = await nextInvoiceNumber(ctx.db, recurring.userId);
-
-      // 3. Calculate Totals
-      let subtotalCents = 0;
-      recurring.lineItems.forEach(item => {
-        subtotalCents += item.quantity * item.unitPriceCents;
-      });
-      const taxCents = 0;
-      const discountCents = 0;
-      const totalCents = subtotalCents + taxCents - discountCents;
-
-      // 4. Create Invoice
-      const invoiceId = await ctx.db.insert("invoices", {
-        userId: recurring.userId,
-        customerId: recurring.customerId,
-        customerName: customer.name,
-        customerEmail: customer.email,
-        customerPhone: customer.phone,
-        customerAddress: customer.billingAddress,
-        shippingAddress: customer.shippingAddress,
-        customerTaxId: customer.taxId,
-        customerGst: customer.gstNumber,
-        showBillingAddress: customer.showBillingAddress ?? true,
-        showShippingAddress: customer.showShippingAddress ?? true,
-        customerMessage: customer.message,
-        ...businessSnapshot(business),
-
-        invoiceNumber,
-        issueDate: recurring.nextRunDate,
-        dueDate: new Date(new Date(recurring.nextRunDate).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        currency: recurring.currency,
-        subtotalCents,
-        taxCents,
-        discountCents,
-        totalCents,
-        status: "draft", // Created as draft so user can review/send
-        note: recurring.note,
-        template,
-      });
-
-      // 5. Create Invoice Line Items
-      for (const item of recurring.lineItems) {
-        await ctx.db.insert("invoiceLineItems", {
-          invoiceId,
-          description: item.description,
-          quantity: item.quantity,
-          unitPriceCents: item.unitPriceCents,
-          amountCents: item.quantity * item.unitPriceCents,
-        });
-      }
-
-      // 6. Update Recurring Record (nextDate was validated above)
-      await ctx.db.patch(recurring._id, {
-        lastRunDate: recurring.nextRunDate,
-        nextRunDate: nextDate,
-      });
-      generated += 1;
+/** Catch outside the transaction so failures cannot commit half an invoice. */
+export const processOccurrence = internalAction({
+  args: occurrenceArgs,
+  handler: async (ctx, args): Promise<void> => {
+    try {
+      await ctx.runMutation(internal.recurring.generateOccurrence, args);
+    } catch {
+      await ctx.runMutation(internal.recurring.recordFailure, { id: args.id, expectedRunDate: args.expectedRunDate });
     }
+  },
+});
 
-    console.log(
-      `processRecurring: generated ${generated}, failed ${failed}, of ${dueInvoices.length} due`
-    );
-    return { generated, failed };
+/** Stable creation-order pagination: advancing a due date cannot re-enter this scan. */
+export const processRecurring = internalMutation({
+  args: { cursor: v.optional(v.string()), cutoffDate: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ queued: number; more: boolean }> => {
+    const cutoffDate = dateOnly(args.cutoffDate ?? new Date().toISOString().slice(0, 10));
+    const page = await ctx.db.query("recurringInvoices").paginate({ cursor: args.cursor ?? null, numItems: 25 });
+    let queued = 0;
+    for (const recurring of page.page) {
+      if (recurring.status !== "active") continue;
+      let invalidDate = false;
+      try { dateOnly(recurring.nextRunDate); } catch { invalidDate = true; }
+      if (!invalidDate && recurring.nextRunDate > cutoffDate) continue;
+      await ctx.scheduler.runAfter(0, internal.recurring.processOccurrence, { id: recurring._id, expectedRunDate: recurring.nextRunDate, cutoffDate });
+      queued++;
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.recurring.processRecurring, { cursor: page.continueCursor, cutoffDate });
+    return { queued, more: !page.isDone };
   },
 });

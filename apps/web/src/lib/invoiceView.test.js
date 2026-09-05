@@ -9,6 +9,15 @@ const savedLines = [
   { description: "Design", quantity: 2, unitPriceCents: 15000, amountCents: 30000 },
 ];
 
+test("fractional preview rows round half up before summing", () => {
+  const view = buildInvoiceView({ invoice: { lineItems: [
+    { description: "first", quantity: 0.5, unitPriceCents: 1 },
+    { description: "second", quantity: 0.5, unitPriceCents: 1 },
+  ] }, currencySymbol: "$" });
+  expect(view.lines.map(line => line.amount)).toEqual(["$ 0.01", "$ 0.01"]);
+  expect(view.subtotal).toBe("$ 0.02");
+});
+
 describe("formatMoney", () => {
   test("two decimals with a symbol", () => {
     expect(formatMoney(12345, "$")).toBe("$ 123.45");

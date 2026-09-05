@@ -5,6 +5,7 @@ import type {
 } from "convex/server";
 import type { DataModel } from "../_generated/dataModel";
 import type { Auth } from "convex/server";
+import { assertAccountActive } from "./account";
 
 /**
  * IDENTITY IS DERIVED, NEVER PASSED IN.
@@ -30,10 +31,11 @@ export async function getUser(ctx: ReaderCtx): Promise<Doc<"users"> | null> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) return null;
 
-  return await ctx.db
+  const user = await ctx.db
     .query("users")
     .withIndex("by_clerk_id", (q) => q.eq("clerkUserId", identity.subject))
     .unique();
+  return user?.deletedAt === undefined ? user : null;
 }
 
 /**
@@ -57,6 +59,7 @@ export async function requireUser(ctx: ReaderCtx): Promise<Doc<"users">> {
     );
   }
 
+  assertAccountActive(user);
   return user;
 }
 
@@ -83,6 +86,9 @@ export async function ensureUser(ctx: WriterCtx): Promise<Doc<"users">> {
   const email = identity.email ?? "";
 
   if (existing) {
+    assertAccountActive(existing);
+    // Once synced from Clerk, token claims may be older than the saved profile.
+    if (existing.profileUpdatedAt !== undefined) return existing;
     // Only write when something actually changed, so this stays cheap to call
     // on every request.
     const patch: { name?: string; email?: string } = {};

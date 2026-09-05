@@ -47,3 +47,23 @@ test("a complete account needs nothing", () => {
     onboardingStepsNeeded({ businesses: [{}], customers: [{}], invoices: [] }),
   ).toEqual([]);
 });
+
+test("an account that skipped the customer step is not asked again", () => {
+  expect(
+    onboardingStepsNeeded({
+      businesses: [{}],
+      customers: [],
+      invoices: [],
+      user: { onboardingCustomerSkipped: true },
+    }),
+  ).toEqual([]);
+  // Skipping customers never waives the business step: nothing can be invoiced without one.
+  expect(
+    onboardingStepsNeeded({
+      businesses: [],
+      customers: [],
+      invoices: [],
+      user: { onboardingCustomerSkipped: true },
+    }),
+  ).toEqual(["business"]);
+});

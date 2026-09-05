@@ -1,0 +1,32 @@
+import { test, expect } from "bun:test";
+import { calculateInvoiceForm, hasAdjustments, ADJUSTMENTS_HINT } from "./invoiceForm";
+
+test("draft totals preserve tax and discount and round each fractional line", () => {
+  const result = calculateInvoiceForm({ tax: 1.25, discount: 0.5, lineItems: [
+    { description: "first", quantity: 0.5, unitPrice: 0.01 },
+    { description: "second", quantity: 0.5, unitPrice: 0.01 },
+  ] });
+  expect(result.lineItems.map(item => item.amountCents)).toEqual([1, 1]);
+  expect(result.subtotalCents).toBe(2);
+  expect(result.taxCents).toBe(125);
+  expect(result.discountCents).toBe(50);
+  expect(result.totalCents).toBe(77);
+});
+
+test("tax and discount are collapsed by default and expanded only when an invoice already has either", () => {
+  expect(hasAdjustments({})).toBe(false);
+  expect(hasAdjustments({ taxCents: 0, discountCents: 0 })).toBe(false);
+  expect(hasAdjustments({ taxCents: 500 })).toBe(true);
+  expect(hasAdjustments({ discountCents: 250 })).toBe(true);
+});
+
+test("totals work without tax or discount when the toggle is off", () => {
+  const result = calculateInvoiceForm({ lineItems: [{ description: "service", quantity: 2, unitPrice: 10 }] });
+  expect(result.taxCents).toBe(0);
+  expect(result.discountCents).toBe(0);
+  expect(result.totalCents).toBe(2000);
+});
+
+test("the adjustments hint explains the discount limit including tax", () => {
+  expect(ADJUSTMENTS_HINT).toBe("Check quantities and amounts. Discount cannot exceed subtotal plus tax.");
+});

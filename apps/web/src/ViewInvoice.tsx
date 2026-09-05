@@ -1,10 +1,14 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { dashboardPath } from "./lib/dashboardNavigation";
 import { invoicesApi, connectionsApi } from "./lib/api";
 import { generateInvoicePDF } from "./lib/pdf";
 import { InvoicePreview } from "./InvoicePreview";
 import { Loader } from "./components/Loader";
 import { useFeedback } from "./components/Feedback";
 import { currencySymbol } from "./lib/constants";
+import { InvoicePayments } from "./components/InvoicePayments";
+import { allowedInvoiceTransitions } from "./lib/paymentForm";
 import { Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
@@ -22,8 +26,13 @@ interface ViewInvoiceProps {
   onStatusChange?: (status: string) => void;
   isSidePanel?: boolean;
   readOnly?: boolean;
-  /** "received": I am the recipient via a connection — read-only plus Mark as paid. */
+  /** "received": recipient via a connection, with payment reporting. */
   mode?: "owner" | "received";
+  /**
+   * Place "Payments and activity" beside the preview instead of under it.
+   * Used by the Inbox detail view, which has the whole workspace to itself.
+   */
+  paymentsAside?: boolean;
 }
 
 export const invoiceActionPlacement = (
@@ -32,7 +41,7 @@ export const invoiceActionPlacement = (
   _mode: "owner" | "received",
 ) => isSidePanel ? "header" : "toolbar";
 
-export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStatusChange, isSidePanel, readOnly = false, mode = "owner" }: ViewInvoiceProps) {
+export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStatusChange, isSidePanel, readOnly = false, mode = "owner", paymentsAside = false }: ViewInvoiceProps) {
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [connection, setConnection] = useState<{ connectionId: string; otherBusinessName: string; status: string } | null>(null);
@@ -102,6 +111,7 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
   };
 
   const handleDelete = async () => {
+    if (invoice?.status !== "draft") return;
     const confirmed = await showConfirm({
       title: "Delete invoice?",
       message: "This action cannot be undone.",
@@ -167,23 +177,27 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
     }
   };
 
-  const handleMarkReceivedPaid = async () => {
-    const ok = await showConfirm({
-      title: "Mark as paid?",
-      message: `This records the full balance as paid on ${invoice?.fromName || "the sender"}'s invoice too.`,
-      confirmLabel: "Mark paid",
-      variant: "info",
-    });
-    if (!ok) return;
-    const toastId = showLoading({ title: "Recording payment" });
+  const handleStatus = async (status: string) => {
+    if (!allowedInvoiceTransitions(invoice.status).includes(status)) return;
     try {
-      await invoicesApi.markReceivedPaid(invoiceId);
-      setInvoice((prev: any) => prev ? { ...prev, status: "paid" } : prev);
-      onStatusChange?.("paid");
-      updateToast(toastId, { variant: "success", title: "Marked paid", message: "Both sides now show this invoice as paid.", duration: 3500, persist: false });
+      setSending(true);
+      await invoicesApi.updateStatus(invoiceId, status);
+      await loadInvoice(); onStatusChange?.(status);
     } catch (err: any) {
-      updateToast(toastId, { variant: "error", title: "Couldn't mark paid", message: err?.message || "Try again.", duration: 5000, persist: false });
-    }
+      showToast({ variant: "error", title: "Status update failed", message: err.message });
+    } finally { setSending(false); }
+  };
+
+  const handleRevise = async () => {
+    const confirmed = await showConfirm({ title: "Revise invoice?", message: "This voids the issued invoice and creates a new draft. Invoices with settlements cannot be revised.", confirmLabel: "Create revision" });
+    if (!confirmed) return;
+    try {
+      setSending(true);
+      const result = await invoicesApi.revise(invoiceId);
+      await loadInvoice(); onStatusChange?.("void"); onEdit?.(result.invoiceId);
+    } catch (err: any) {
+      showToast({ variant: "error", title: "Revision failed", message: err.message });
+    } finally { setSending(false); }
   };
 
   if (loading) {
@@ -234,19 +248,25 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
-        {mode === "owner" && !readOnly && onEdit && (
+        {mode === "owner" && !readOnly && invoice.status === "draft" && onEdit && (
           <DropdownMenuItem className="invoice-action-menu-item" onSelect={() => onEdit(invoiceId)}>
             <Pencil aria-hidden="true" />
             Edit invoice
           </DropdownMenuItem>
         )}
+        {mode === "owner" && !readOnly && onEdit && ["sent", "overdue"].includes(invoice.status) && (
+          <DropdownMenuItem disabled={sending} className="invoice-action-menu-item" onSelect={() => void handleRevise()}>Revise invoice</DropdownMenuItem>
+        )}
+        {mode === "owner" && !readOnly && allowedInvoiceTransitions(invoice.status).map(status => (
+          <DropdownMenuItem key={status} disabled={sending} className="invoice-action-menu-item" onSelect={() => void handleStatus(status)}>{status === "sent" ? "Issue invoice" : status === "void" ? "Void invoice" : "Mark overdue"}</DropdownMenuItem>
+        ))}
         {includeDownload && (
           <DropdownMenuItem className="invoice-action-menu-item" onSelect={() => void handleDownload()}>
             <Download aria-hidden="true" />
             Download PDF
           </DropdownMenuItem>
         )}
-        {mode === "owner" && !readOnly && !invoice.sentAt && (
+        {mode === "owner" && !readOnly && invoice.status === "draft" && !invoice.revisedFromId && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="invoice-action-menu-item invoice-action-menu-danger" onSelect={() => void handleDelete()}>
@@ -267,11 +287,9 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
              <span className="eyebrow">{mode === "received" ? `From ${invoice.fromName || "a connected business"}` : "Invoice"}</span>
              <div className="invoice-view-title-row">
                <h2 className="invoice-view-number mono">{invoice.invoiceNumber}</h2>
-               {mode === "received" && (
-                 <span className={`status-pill ${STATUS_CLASS[mapStatusToUi(invoice.status)]}`}>
-                   {mapStatusToUi(invoice.status)}
-                 </span>
-               )}
+               <span className={`status-pill ${STATUS_CLASS[mapStatusToUi(invoice.status)]}`}>
+                 {mapStatusToUi(invoice.status)}
+               </span>
              </div>
            </div>
         ) : (
@@ -284,12 +302,7 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
           <div className="invoice-view-heading-actions">
             {actionPlacement === "header" && (
               <>
-                {mode === "received" && (invoice.status === "sent" || invoice.status === "overdue") && (
-                  <button type="button" onClick={handleMarkReceivedPaid} className="primaryButton invoice-header-primary">
-                    Mark as paid
-                  </button>
-                )}
-                {mode === "owner" && !readOnly && connection?.status === "active" && invoice.status !== "void" && (
+                {mode === "owner" && !readOnly && connection?.status === "active" && ["draft", "sent", "overdue"].includes(invoice.status) && (
                   invoice.sentAt ? (
                     <span className="sent-line mono">
                       Sent to {connection.otherBusinessName} · {new Date(invoice.sentAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
@@ -317,10 +330,8 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
       {actionPlacement === "toolbar" && (
       <div className="invoice-view-toolbar" aria-label="Invoice actions">
         <div className="invoice-view-primary-actions">
-          {mode === "received" && (invoice.status === "sent" || invoice.status === "overdue") && (
-            <button type="button" onClick={handleMarkReceivedPaid} className="primaryButton">Mark as paid</button>
-          )}
-          {mode === "owner" && !readOnly && connection?.status === "active" && invoice.status !== "void" && (
+          <span className={`status-pill ${STATUS_CLASS[mapStatusToUi(invoice.status)]}`}>{mapStatusToUi(invoice.status)}</span>
+          {mode === "owner" && !readOnly && connection?.status === "active" && ["draft", "sent", "overdue"].includes(invoice.status) && (
             invoice.sentAt ? (
               <span className="sent-line mono">
                 Sent to {connection.otherBusinessName} · {new Date(invoice.sentAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })}
@@ -339,13 +350,26 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
       </div>
       )}
 
-      <div className="invoice-preview-scroll">
-         <InvoicePreview
-           data={preparedInvoice}
-           customer={customerData}
-           currencySymbol={symbol}
-           template={invoice.template}
-         />
+      {mode === "owner" && (invoice.revisedFromId || invoice.revisedToId) && <p role="note">
+        {invoice.revisedFromId && <>Revision of <Link to={dashboardPath("view", invoice.revisedFromId)}>the original invoice</Link>. </>}
+        {invoice.revisedToId && <>Replaced by <Link to={dashboardPath("view", invoice.revisedToId)}>a linked invoice</Link>.</>}
+      </p>}
+      <div className={paymentsAside ? "invoice-detail-columns" : undefined}>
+        <div className="invoice-preview-scroll">
+           <InvoicePreview
+             data={preparedInvoice}
+             customer={customerData}
+             currencySymbol={symbol}
+             template={invoice.template}
+           />
+        </div>
+        {paymentsAside ? (
+          <aside className="invoice-detail-aside">
+            <InvoicePayments key={invoiceId} invoice={invoice} mode={mode} readOnly={readOnly} counterparty={connection?.otherBusinessName} onChanged={loadInvoice} />
+          </aside>
+        ) : (
+          <InvoicePayments key={invoiceId} invoice={invoice} mode={mode} readOnly={readOnly} counterparty={connection?.otherBusinessName} onChanged={loadInvoice} />
+        )}
       </div>
     </div>
   );

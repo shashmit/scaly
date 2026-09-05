@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useController, useForm, useFieldArray } from "react-hook-form";
+import * as Tabs from "@radix-ui/react-tabs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { customersApi, invoicesApi, usersApi, recurringApi } from "./lib/api";
+import { calculateInvoiceForm, hasAdjustments, ADJUSTMENTS_HINT } from "./lib/invoiceForm";
 import { CURRENCIES, currencySymbol } from "./lib/constants";
 import { AddCustomerModal } from "./AddCustomerModal";
 import { BusinessModal } from "./BusinessModal";
@@ -10,6 +12,7 @@ import { loadBusinesses, invalidateBusinesses, type Business } from "./lib/busin
 import { generateInvoicePDF } from "./lib/pdf";
 import { InvoicePreview } from "./InvoicePreview";
 import { TemplatePicker } from "./components/TemplatePicker";
+import { InvoicePartySelect } from "./components/InvoicePartySelect";
 import { INVOICE_TEMPLATE_IDS, DEFAULT_TEMPLATE_ID, resolveTemplateId } from "./templates";
 import { Loader } from "./components/Loader";
 import { useFeedback } from "./components/Feedback";
@@ -35,10 +38,13 @@ const invoiceSchema = z.object({
   currency: z.string().min(1, "Currency is required"),
   lineItems: z.array(z.object({
     description: z.string().min(1, "Description is required"),
-    quantity: z.number().min(1, "Quantity must be at least 1"),
+    quantity: z.number().positive("Quantity must be greater than zero"),
     unitPrice: z.number().min(0, "Price cannot be negative"),
   })).min(1, "At least one line item is required"),
   note: z.string().optional(),
+  // Both sit behind the "Add tax or discount" toggle; absent means zero.
+  tax: z.number().min(0, "Tax cannot be negative").optional(),
+  discount: z.number().min(0, "Discount cannot be negative").optional(),
   template: z.enum(INVOICE_TEMPLATE_IDS),
 });
 
@@ -52,6 +58,8 @@ export interface InvoicePrefill {
   issueDate?: string;
   dueDate?: string;
   note?: string;
+  taxCents?: number;
+  discountCents?: number;
   lineItems?: Array<{ description: string; quantity: number; unitPriceCents: number }>;
   template?: string;
 }
@@ -89,12 +97,17 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   const [recurringInterval, setRecurringInterval] = useState("monthly");
   // Template is frozen once an invoice is issued; the picker locks then.
   const [editingStatus, setEditingStatus] = useState<string>("draft");
+  // Sender-side tax and discount are opt-in. Turning the toggle off clears both
+  // so a hidden value can never change the total.
+  const [showAdjustments, setShowAdjustments] = useState(false);
   const templateLocked = Boolean(invoiceId) && editingStatus !== "draft";
   const { showConfirm, showLoading, updateToast, showAlert, showToast } = useFeedback();
 
   const { register, control, handleSubmit, watch, formState: { errors }, setValue, reset } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceSchema),
     defaultValues: {
+      businessId: "",
+      customerId: "",
       issueDate: getLocalDateStr(),
       dueDate: getLocalDateStr(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
       currency: "USD",
@@ -106,6 +119,9 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       template: DEFAULT_TEMPLATE_ID,
     }
   });
+
+  const businessField = useController({ name: "businessId", control });
+  const customerField = useController({ name: "customerId", control });
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -120,9 +136,9 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   const selectedBusiness = businesses.find(b => b._id === selectedBusinessId) ?? null;
   const symbol = currencySymbol(selectedCurrency);
 
-  const totalAmount = lineItems.reduce((sum, item) => {
-    return sum + (item.quantity || 0) * (item.unitPrice || 0);
-  }, 0);
+  let previewTotals: ReturnType<typeof calculateInvoiceForm> | undefined;
+  try { previewTotals = calculateInvoiceForm({ lineItems, tax: watch("tax"), discount: watch("discount") }); } catch { /* Form may be temporarily incomplete. */ }
+  const totalAmount = (previewTotals?.totalCents ?? 0) / 100;
 
   useEffect(() => {
     loadData();
@@ -145,6 +161,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
         const inv = invoiceRes.invoice;
         if (inv) {
           setEditingStatus(inv.status ?? "draft");
+          setShowAdjustments(hasAdjustments(inv));
           reset({
             customerId: inv.customerId,
             // The invoice's own sender, not the current default — editing must not
@@ -154,6 +171,8 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
             issueDate: inv.issueDate,
             dueDate: inv.dueDate,
             currency: inv.currency,
+            tax: (inv.taxCents ?? 0) / 100,
+            discount: (inv.discountCents ?? 0) / 100,
             note: inv.note,
             template: resolveTemplateId(inv.template),
             lineItems: inv.lineItems.map((item: any) => ({
@@ -180,6 +199,9 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
           if (prefill.issueDate) setValue("issueDate", prefill.issueDate);
           if (prefill.dueDate) setValue("dueDate", prefill.dueDate);
           if (prefill.note) setValue("note", prefill.note);
+          if (prefill.taxCents != null) setValue("tax", prefill.taxCents / 100);
+          if (prefill.discountCents != null) setValue("discount", prefill.discountCents / 100);
+          if (hasAdjustments(prefill)) setShowAdjustments(true);
           if (prefill.template) setValue("template", resolveTemplateId(prefill.template));
           if (prefill.lineItems?.length) {
             // Minor units on the wire, major units in the form.
@@ -219,10 +241,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
 
   const handleDownloadPDF = async () => {
     const data = allValues;
-    const subtotalCents = Math.round(totalAmount * 100);
-    const taxCents = 0;
-    const discountCents = 0;
-    const totalCents = subtotalCents + taxCents - discountCents;
+    if (!previewTotals) { showToast({ variant: "error", title: "Check invoice amounts", message: "Enter valid quantities, tax and discount before downloading." }); return; }
 
     const pdfData = {
       ...data,
@@ -235,17 +254,8 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       showBillingAddress: selectedCustomer?.showBillingAddress ?? true,
       showShippingAddress: selectedCustomer?.showShippingAddress ?? true,
       customerMessage: selectedCustomer?.message,
-      subtotalCents,
-      taxCents,
-      discountCents,
-      totalCents,
+      ...previewTotals,
       status: "draft",
-      lineItems: data.lineItems.map((item: any) => ({
-          description: item.description,
-          quantity: item.quantity,
-          unitPriceCents: Math.round(item.unitPrice * 100),
-          amountCents: Math.round(item.quantity * item.unitPrice * 100),
-      })),
     };
 
     try {
@@ -276,7 +286,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   };
 
   const handleDelete = async () => {
-    if (!invoiceId) return;
+    if (!invoiceId || editingStatus !== "draft") return;
     
     const confirmed = await showConfirm({
       title: "Delete invoice?",
@@ -325,6 +335,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   };
 
   const onSubmit = async (data: InvoiceFormValues) => {
+    if (invoiceId && editingStatus !== "draft") return;
     const toastId = showLoading({
       title: invoiceId ? "Updating invoice" : "Saving invoice",
       message: "Finalizing invoice details...",
@@ -332,21 +343,14 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
     try {
       setLoading(true);
       
-      const subtotalCents = Math.round(totalAmount * 100);
-      const taxCents = 0;
-      const discountCents = 0;
-      const totalCents = subtotalCents + taxCents - discountCents;
-
-      const lineItemsFormatted = data.lineItems.map(item => ({
-        description: item.description,
-        quantity: item.quantity,
-        unitPriceCents: Math.round(item.unitPrice * 100),
-        amountCents: Math.round(item.quantity * item.unitPrice * 100),
-      }));
+      const { subtotalCents, taxCents, discountCents, totalCents, lineItems: lineItemsFormatted } = calculateInvoiceForm(data);
 
       if (isRecurring && !invoiceId) {
         const recurringPayload = {
             customerId: data.customerId,
+            businessId: data.businessId,
+            taxCents,
+            discountCents,
             currency: data.currency,
             lineItems: lineItemsFormatted,
             note: data.note,
@@ -382,6 +386,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
 
       const payload = {
         customerId: data.customerId,
+        businessId: data.businessId,
         // Blank means "let the server assign the next number in the sequence".
         invoiceNumber: data.invoiceNumber.trim() || undefined,
         issueDate: data.issueDate || undefined,
@@ -432,17 +437,17 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       });
       
     } catch (err) {
-      console.error("Failed to save invoice", err);
+      const reason = err instanceof Error ? err.message : "Unable to save the invoice.";
       updateToast(toastId, {
         variant: "error",
         title: "Save failed",
-        message: "Unable to save the invoice.",
+        message: reason,
         duration: 4000,
         persist: false,
       });
       await showAlert({
         title: "Save failed",
-        message: "Unable to save the invoice. Please try again.",
+        message: reason,
         variant: "error",
       });
     } finally {
@@ -454,6 +459,10 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
 
   if (initialLoading) {
     return <Loader label="Loading..." />;
+  }
+
+  if (invoiceId && editingStatus !== "draft") {
+    return <div className="page page-padded"><p>Issued invoices cannot be edited. Open the invoice to create a revision.</p><button className="secondaryButton" onClick={() => onView(invoiceId)}>View invoice</button></div>;
   }
 
   if (createdInvoiceId && createdInvoiceData) {
@@ -551,7 +560,8 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
         </div>
         <div className="invoice-editor-actions" aria-label="Invoice actions">
           <button 
-            onClick={handleSubmit(onSubmit)} 
+            type="submit"
+            form="invoice-form"
             className="primaryButton invoice-primary-action"
             disabled={loading}
           >
@@ -591,49 +601,36 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       <div className="editor-grid">
         {/* LEFT COLUMN: EDITOR FORM */}
         <div className="form-section">
-          <form onSubmit={handleSubmit(onSubmit)} id="invoice-form">
+          <form onSubmit={handleSubmit(onSubmit, invalid => {
+            if (invalid.businessId) setPartyTab("from");
+            else if (invalid.customerId) setPartyTab("to");
+          })} id="invoice-form">
             
             {/* Each block keeps its own card — the sections are genuinely separate
                 concerns from the From/To pair. The saving is in the rhythm: tighter
                 padding and a 1rem gap instead of 2rem, not in merging them. */}
               {/* Parties — From / Bill To as tabs, since an invoice has exactly
                   two sides and stacking them doubled the height. */}
-              <div className="card editor-card">
+              <Tabs.Root className="card editor-card" value={partyTab} onValueChange={value => setPartyTab(value as "from" | "to")}>
                 <div className="party-editor-head">
-                  <div className="party-tabs" role="tablist" aria-label="Invoice parties">
-                    <button
+                  <Tabs.List className="party-tabs" aria-label="Invoice parties">
+                    <Tabs.Trigger
                       type="button"
-                      role="tab"
-                      id="party-tab-from"
-                      aria-controls="party-panel-from"
-                      aria-selected={partyTab === "from"}
+                      value="from"
                       className="party-tab"
-                      data-state={partyTab === "from" ? "active" : "inactive"}
-                      onClick={() => setPartyTab("from")}
                     >
                       <span className="party-tab-label">From</span>
-                      <span className="party-tab-value" title={selectedBusiness?.name}>
-                        {selectedBusiness?.name || "Choose sender"}
-                      </span>
                       {errors.businessId && <span className="party-tab-error" aria-label="Sender required">•</span>}
-                    </button>
-                    <button
+                    </Tabs.Trigger>
+                    <Tabs.Trigger
                       type="button"
-                      role="tab"
-                      id="party-tab-to"
-                      aria-controls="party-panel-to"
-                      aria-selected={partyTab === "to"}
+                      value="to"
                       className="party-tab"
-                      data-state={partyTab === "to" ? "active" : "inactive"}
-                      onClick={() => setPartyTab("to")}
                     >
                       <span className="party-tab-label">Bill to</span>
-                      <span className="party-tab-value" title={selectedCustomer?.name}>
-                        {selectedCustomer?.name || "Choose customer"}
-                      </span>
                       {errors.customerId && <span className="party-tab-error" aria-label="Customer required">•</span>}
-                    </button>
-                  </div>
+                    </Tabs.Trigger>
+                  </Tabs.List>
                   <button
                     type="button"
                     className="editor-link party-add-action"
@@ -643,22 +640,15 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
                   </button>
                 </div>
 
-                {/* Both panels stay mounted (hidden, not unmounted) so the
-                    registered selects keep their values and validation state. */}
-                <div
-                  id="party-panel-from"
-                  role="tabpanel"
-                  aria-labelledby="party-tab-from"
+                {/* Keep both form controls registered when switching parties. */}
+                <Tabs.Content
+                  value="from"
+                  forceMount
                   className="party-panel"
                   hidden={partyTab !== "from"}
                 >
-                  <select {...register("businessId")} className="field-input">
-                    <option value="">Select a business...</option>
-                    {businesses.map(b => (
-                      <option key={b._id} value={b._id}>{b.name}</option>
-                    ))}
-                  </select>
-                  {errors.businessId && <span className="field-error">{errors.businessId.message}</span>}
+                  <InvoicePartySelect {...businessField.field} onValueChange={businessField.field.onChange} label="Business" placeholder="Select a business…" options={businesses} error={errors.businessId?.message} />
+                  {errors.businessId && <span id="businessId-error" className="field-error">{errors.businessId.message}</span>}
                   {businesses.length === 0 && (
                     <span className="field-error" style={{ color: 'var(--text-secondary)' }}>
                       No business yet — add one to invoice as.
@@ -669,29 +659,23 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
                       {[selectedBusiness.address, selectedBusiness.email].filter(Boolean).join("\n")}
                     </div>
                   )}
-                </div>
+                </Tabs.Content>
 
-                <div
-                  id="party-panel-to"
-                  role="tabpanel"
-                  aria-labelledby="party-tab-to"
+                <Tabs.Content
+                  value="to"
+                  forceMount
                   className="party-panel"
                   hidden={partyTab !== "to"}
                 >
-                  <select {...register("customerId")} className="field-input">
-                    <option value="">Select a customer...</option>
-                    {customers.map(c => (
-                      <option key={c._id} value={c._id}>{c.name}</option>
-                    ))}
-                  </select>
-                  {errors.customerId && <span className="field-error">{errors.customerId.message}</span>}
+                  <InvoicePartySelect {...customerField.field} onValueChange={customerField.field.onChange} label="Customer" placeholder="Select a customer…" options={customers} error={errors.customerId?.message} />
+                  {errors.customerId && <span id="customerId-error" className="field-error">{errors.customerId.message}</span>}
                   {selectedCustomer && (selectedCustomer.billingAddress || selectedCustomer.email) && (
                     <div className="party-summary">
                       {[selectedCustomer.billingAddress, selectedCustomer.email].filter(Boolean).join("\n")}
                     </div>
                   )}
-                </div>
-              </div>
+                </Tabs.Content>
+              </Tabs.Root>
 
               {/* Invoice meta — four fields in one row instead of a 2x2 grid in
                   its own card. */}
@@ -756,6 +740,8 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
                       <input
                         id={`line-item-${field.id}-quantity`}
                         type="number"
+                        min="0"
+                        step="any"
                         {...register(`lineItems.${index}.quantity`, { valueAsNumber: true })}
                         className="field-input"
                         style={{ textAlign: 'right' }}
@@ -794,7 +780,34 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
                 </button>
               </div>
 
-              {/* Recurring: an inline toggle row, not a card of its own. */}
+              {/* Tax and discount: opt-in, like the recurring toggle below. */}
+              <div className="card editor-card">
+                <div className="editor-toggle">
+                  <h3 className="editor-section-title">Tax and discount</h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <input
+                      type="checkbox"
+                      id="showAdjustments"
+                      checked={showAdjustments}
+                      onChange={(e) => {
+                        setShowAdjustments(e.target.checked);
+                        if (!e.target.checked) { setValue("tax", 0); setValue("discount", 0); }
+                      }}
+                      style={{ width: '1rem', height: '1rem' }}
+                    />
+                    <label htmlFor="showAdjustments">Add tax or discount</label>
+                  </div>
+                </div>
+                {showAdjustments && (
+                  <div style={{ marginTop: '0.875rem' }}>
+                    <label className="field-label">Tax ({selectedCurrency})<input className="field-input" type="number" min="0" step="0.01" {...register("tax", { valueAsNumber: true })} /></label>
+                    {errors.tax && <span className="field-error">{errors.tax.message}</span>}
+                    <label className="field-label">Discount ({selectedCurrency})<input className="field-input" type="number" min="0" step="0.01" {...register("discount", { valueAsNumber: true })} /></label>
+                    {errors.discount && <span className="field-error">{errors.discount.message}</span>}
+                    {!previewTotals && <p role="status">{ADJUSTMENTS_HINT}</p>}
+                  </div>
+                )}
+              </div>
               {!invoiceId && (
                 <div className="card editor-card">
                   <div className="editor-toggle">
@@ -853,7 +866,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
               disabledHint="Template is locked once an invoice is issued"
            />
            <InvoicePreview
-              data={allValues}
+              data={{ ...allValues, ...previewTotals }}
               customer={selectedCustomer}
               business={selectedBusiness}
               currencySymbol={symbol}

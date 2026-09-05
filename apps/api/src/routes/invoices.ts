@@ -7,6 +7,11 @@ import { INVOICE_TEMPLATE_IDS } from "../../../../convex/lib/invoiceTemplate";
 
 const router = Router();
 
+router.post("/:id/revise", async (req: UserRequest, res, next) => {
+  try { res.json(await req.convex!.mutation(api.invoices.revise, { invoiceId: req.params.id as any })); }
+  catch (error) { next(error); }
+});
+
 /**
  * Presentation for every status the schema allows — explicitly, with no
  * fallthrough.
@@ -60,8 +65,8 @@ const createInvoiceSchema = z.object({
     quantity: z.number().positive(),
     unitPriceCents: z.number().int().nonnegative(),
   })),
-  taxCents: z.number().int().nonnegative().default(0),
-  discountCents: z.number().int().nonnegative().default(0),
+  taxCents: z.number().int().nonnegative().optional(),
+  discountCents: z.number().int().nonnegative().optional(),
   note: z.string().optional(),
   template: z.enum(INVOICE_TEMPLATE_IDS).optional(),
 });
@@ -100,6 +105,16 @@ router.get("/history", async (req: UserRequest, res, next) => {
       ...result,
       invoices: (result.invoices || []).map(withStatusMeta),
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// One row per client for the grouped history view, totalled over every invoice
+// rather than the page on screen. Registered before /:id on purpose.
+router.get("/history/customers", async (req: UserRequest, res, next) => {
+  try {
+    res.json(await req.convex!.query(api.invoices.listCustomerTotals, {}));
   } catch (error) {
     next(error);
   }

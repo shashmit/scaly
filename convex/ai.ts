@@ -129,3 +129,32 @@ export const listConversations = query({
     );
   },
 });
+
+/** One fixed minute window per identity, atomically shared by every API worker. */
+export const consumeQuota = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    // Config lives in Convex, never in caller arguments. Invalid configuration
+    // must not accidentally disable the limiter (NaN/Infinity/negative values).
+    const configured = Number(process.env.AI_RATE_LIMIT_PER_MINUTE ?? 10);
+    const limit = Number.isSafeInteger(configured) && configured > 0 ? configured : 10;
+    const now = Date.now();
+    const windowMs = 60_000;
+    const existing = await ctx.db.query("aiQuotas")
+      .withIndex("by_user", q => q.eq("userId", user._id)).unique();
+    if (!existing) {
+      await ctx.db.insert("aiQuotas", { userId: user._id, windowStart: now, count: 1 });
+      return { allowed: true, retryAfterSeconds: 0 };
+    }
+    if (now >= existing.windowStart + windowMs) {
+      await ctx.db.patch(existing._id, { windowStart: now, count: 1 });
+      return { allowed: true, retryAfterSeconds: 0 };
+    }
+    if (existing.count >= limit) {
+      return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((existing.windowStart + windowMs - now) / 1000)) };
+    }
+    await ctx.db.patch(existing._id, { count: existing.count + 1 });
+    return { allowed: true, retryAfterSeconds: 0 };
+  },
+});

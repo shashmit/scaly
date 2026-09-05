@@ -628,6 +628,29 @@ select {
   outline: none;
 }
 
+/* Native selects, restyled to sit flush with text inputs: no browser chrome,
+   one chevron, the same height and radius. The list itself stays native for
+   keyboard and screen-reader behaviour. */
+select,
+select.field-input {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b8ea3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 16px 16px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+select:hover:not(:disabled) { border-color: var(--border-hover); }
+select:disabled { cursor: not-allowed; opacity: 0.6; }
+select option {
+  background: var(--bg-card);
+  color: var(--text-main);
+}
+select::-ms-expand { display: none; }
+
 input:focus,
 textarea:focus,
 select:focus {
@@ -1245,8 +1268,215 @@ svg text {
   padding-bottom: 1.25rem;
 }
 
-.inbox-split-view {
-  gap: 1rem;
+/* Opening a received invoice replaces the list: the preview takes one column
+   and "Payments and activity" the other, so reporting a payment or deducting
+   TDS is always in view instead of clipped under the preview. */
+.inbox-detail-page {
+  max-width: 1500px;
+}
+.invoice-detail-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.invoice-detail-columns .invoice-preview-scroll {
+  min-width: 0;
+}
+.invoice-detail-aside {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+.card.invoice-payments {
+  padding: 1.25rem 1.25rem 1rem;
+  margin-top: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.invoice-detail-aside .card.invoice-payments {
+  margin-top: 0;
+}
+.invoice-payments > h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.invoice-payments-notice {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-info);
+  color: var(--text-info);
+  font-size: 0.8125rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.invoice-payments-notice[role="alert"] {
+  background: var(--bg-error);
+  color: var(--text-error);
+}
+
+/* Balance: the outstanding figure leads, then a bar splitting the total into
+   cash received, tax withheld and what is left, then the two numbers behind it. */
+.payments-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.payments-balance-figure {
+  font-size: 1.85rem;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-main);
+}
+.payments-balance--settled .payments-balance-figure {
+  color: var(--forest);
+}
+.payments-balance-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+.payments-balance-bar span { display: block; height: 100%; }
+.payments-balance-bar .is-cash { background: var(--forest); }
+.payments-balance-bar .is-withheld { background: var(--cream-deep); }
+.payments-balance-bar .is-unverified { background: var(--border-strong); }
+.payments-balance-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.payments-balance-split div { display: flex; align-items: baseline; gap: 0.4rem; }
+.payments-balance-split dt::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+  background: var(--border-strong);
+}
+.payments-balance-split .is-cash dt::before { background: var(--forest); }
+.payments-balance-split .is-withheld dt::before { background: var(--cream-deep); }
+.payments-balance-split dd { margin: 0; color: var(--text-main); }
+
+/* Action: one button that opens the settlement form in place. */
+.payments-action { display: flex; flex-direction: column; gap: 0.75rem; }
+.payments-action-hint { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); }
+.payments-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+.payments-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.payments-form .span-2 { grid-column: span 2; }
+.payments-form-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  align-self: end;
+  padding-bottom: 0.5rem;
+  font-size: 0.875rem;
+}
+.payments-form-check input { width: 1rem; height: 1rem; }
+.payments-form-summary {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.payments-form-summary strong { color: var(--text-main); font-weight: 600; }
+.payments-form-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+
+/* Activity: one timeline for payments, reports and lifecycle events. */
+.activity { display: flex; flex-direction: column; gap: 0.5rem; }
+.activity > h4 {
+  margin: 0;
+  font-size: 0.68rem;
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.activity-list { list-style: none; margin: 0; padding: 0; }
+.activity-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 0.75rem;
+  padding: 0.6rem 0 0.6rem 1.15rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.activity-row:last-child { border-bottom: 0; }
+.activity-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.95rem;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.activity-row--payment::before { background: var(--forest); }
+.activity-row--pending::before { background: var(--terracotta); }
+.activity-row--rejected::before { background: var(--accent-red); }
+.activity-row--muted::before { background: var(--border-strong); }
+.activity-row-title { font-size: 0.875rem; font-weight: 500; color: var(--text-main); }
+.activity-row--rejected .activity-row-title,
+.activity-row--muted .activity-row-title { color: var(--text-secondary); }
+.activity-row-amount {
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.activity-row--rejected .activity-row-amount { text-decoration: line-through; color: var(--text-secondary); font-weight: 500; }
+.activity-row-meta {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+.activity-row-meta time { font-family: var(--font-mono); font-feature-settings: "tnum"; }
+.activity-row-review {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+.activity-row-review .secondaryButton,
+.activity-row-review .ghostButton { padding: 0.35rem 0.8rem; font-size: 0.8125rem; }
+.activity-empty { margin: 0; font-size: 0.8125rem; color: var(--text-secondary); }
+[data-theme="dark"] .activity-row::before { background: var(--cream); }
+[data-theme="dark"] .activity-row--payment::before { background: #4caf7a; }
+@media (max-width: 1100px) {
+  .invoice-detail-columns { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked, the balance and its action matter more than the invoice body, so
+     they come first instead of sitting below a full page of line items. */
+  .invoice-detail-aside { position: static; order: -1; }
 }
 
 .card.inbox-list-card {
@@ -1266,6 +1496,63 @@ svg text {
 .inbox-list-card th,
 .inbox-list-card td {
   padding-inline: 1rem;
+}
+
+/* Issuer notifications: a connected business reported paying one of my
+   invoices. Sits above the received-invoices table because it needs action. */
+.card.inbox-reports {
+  height: auto;
+  margin-bottom: 1rem;
+  gap: 0.75rem;
+}
+.inbox-reports-title {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0 0 0.25rem;
+}
+.inbox-reports-header p { margin: 0; }
+.inbox-reports-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.inbox-report {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+.inbox-report-summary {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.inbox-report-payer { font-weight: 600; }
+.inbox-report-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+.inbox-report-actions { display: flex; gap: 0.5rem; flex-shrink: 0; }
+@media (max-width: 600px) {
+  .inbox-report { flex-direction: column; align-items: stretch; }
+  .inbox-report-actions > * { flex: 1; }
 }
 
 /* Recurring uses the same full-width page rhythm as the other workspaces.
@@ -1343,6 +1630,142 @@ svg text {
 
 .history-row--selected td:first-child {
   box-shadow: inset 3px 0 0 var(--cobalt);
+}
+
+/* ---------------------------------------------------------------------------
+   HISTORY'S TWO SWITCHES
+
+   Which side of the ledger you are on is the primary switch and keeps the
+   filled pill group defined further down. How that side is arranged is
+   subordinate to it, so it must not wear the same clothes: no container, no
+   fill, just two quiet labels with a terracotta rule under the live one. The
+   accent is the only thing the pill group does not use, so the two controls
+   read as different jobs at a glance.
+   --------------------------------------------------------------------------- */
+.history-ledger-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  flex-wrap: wrap;
+}
+
+.grouping-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1.25rem;
+  margin-bottom: 1rem; /* matches the ledger pill group beside it */
+}
+
+.grouping-toggle-option {
+  appearance: none;
+  padding: 0 0.125rem 0.3125rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.grouping-toggle-option:hover {
+  color: var(--text-main);
+}
+
+.grouping-toggle-option:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.grouping-toggle-option.is-active {
+  color: var(--text-main);
+  font-weight: 600;
+  border-bottom-color: var(--terracotta);
+}
+
+/* Shared by every paged list. It sits inline in the Invoices header actions and
+   centred under the Customers table, so it centres itself and lets a flex
+   parent override that. */
+.list-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.header-actions .list-pager {
+  margin-top: 0;
+}
+
+.history-warning {
+  margin: 0 0 0.75rem;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+/* The grouped view hides its own second column in the split panel; the flat
+   rule above targets nth-child(3), which is Date there but Last activity here. */
+.history-split-view .client-group-table th:nth-child(2),
+.history-split-view .client-group-table td:nth-child(2) {
+  display: none;
+}
+
+.client-group-row {
+  cursor: pointer;
+  background: var(--bg-subtle);
+}
+
+.client-group-row td {
+  border-top: 1px solid var(--border-color);
+}
+
+.group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.group-toggle:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.group-chevron {
+  color: var(--text-secondary);
+  transition: transform 0.15s ease;
+}
+
+.group-chevron--open {
+  transform: rotate(90deg);
+}
+
+.group-total {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-row--nested td:first-child {
+  padding-left: 2.5rem;
+}
+
+.group-status-row td {
+  padding: 0.5rem 1rem 0.75rem 2.5rem;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
 }
 
 .split-panel {
@@ -1526,6 +1949,7 @@ svg text {
   border-radius: var(--radius-sm) !important;
   padding: 0.6rem 0.8rem !important;
 }
+.modal-card select { padding-right: 2.5rem !important; }
 @keyframes modal-rise {
   from { opacity: 0; transform: translateY(10px) scale(0.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -1827,7 +2251,12 @@ svg text {
   gap: 1.25rem;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
+
+.chat-sheet-input { flex-shrink: 0; }
+.chat-sheet-reuse-options { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.chat-sheet-reuse-options .hero-chip { font-size: 0.75rem; padding: 0.4rem 0.65rem; border-color: var(--border-color); }
 
 .chat-sheet-side {
   display: flex;
@@ -2493,7 +2922,7 @@ tbody tr:last-child td {
 .party-editor-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: end;
+  align-items: center;
   gap: 1rem;
   margin-bottom: 1rem;
 }
@@ -2502,19 +2931,23 @@ tbody tr:last-child td {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
-  border-bottom: 1px solid var(--border-color);
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 10px;
+  background: var(--bg-subtle);
 }
 
 .party-tab {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.125rem 0.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
   min-width: 0;
-  padding: 0.125rem 0.75rem 0.7rem;
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
   border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   text-align: left;
@@ -2533,39 +2966,23 @@ tbody tr:last-child td {
   z-index: 1;
   outline: none;
   box-shadow: var(--ring-shadow);
-  border-radius: 8px 8px 0 0;
+  border-radius: 6px;
 }
 
 .party-tab[data-state="active"] {
   color: var(--text-main);
-  border-bottom-color: var(--terracotta);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
 }
 
 .party-tab-label {
-  grid-column: 1;
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  line-height: 1.2;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-}
-
-.party-tab-value {
-  grid-column: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.84rem;
+  font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 .party-tab-error {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
   color: var(--text-error);
 }
 
@@ -2577,6 +2994,62 @@ tbody tr:last-child td {
 .party-panel[hidden] {
   display: none;
 }
+
+.party-select-trigger {
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  text-align: left;
+}
+
+.party-select-trigger > span:first-child {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-select-trigger > svg { flex-shrink: 0; }
+.party-select-trigger[data-placeholder] { color: var(--text-tertiary); }
+.party-select-trigger[aria-invalid="true"] { border-color: var(--text-error); }
+.party-select-trigger:focus-visible { box-shadow: var(--ring-shadow); }
+
+.party-select-content {
+  width: var(--radix-select-trigger-width);
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  max-height: min(320px, var(--radix-select-content-available-height));
+  background: var(--bg-card);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  z-index: 80;
+}
+
+.party-select-content [data-radix-select-viewport] {
+  min-width: 0 !important;
+  width: 100%;
+}
+
+.party-select-option {
+  min-height: 44px;
+  padding: 0.625rem 2rem 0.625rem 0.75rem;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.party-select-option[data-highlighted] { background: var(--bg-hover); color: var(--text-main); }
+.party-select-option[data-state="checked"] { font-weight: 600; }
 
 .editor-link {
   font-size: 0.8125rem;
@@ -2628,6 +3101,13 @@ tbody tr:last-child td {
   color: var(--text-error);
 }
 
+.field-hint {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  color: var(--text-tertiary);
+}
+
 .field-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.875rem; }
 
 /* 2x2 by default: at four-up in a ~480px column a date input clips to
@@ -2651,6 +3131,7 @@ tbody tr:last-child td {
   line-height: 1.5;
   color: var(--text-secondary);
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 /* Line items read as a table: one header row instead of repeating the
@@ -2816,11 +3297,20 @@ tbody tr:last-child td {
 /* ---------------------------------------------------------------------------
    SETTINGS PAGE
    --------------------------------------------------------------------------- */
+.settings-page { container-type: inline-size; }
 .settings-stack {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
-  max-width: 860px;
+  width: 100%;
+}
+.settings-stack > * { min-width: 0; }
+.settings-account-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+.settings-account-buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.settings-account-buttons > button { min-height: 44px; }
+@container (min-width: 860px) {
+  .settings-stack { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+  .settings-preferences .settings-row { grid-template-columns: minmax(0, 1fr); gap: 0.6rem; }
 }
 .settings-card { padding: 1.5rem; gap: 1.25rem; }
 .settings-card-head {
@@ -3330,7 +3820,7 @@ tbody tr:last-child td {
 .settings-row-control { min-width: 0; }
 .settings-row-control .template-picker { margin-bottom: 0; }
 .settings-row-control .template-picker__head { display: none; }
-.settings-row-control select.field-input { padding: 0.6rem 0.75rem; }
+.settings-row-control select.field-input { padding: 0.6rem 2.5rem 0.6rem 0.75rem; }
 
 .settings-actions {
   display: flex;
@@ -3581,12 +4071,12 @@ tbody tr:last-child td {
   .inbox-header .header-actions > span { display: grid; place-items: center; }
 }
 
-/* The dashboard composer is the assistant's only entry surface. */
+/* Central invoice workspace. The editor retains its contextual assistant. */
 .hero-chat {
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
-  margin-bottom: 2.75rem;
+  gap: 0;
+  margin-bottom: 2.5rem;
 }
 .hero-chat .header-title { margin-top: 0; }
 
@@ -3595,6 +4085,8 @@ tbody tr:last-child td {
   overflow: hidden;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
+  background: var(--bg-card);
+  border: 1px solid var(--border-hover);
 }
 .hero-chat-card:focus-within {
   border-color: var(--border-strong);
@@ -3613,12 +4105,12 @@ tbody tr:last-child td {
   background: transparent;
   box-shadow: none;
   resize: none;
-  padding: 0.65rem 0;
-  min-height: 2.75rem;
-  max-height: 12rem;
+  padding: 0.2rem 0;
+  min-height: 1.9rem;
+  max-height: 4.9rem;
   font-family: var(--font-body);
   font-size: 1.05rem;
-  line-height: 1.5;
+  line-height: 1.5rem;
   color: var(--text-main);
   overflow-y: auto;
 }
@@ -3653,18 +4145,121 @@ tbody tr:last-child td {
 .chat-composer-send:disabled { opacity: 0.4; cursor: default; }
 .chat-composer-send:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
 
+.main-content--chat-dashboard { max-width: 1500px; padding-top: 1.5rem; }
+.dashboard-chat-topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.dashboard-location, .dashboard-chat-tools { display: flex; align-items: center; gap: 0.8rem; font-size: 0.75rem; color: var(--text-secondary); }
+.dashboard-location > span { opacity: 0.45; }
+.dashboard-location strong { font-weight: 500; color: var(--text-main); }
+.dashboard-chat-tools { gap: 0.4rem; }
+.dashboard-history { position: relative; }
+.dashboard-history summary, .dashboard-new-chat { display: flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.55rem 0.7rem; border-radius: 8px; background: transparent; border: 1px solid transparent; font: inherit; color: var(--text-secondary); cursor: pointer; list-style: none; transition: background 180ms ease; }
+.dashboard-history summary::-webkit-details-marker { display: none; }
+.dashboard-new-chat { border-color: var(--border-color); color: var(--text-main); }
+.dashboard-history summary:hover, .dashboard-new-chat:hover:not(:disabled) { background: var(--bg-hover); }
+.dashboard-history summary:focus-visible, .dashboard-new-chat:focus-visible, .composer-attach:focus-visible, .composer-remove:focus-visible, .invoice-reuse-option:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 3px; }
+.dashboard-history-popover { position: absolute; right: 0; top: calc(100% + 0.6rem); width: min(340px, calc(100vw - 2rem)); z-index: 20; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 14px; padding: 0.5rem; box-shadow: var(--shadow-lg); }
+.dashboard-history-popover .chat-convo-list { display: flex !important; max-height: 340px; overflow-y: auto; padding: 0.75rem; border: 0; background: transparent; }
+.dashboard-history-popover .chat-convo-toggle { display: none; }
+.dashboard-history-popover .chat-convo-list-title { display: block; }
+.dashboard-history-popover .chat-convo-items { border-left: 1px solid var(--border-color); padding-left: 0.5rem; margin-left: 0.45rem; }
+.dashboard-history-popover .chat-convo-item { position: relative; }
+.dashboard-history-popover .chat-convo-item::before { content: ""; position: absolute; left: -0.6rem; top: 1.2rem; width: 0.55rem; height: 1px; background: var(--border-color); }
+.chat-convo-item:disabled, .dashboard-new-chat:disabled { opacity: 0.5; cursor: wait; }
+.hero-chat-center { width: min(100%, 820px); margin: 0 auto; padding: clamp(2.5rem, 5vh, 4rem) 0 0; }
+.hero-chat-heading { text-align: center; margin-bottom: 1.8rem; }
+.hero-greeting { margin: 0 0 1.05rem; font-size: 0.78rem; font-weight: 500; color: var(--text-secondary); }
+.hero-chat .header-title { font-size: clamp(2.1rem, 3.6vw, 3.4rem); line-height: 1.12; font-weight: 450; letter-spacing: -0.045em; text-wrap: balance; }
+.hero-chat .header-title em { color: var(--terracotta); font-weight: 450; }
+.hero-description { margin: 1rem auto 0; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.8; text-wrap: pretty; }
+.chat-composer--document { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; padding: 0.65rem 0.75rem; gap: 0.5rem; transition: background 180ms ease; }
+.chat-composer--dragging { background: var(--bg-subtle); outline: 2px dashed var(--terracotta); outline-offset: -5px; }
+.chat-composer--document textarea { min-height: 1.9rem; max-height: 4.9rem; padding: 0.2rem 0.25rem; font-size: 0.95rem; align-self: center; }
+.chat-composer--document textarea::placeholder { font-family: var(--font-body); font-style: normal; font-size: 0.95rem; color: var(--text-secondary); }
+.chat-composer--document .chat-composer-send { margin-left: auto; width: 36px; height: 36px; border-radius: 11px; }
+.composer-attach { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-secondary); cursor: pointer; transition: background 180ms ease; }
+.composer-attach:hover:not(:disabled) { background: var(--bg-hover); }
+.composer-attach:disabled { opacity: 0.5; cursor: wait; }
+.composer-file-hint { grid-column: 1 / -1; margin: 0; font-size: 0.65rem; color: var(--text-secondary); }
+.chat-composer--document .composer-attachment, .chat-composer--document .composer-error { grid-column: 1 / -1; }
+.composer-attachment { display: flex; align-items: center; gap: 0.7rem; align-self: flex-start; max-width: 100%; padding: 0.6rem 0.65rem; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-page); }
+.composer-file-icon { display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 38px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 5px; color: var(--terracotta); }
+.composer-attachment > span:nth-child(2) { min-width: 0; }
+.composer-attachment strong { display: block; font-size: 0.78rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer-attachment small { display: block; font-size: 0.65rem; color: var(--text-secondary); margin-top: 0.1rem; }
+.composer-remove { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.composer-remove:hover { background: var(--bg-hover); }
+.composer-error { font-size: 0.78rem; color: var(--text-error); margin: 0; }
+.invoice-reuse-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.65rem; margin-top: 0.9rem; }
+.invoice-reuse-option { display: flex; align-items: flex-start; text-align: left; gap: 0.55rem; padding: 0.85rem 0.7rem; border: 1px solid var(--border-color); border-radius: 10px; color: var(--text-main); background: transparent; cursor: pointer; transition: background 180ms ease, border-color 180ms ease; }
+.invoice-reuse-option > svg { flex-shrink: 0; margin-top: 1px; color: var(--text-secondary); }
+.invoice-reuse-option strong { display: block; font-size: 0.72rem; font-weight: 500; }
+.invoice-reuse-option small { display: block; margin-top: 0.25rem; font-size: 0.64rem; color: var(--text-secondary); line-height: 1.5; }
+.invoice-reuse-option .reuse-arrow { margin-left: auto; width: 12px; opacity: 0.5; }
+.invoice-reuse-option:hover:not(:disabled) { background: var(--bg-card); border-color: var(--border-strong); }
+.invoice-reuse-option:active:not(:disabled) { transform: translateY(1px); }
+.invoice-reuse-option:disabled { cursor: wait; opacity: 0.5; }
+.hero-footnote { text-align: center; margin: 1.2rem 0 0; font-size: 0.65rem; color: var(--text-secondary); line-height: 1.6; }
+.hero-chat--active .hero-chat-center { padding-top: 1.5rem; }
+.hero-chat--active .hero-chat-heading { margin-bottom: 1.25rem; }
+.hero-chat--active .header-title { font-size: clamp(1.65rem, 2.5vw, 2.35rem); }
+.hero-chat--active .hero-greeting { margin-bottom: 0.5rem; }
+.dashboard-transcript { max-height: min(52vh, 600px); min-height: 100px; padding: 0.6rem 0.25rem 1.25rem; margin-bottom: 1rem; scrollbar-width: thin; }
+.dashboard-transcript .chat-message-bubble { max-width: 92%; border-radius: 14px; }
+.dashboard-transcript .chat-message-assistant .chat-message-bubble { background: transparent; border-color: transparent; padding-left: 0; }
+.dashboard-transcript .chat-message-user .chat-message-bubble { background: var(--bg-subtle); color: var(--text-main); border-color: var(--border-color); }
+.dashboard-chat-loading { text-align: center; padding: 2rem; color: var(--text-secondary); font-size: 0.85rem; }
+.widgets-section-title { font-family: var(--font-display); font-size: 1.3rem; letter-spacing: -0.02em; font-weight: 450; margin: 0.15rem 0 0; }
+.main-content--chat-dashboard .widgets-section-head { padding-top: 1.5rem; border-top: 1px solid var(--border-color); }
+.main-content--chat-dashboard .widgets-section-head .eyebrow { font-size: 0.62rem; }
+.main-content--chat-dashboard .widgets-section-head button { font-size: 0.72rem; padding: 0.5rem 0.7rem; background: transparent; border-color: var(--border-color); }
+.main-content--chat-dashboard .widgets-section-head button.primaryButton { background: var(--button-primary-bg); }
+.main-content--chat-dashboard .widgets-section-head button svg { width: 14px; height: 14px; }
+.main-content--chat-dashboard .kpi-card { border-radius: 13px; box-shadow: none; }
+.main-content--chat-dashboard .kpi-value { font-size: clamp(1.5rem, 2.4vw, 2.1rem); }
+
+@media (max-width: 1100px) {
+  .invoice-reuse-option .reuse-arrow { display: none; }
+  .invoice-reuse-option { padding: 0.75rem 0.55rem; }
+}
+@media (max-width: 600px) {
+  .dashboard-location { font-size: 0.7rem; gap: 0.45rem; }
+  .dashboard-location > svg, .dashboard-location > span { display: none; }
+  .dashboard-chat-tools { gap: 0; font-size: 0.7rem; }
+  .dashboard-history summary, .dashboard-new-chat { padding: 0.5rem; }
+  .hero-chat-center { padding-top: 2rem; }
+  .hero-chat-heading { margin-bottom: 1.4rem; }
+  .hero-description { font-size: 0.8rem; }
+  .hero-desktop-break { display: none; }
+  .chat-composer.chat-composer--document { padding: 0.5rem; gap: 0.25rem; }
+  .invoice-reuse-options { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; }
+  .invoice-reuse-option { align-items: center; border: 0; border-bottom: 1px solid var(--border-color); border-radius: 0; padding: 0.75rem; }
+  .invoice-reuse-option:last-child { border-bottom: 0; }
+  .invoice-reuse-option .reuse-arrow { display: block; }
+  .invoice-reuse-option small { margin-top: 0.1rem; }
+  .hero-footnote { margin-top: 1rem; }
+  .dashboard-history-popover { right: -5rem; }
+}
+
 .hero-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1.25rem;
+  font-size: 0.68rem;
+  color: var(--text-secondary);
 }
 .hero-chip {
   font: inherit;
-  font-size: 0.85rem;
-  padding: 0.45rem 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+  padding: 0.25rem 0.5rem;
   border-radius: 999px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-card);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   transition: var(--transition);
@@ -3679,6 +4274,13 @@ tbody tr:last-child td {
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1rem;
+}
+
+.widgets-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 720px) {
@@ -3707,4 +4309,55 @@ tbody tr:last-child td {
 @media (max-width: 900px) {
   /* The drawer's close button sits over the illustrated sun; give it a base. */
   .sidebar-close { background: rgba(6, 10, 50, 0.35); }
+}
+
+/* The ledger slider: invoices you raised vs. invoices raised on you. */
+.ledger-toggle {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+}
+
+.ledger-toggle-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 1.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: var(--transition);
+}
+
+.ledger-toggle-option:hover {
+  color: var(--text-primary);
+}
+
+.ledger-toggle-option.is-active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.ledger-toggle-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--cobalt);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
 }

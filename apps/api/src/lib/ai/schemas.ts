@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { INVOICE_FILE_TYPES, MAX_INVOICE_FILE_BYTES } from "../../../../../shared/invoiceAttachment";
 
 /**
  * NOTE ON SCHEMA STYLE
@@ -15,9 +16,26 @@ import { z } from "zod";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+export const invoiceAttachmentSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  mediaType: z.enum(INVOICE_FILE_TYPES),
+  data: z.string().min(4).max(Math.ceil(MAX_INVOICE_FILE_BYTES / 3) * 4)
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, "Invalid file encoding"),
+}).superRefine((file, ctx) => {
+  const bytes = Buffer.from(file.data, "base64");
+  const valid = file.mediaType === "application/pdf" ? bytes.subarray(0, 5).toString() === "%PDF-"
+    : file.mediaType === "image/png" ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    : file.mediaType === "image/jpeg" ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+    : bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP";
+  if (!valid || bytes.length > MAX_INVOICE_FILE_BYTES || bytes.toString("base64") !== file.data) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Invalid invoice file or file exceeds 4 MB" });
+  }
+});
+
 export const chatRequestSchema = z.object({
   message: z.string().trim().min(1, "Message cannot be empty").max(2000),
   conversationId: z.string().min(1).max(200).optional(),
+  attachment: invoiceAttachmentSchema.optional(),
 });
 
 export const lineItemSchema = z.object({
@@ -97,7 +115,27 @@ export const invoiceProposalSchema = z.object({
 
 export type InvoiceProposal = z.infer<typeof invoiceProposalSchema>;
 
+export const RECURRING_INTERVALS = ["weekly", "monthly", "quarterly", "biannually", "yearly"] as const;
+
+// A schedule, not an invoice: no issue/due date because each occurrence gets its
+// own when the cron generates it (due 30 days after issue).
+export const recurringProposalSchema = invoiceProposalSchema
+  .omit({ issueDate: true, dueDate: true })
+  .extend({
+    interval: z
+      .enum(RECURRING_INTERVALS)
+      .describe("How often to invoice. 'every month' is monthly, 'every 3 months' is quarterly, 'twice a year' is biannually."),
+    startDate: z
+      .string()
+      .regex(ISO_DATE)
+      .optional()
+      .describe("YYYY-MM-DD of the first invoice. Omit to start today. Future dates wait until that day."),
+  });
+
+export type RecurringProposal = z.infer<typeof recurringProposalSchema>;
+
 export const confirmInvoiceSchema = z.object({
+  operationId: z.string().min(1).max(200).optional(),
   conversationId: z.string().min(1).max(200),
   proposal: invoiceProposalSchema,
   // The ids the user saw on the draft card. Sending them back means the invoice
@@ -110,6 +148,10 @@ export const confirmInvoiceSchema = z.object({
       customerId: z.string().optional(),
     })
     .optional(),
+});
+
+export const confirmRecurringSchema = confirmInvoiceSchema.extend({
+  proposal: recurringProposalSchema,
 });
 
 /** Uppercases and validates a currency code coming from the model or client. */

@@ -50,3 +50,16 @@ test("renders the hero landscape across the full sidebar", () => {
   expect(html).toContain('data-scene-layer="road"');
   expect(html).not.toContain('class="sidebar-hills"');
 });
+
+test("the sent-invoices section is labelled Invoices, not History", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      StaticRouter,
+      { location: "/dashboard" },
+      createElement(Sidebar, { currentView: "list", onChangeView: () => {}, userName: "Avery Stone", onSignOut: () => {} }),
+    ),
+  );
+  const primaryNavigation = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
+  expect(primaryNavigation).toContain("Invoices");
+  expect(primaryNavigation).not.toContain("History");
+});

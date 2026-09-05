@@ -23,6 +23,7 @@ export function ChatConversationList({
   loading,
   error,
   onRetry,
+  disabled,
 }: {
   conversations: ChatConversationSummary[];
   activeId: string | null;
@@ -30,6 +31,7 @@ export function ChatConversationList({
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  disabled?: boolean;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -63,6 +65,7 @@ export function ChatConversationList({
                 <li key={conversation.conversationId}>
                   <button
                     type="button"
+                    disabled={disabled}
                     className={`chat-convo-item ${active ? "chat-convo-item--active" : ""}`}
                     aria-current={active ? "true" : undefined}
                     onClick={() => {

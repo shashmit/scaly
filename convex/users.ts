@@ -1,13 +1,37 @@
-import { internalMutation, query, mutation } from "./_generated/server";
+import { action, internalMutation, query, mutation } from "./_generated/server";
+import { api, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import { fetchClerkProfile } from "./lib/clerkProfile";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { ensureUser, getUser, requireUser } from "./lib/auth";
 import { invoiceTemplateValidator, type InvoiceTemplateId } from "./lib/invoiceTemplate";
+import { validateCurrency } from "./lib/finance";
+import { DELETE_ACCOUNT_CONFIRMATION } from "./lib/account";
 
 /** The signed-in user, derived from the verified token. */
 export const me = query({
   args: {},
   handler: async (ctx) => await getUser(ctx),
+});
+
+/** Public callers supply only editable fields; identity and mirror data are server-derived. */
+export const syncProfile = action({
+  args: {
+    firstName: v.optional(v.string()), lastName: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<Doc<"users">> => {
+    const user = await ctx.runQuery(api.users.me, {});
+    if (!user) throw new Error("Account unavailable.");
+    const secret = process.env.CLERK_SECRET_KEY;
+    if (!secret) throw new Error("Profile updates are not configured. Contact support.");
+    const profile = await fetchClerkProfile(user.clerkUserId, args, secret);
+    try { await ctx.runMutation(internal.users.upsertFromClerk, profile); }
+    catch { throw new Error("Your profile changed at the sign-in provider, but Scaly could not sync it. Reload your profile to retry syncing."); }
+    const saved = await ctx.runQuery(api.users.me, {});
+    if (!saved) throw new Error("Account unavailable.");
+    return saved;
+  },
 });
 
 /**
@@ -21,6 +45,21 @@ export const ensure = mutation({
   handler: async (ctx) => await ensureUser(ctx),
 });
 
+/** Retain the row as a tombstone so provisioning cannot recreate the account. */
+export const softDelete = mutation({
+  args: { confirmation: v.string() },
+  handler: async (ctx, args) => {
+    if (args.confirmation !== DELETE_ACCOUNT_CONFIRMATION) throw new Error(`Type "${DELETE_ACCOUNT_CONFIRMATION}" exactly to confirm.`);
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Unauthenticated");
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkUserId", identity.subject)).unique();
+    if (!user) throw new Error("Account not found");
+    const deletedAt = user.deletedAt ?? new Date().toISOString();
+    if (user.deletedAt === undefined) await ctx.db.patch(user._id, { deletedAt });
+    return { deletedAt };
+  },
+});
+
 export const updateSettings = mutation({
   args: {
     defaultCurrency: v.optional(v.string()),
@@ -30,6 +69,7 @@ export const updateSettings = mutation({
     // one new invoices default to.
     defaultBusinessId: v.optional(v.id("businesses")),
     defaultInvoiceTemplate: v.optional(invoiceTemplateValidator),
+    onboardingCustomerSkipped: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
@@ -40,9 +80,10 @@ export const updateSettings = mutation({
       theme?: string;
       defaultBusinessId?: Id<"businesses">;
       defaultInvoiceTemplate?: InvoiceTemplateId;
+      onboardingCustomerSkipped?: boolean;
     } = {};
     if (args.defaultCurrency !== undefined) {
-      updates.defaultCurrency = args.defaultCurrency;
+      updates.defaultCurrency = validateCurrency(args.defaultCurrency);
     }
     if (args.dashboardLayout !== undefined) {
       updates.dashboardLayout = args.dashboardLayout;
@@ -53,6 +94,9 @@ export const updateSettings = mutation({
     }
     if (args.defaultInvoiceTemplate !== undefined) {
       updates.defaultInvoiceTemplate = args.defaultInvoiceTemplate;
+    }
+    if (args.onboardingCustomerSkipped !== undefined) {
+      updates.onboardingCustomerSkipped = args.onboardingCustomerSkipped;
     }
 
     if (Object.keys(updates).length === 0) return;
@@ -69,6 +113,10 @@ export const upsertFromClerk = internalMutation({
     clerkUserId: v.string(),
     name: v.string(),
     email: v.string(),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    imageUrl: v.optional(v.string()),
+    profileUpdatedAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -77,9 +125,15 @@ export const upsertFromClerk = internalMutation({
       .unique();
 
     if (existing) {
+      if (existing.deletedAt !== undefined) return existing._id;
+      if (existing.profileUpdatedAt !== undefined && (args.profileUpdatedAt === undefined || args.profileUpdatedAt < existing.profileUpdatedAt)) return existing._id;
       await ctx.db.patch(existing._id, {
         name: args.name,
         email: args.email,
+        firstName: args.firstName,
+        lastName: args.lastName,
+        imageUrl: args.imageUrl,
+        profileUpdatedAt: args.profileUpdatedAt,
       });
       return existing._id;
     }
@@ -88,6 +142,10 @@ export const upsertFromClerk = internalMutation({
       name: args.name,
       email: args.email,
       clerkUserId: args.clerkUserId,
+      firstName: args.firstName,
+      lastName: args.lastName,
+      imageUrl: args.imageUrl,
+      profileUpdatedAt: args.profileUpdatedAt,
     });
   },
 });
@@ -100,8 +158,8 @@ export const deleteFromClerk = internalMutation({
       .withIndex("by_clerk_id", (q) => q.eq("clerkUserId", args.clerkUserId))
       .unique();
 
-    if (existing) {
-      await ctx.db.delete(existing._id);
+    if (existing && existing.deletedAt === undefined) {
+      await ctx.db.patch(existing._id, { deletedAt: new Date().toISOString() });
     }
   },
 });

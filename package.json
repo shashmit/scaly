@@ -9,14 +9,20 @@
     "dev:web": "bun run --cwd apps/web dev",
     "dev:api": "bun run --cwd apps/api dev",
     "build:web": "bun run --cwd apps/web build",
+    "test": "bun test",
+    "typecheck": "tsc -p convex/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
     "convex:dev": "bunx convex dev",
     "convex:deploy": "bunx convex deploy"
   },
   "dependencies": {
     "convex": "^1.16.0",
-    "currency-converter-lt": "^2.0.1"
+    "currency-converter-lt": "^2.0.1",
+    "jspdf": "^4.1.0"
   },
   "devDependencies": {
-    "@types/node": "^25.2.2"
+    "@types/bun": "^1.4.1",
+    "@types/node": "^25.2.2",
+    "convex-test": "0.0.38",
+    "typescript": "^5.5.4"
   }
 }

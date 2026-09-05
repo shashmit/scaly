@@ -15,6 +15,8 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BusinessProfile } from "./BusinessProfile";
 import { EmptyState } from "./components/EmptyState";
+import { ListPager } from "./components/ListPager";
+import { clampPage, hasPages, pageCount, pageSlice } from "./lib/listPaging";
 import { ConnectModal } from "./ConnectModal";
 import { connectionsApi } from "./lib/api";
 import { Badge } from "@/components/ui/badge";
@@ -44,6 +46,7 @@ export function Customers() {
   const [editingCustomer, setEditingCustomer] = useState<any>(null);
   // "business" is you (the invoice sender), "customers" are the people you bill.
   const [tab, setTab] = useState<"business" | "customers">("customers");
+  const [page, setPage] = useState(0);
   const { showConfirm, showLoading, updateToast } = useFeedback();
 
   const loadCustomers = async () => {
@@ -129,6 +132,12 @@ export function Customers() {
     }
   };
 
+  // Customers arrive whole, so paging is a slice. Clamping matters because
+  // deleting the last customer on a page would otherwise strand the table on a
+  // page that no longer exists.
+  const currentPage = clampPage(page, customers.length);
+  const visibleCustomers = pageSlice(customers, currentPage);
+
   return (
     <div className="page page-padded page-content">
       <div>
@@ -192,7 +201,7 @@ export function Customers() {
           </TableHeader>
           <TableBody>
             {customers.length > 0 ? (
-              customers.map((customer) => (
+              visibleCustomers.map((customer) => (
                 <TableRow key={customer._id}>
                   <TableCell className="font-medium">
                     {customer.name}
@@ -262,6 +271,18 @@ export function Customers() {
           </TableBody>
         </Table>
       </Card>
+
+      {hasPages(customers.length) && (
+        <ListPager
+          page={currentPage + 1}
+          totalPages={pageCount(customers.length)}
+          canPrev={currentPage > 0}
+          canNext={currentPage + 1 < pageCount(customers.length)}
+          onPrev={() => setPage(currentPage - 1)}
+          onNext={() => setPage(currentPage + 1)}
+          label="Customers"
+        />
+      )}
         </TabsContent>
       </Tabs>
 

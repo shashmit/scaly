@@ -4,6 +4,7 @@ import type { ConvexHttpClient } from "convex/browser";
 import { convexForToken } from "../lib/convex";
 import { api } from "../../../../convex/_generated/api";
 import { ApiError } from "./errorHandler";
+import { ACCOUNT_DELETED, isDeletedAccountError } from "../../../../convex/lib/account";
 
 export interface UserRequest extends Request {
   /** Convex client bound to this caller's verified identity. */
@@ -67,8 +68,13 @@ export const validateUserContext = async (
     // the Clerk id, name and email from the token itself, so this cannot be used
     // to create or modify anyone else's account.
     try {
-      await convex.mutation(api.users.ensure, {});
+      // Deletion authenticates its own existing user and is retry-safe even
+      // after the tombstone has been written. It must not provision an account.
+      if (!(req.method === "DELETE" && req.originalUrl.split("?")[0] === "/api/users/me")) {
+        await convex.mutation(api.users.ensure, {});
+      }
     } catch (err: any) {
+      if (isDeletedAccountError(err)) return next(new ApiError(403, "This account has been deleted.", { code: ACCOUNT_DELETED }));
       return next(
         new ApiError(
           502,

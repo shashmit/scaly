@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-test("dashboard composer is the chat entry point without embedding the transcript", async () => {
+test("dashboard welcome offers chat and all three invoice reuse choices", async () => {
   const module = await import("./DashboardHero").catch(() => null);
   expect(module?.DashboardHero).toBeFunction();
   if (!module) return;
@@ -16,13 +16,16 @@ test("dashboard composer is the chat entry point without embedding the transcrip
       onChange: () => {},
       onSend: () => {},
       sending: false,
-      suggestions: ["Bill Meridian Labs 12 hours at $95"],
+      suggestions: ["Which invoices are still outstanding?"],
     }),
   );
 
   expect(html).toContain("Good morning");
   expect(html).toContain("Shashmit");
   expect(html).toContain("<textarea");
-  expect(html).toContain("Bill Meridian Labs 12 hours at $95");
+  expect(html).toContain("Which invoices are still outstanding?");
+  expect(html).toContain("Create a similar design");
+  expect(html).toContain("Reuse the structure");
+  expect(html).toContain("Extract &amp; keep the data");
   expect(html).not.toContain("chat-messages");
 });

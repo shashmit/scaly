@@ -1,8 +1,9 @@
-import { Fragment, useState, useEffect } from "react";
+import { Fragment, useState, useEffect, useRef } from "react";
 import { recurringApi, customersApi } from "./lib/api";
 import { Loader } from "./components/Loader";
 import { useFeedback } from "./components/Feedback";
 import { EmptyState } from "./components/EmptyState";
+import { calculateInvoice, type LineInput } from "../../../convex/lib/finance";
 import { MoreHorizontal, Pause, Pencil, Play, Save, Square, Trash2, X } from "lucide-react";
 import {
   DropdownMenu,
@@ -23,11 +24,27 @@ export const recurringActionIds = (status: string, editing: boolean): RecurringA
 
 const RECURRING_PAGE_CLASS = "page page-padded page-content-wide recurring-page";
 
+export function formatRecurringAmount(item: { currency: string; lineItems: LineInput[]; taxCents?: number; discountCents?: number }) {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: item.currency }).format(calculateInvoice(item).totalCents / 100);
+  } catch {
+    return "Needs review";
+  }
+}
+
+export function RecurringScheduleStatus({ status, lastError }: { status: string; lastError?: string }) {
+  return <>
+    <span className={`status-pill ${status}`}>{status}</span>
+    {status === "paused" && lastError && <p role="alert" style={{ margin: "0.5rem 0 0", maxWidth: "26rem", color: "var(--text-error)", whiteSpace: "normal" }}>{lastError}</p>}
+  </>;
+}
+
 export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
   const [recurring, setRecurring] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestVersion = useRef(0);
   const { showConfirm, showLoading, updateToast } = useFeedback();
   
   // Edit state
@@ -36,21 +53,32 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
 
   useEffect(() => {
     loadData();
+    const refresh = () => { if (document.visibilityState !== "hidden") void loadData(true); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      requestVersion.current++;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, []);
 
-  const loadData = async () => {
+  const loadData = async (background = false) => {
+    const version = ++requestVersion.current;
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       const [recurringRes, customersRes] = await Promise.all([
         recurringApi.list(),
         customersApi.list(),
       ]);
+      if (version !== requestVersion.current) return;
       setRecurring(recurringRes.recurring || []);
       setCustomers(customersRes.customers || []);
+      setError(null);
     } catch (err: any) {
-      setError(err.message || "Failed to load recurring invoices");
+      if (version === requestVersion.current) setError(err.message || "Failed to load recurring invoices");
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) setLoading(false);
     }
   };
 
@@ -62,8 +90,9 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
     });
     try {
       await recurringApi.update(id, { status: newStatus });
+      requestVersion.current++;
       setRecurring(prev => prev.map(item => 
-        item._id === id ? { ...item, status: newStatus } : item
+        item._id === id ? { ...item, status: newStatus, ...(newStatus === "active" ? { lastError: undefined } : {}) } : item
       ));
       updateToast(toastId, {
         variant: "success",
@@ -100,6 +129,7 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
     });
     try {
       await recurringApi.update(editingId, editForm);
+      requestVersion.current++;
       setRecurring(prev => prev.map(item => 
         item._id === editingId ? { ...item, ...editForm } : item
       ));
@@ -137,6 +167,7 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
     });
     try {
       await recurringApi.delete(id);
+      requestVersion.current++;
       setRecurring(prev => prev.filter(item => item._id !== id));
       if (editingId === id) setEditingId(null);
       updateToast(toastId, {
@@ -173,10 +204,6 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
     return customers.find(c => c._id === id)?.name || "Unknown Customer";
   };
 
-  const getAmount = (lineItems: any[]) => {
-    return lineItems.reduce((sum, item) => sum + (item.quantity * item.unitPriceCents), 0) / 100;
-  };
-
   if (loading) {
     return (
       <div className={RECURRING_PAGE_CLASS}>
@@ -184,7 +211,7 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
       </div>
     );
   }
-  if (error) {
+  if (error && !recurring.length) {
     return (
       <div className={RECURRING_PAGE_CLASS}>
         <div style={{ padding: '2rem', color: 'var(--text-error)' }}>Error: {error}</div>
@@ -198,16 +225,18 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
         <div>
           <p className="header-subtitle">Schedules · {recurring.length} {recurring.length === 1 ? "retainer" : "retainers"}</p>
           <h1 className="header-title">Recurring</h1>
-          <p className="header-lede">Invoices Scaly sends on a schedule, without you.</p>
+          <p className="header-lede">Draft invoices created on a schedule, ready for your review.</p>
+          <p className="text-muted text-sm">Dates use UTC. Overdue schedules catch up one occurrence per daily run.</p>
         </div>
       </header>
+      {error && <p role="alert" style={{ color: "var(--text-error)" }}>Could not refresh schedules: {error}</p>}
 
       {recurring.length === 0 ? (
         <div className="card" style={{ padding: 0 }}>
           <EmptyState
             icon="clock"
             title="Nothing repeats yet"
-            body='Create an invoice and tick "Repeat this invoice" — Scaly will send it on schedule from then on.'
+            body='Create an invoice and tick "Repeat this invoice" — Scaly will prepare a draft for each occurrence.'
           />
         </div>
       ) : (
@@ -232,7 +261,7 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{item.lineItems.length} items</div>
                     </td>
                     <td className="td-num" style={{ fontWeight: 500 }}>
-                      {new Intl.NumberFormat('en-US', { style: 'currency', currency: item.currency }).format(getAmount(item.lineItems))}
+                      {formatRecurringAmount(item)}
                     </td>
                     <td>
                       {editingId === item._id ? (
@@ -264,9 +293,7 @@ export function RecurringInvoices({ onBack }: { onBack?: () => void }) {
                       )}
                     </td>
                     <td>
-                      <span className={`status-pill ${item.status}`}>
-                        {item.status}
-                      </span>
+                      <RecurringScheduleStatus status={item.status} lastError={item.lastError} />
                     </td>
                     <td style={{ textAlign: 'right' }}>
                       <DropdownMenu>

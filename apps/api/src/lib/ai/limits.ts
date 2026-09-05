@@ -1,42 +1,15 @@
+import type { ConvexHttpClient } from "convex/browser";
+import { api } from "../../../../../convex/_generated/api";
 import { ApiError } from "../../middleware/errorHandler";
 
-/**
- * Minimal per-user rate limit for the AI endpoints, which call a paid API on
- * behalf of an authenticated user. Without this, one enthusiastic user (or a
- * stuck retry loop in the client) can run up an unbounded bill.
- *
- * CAVEAT: this counter is in-process, so it resets on restart and does not hold
- * across multiple API instances. It is a guardrail, not a quota system — move
- * the counter into Convex if the API is ever scaled horizontally.
- */
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_WINDOW = Number(process.env.AI_RATE_LIMIT_PER_MINUTE ?? 10);
-
-const recentRequests = new Map<string, number[]>();
-
-export function assertWithinRateLimit(userId: string) {
-  const now = Date.now();
-  const recent = (recentRequests.get(userId) ?? []).filter(
-    (at) => now - at < WINDOW_MS
-  );
-
-  if (recent.length >= MAX_REQUESTS_PER_WINDOW) {
-    const retryInSeconds = Math.ceil(
-      (WINDOW_MS - (now - recent[0])) / 1000
-    );
+/** Quota consumption is transactional and shared across all API instances. */
+export async function assertWithinRateLimit(convex: ConvexHttpClient) {
+  const result = await convex.mutation(api.ai.consumeQuota, {});
+  if (!result.allowed) {
     throw new ApiError(
       429,
-      `Too many AI requests. Try again in ${retryInSeconds}s.`
+      `Too many AI requests. Try again in ${result.retryAfterSeconds}s.`,
+      { retryAfterSeconds: result.retryAfterSeconds },
     );
-  }
-
-  recent.push(now);
-  recentRequests.set(userId, recent);
-
-  // Opportunistic cleanup so the map cannot grow without bound.
-  if (recentRequests.size > 5000) {
-    for (const [key, times] of recentRequests) {
-      if (times.every((at) => now - at >= WINDOW_MS)) recentRequests.delete(key);
-    }
   }
 }

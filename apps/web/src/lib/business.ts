@@ -6,6 +6,9 @@ export interface Business {
   _id?: string;
   name?: string;
   address?: string;
+  billingAddress?: string;
+  shippingAddress?: string;
+  shippingSameAsBilling?: boolean;
   email?: string;
   phone?: string;
   taxId?: string;
@@ -22,19 +25,30 @@ let inFlight: Promise<{
   businesses: Business[];
   defaultBusinessId: string | null;
 }> | null = null;
+let generation = 0;
+let cacheOwner: string | null = null;
+
+/** Called with the authenticated account before dashboard children can load. */
+export function setBusinessCacheOwner(owner: string | null) {
+  if (cacheOwner === owner) return;
+  cacheOwner = owner;
+  invalidateBusinesses();
+}
 
 export async function loadBusinesses() {
   if (cached) return cached;
   if (inFlight) return inFlight;
+  const requestGeneration = generation;
 
   inFlight = businessesApi
     .list()
     .then((res) => {
-      cached = {
+      const result = {
         businesses: res.businesses ?? [],
         defaultBusinessId: res.defaultBusinessId ?? null,
       };
-      return cached;
+      if (requestGeneration === generation) cached = result;
+      return result;
     })
     .catch(() => {
       // A failed fetch must not block generating an invoice — an issued invoice
@@ -42,7 +56,7 @@ export async function loadBusinesses() {
       return { businesses: [], defaultBusinessId: null };
     })
     .finally(() => {
-      inFlight = null;
+      if (requestGeneration === generation) inFlight = null;
     });
 
   return inFlight;
@@ -50,7 +64,9 @@ export async function loadBusinesses() {
 
 /** Call after any business create/update/archive so the next read is fresh. */
 export function invalidateBusinesses() {
+  generation++;
   cached = null;
+  inFlight = null;
 }
 
 /** Back-compat alias: BusinessProfile and SettingsModal called this. */
@@ -61,11 +77,32 @@ export function useBusinesses() {
 
   useEffect(() => {
     let active = true;
-    loadBusinesses().then((s) => {
-      if (active) setState(s);
-    });
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      loadBusinesses().then((s) => {
+        if (active && current === request) setState(s);
+      });
+    };
+    const onMutation = (event: Event) => {
+      const path = (event as CustomEvent<{ path?: string }>).detail?.path;
+      if (path && /^\/api\/businesses(\/|$)/.test(path)) {
+        invalidateBusinesses();
+        refresh();
+      }
+    };
+    const onFocus = () => {
+      if (document.visibilityState !== "hidden") { invalidateBusinesses(); refresh(); }
+    };
+    refresh();
+    window.addEventListener("scaly:data-changed", onMutation);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
       active = false;
+      window.removeEventListener("scaly:data-changed", onMutation);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
   }, []);
 
@@ -120,7 +157,7 @@ export function businessLines(business: Business | null | undefined): {
 } {
   const b = business ?? {};
   const heading = (b.name ?? "").trim();
-  const lines = [b.address, b.email, b.phone, b.taxId ? `Tax ID: ${b.taxId}` : ""]
+  const lines = [b.billingAddress ?? b.address, b.email, b.phone, b.taxId ? `Tax ID: ${b.taxId}` : ""]
     .map((l) => (l ?? "").trim())
     .filter(Boolean);
 

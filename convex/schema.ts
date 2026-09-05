@@ -7,6 +7,11 @@ export default defineSchema({
     name: v.string(),
     email: v.string(),
     clerkUserId: v.string(),
+    deletedAt: v.optional(v.string()),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    imageUrl: v.optional(v.string()),
+    profileUpdatedAt: v.optional(v.number()),
     defaultCurrency: v.optional(v.string()),
     dashboardLayout: v.optional(v.array(v.string())),
     theme: v.optional(v.string()),
@@ -19,6 +24,10 @@ export default defineSchema({
     defaultBusinessId: v.optional(v.id("businesses")),
     // Pre-selects the template picker on new invoices. Absent means classic.
     defaultInvoiceTemplate: v.optional(invoiceTemplateValidator),
+    // Set when the user chose "Skip for now" on the onboarding customer step,
+    // so the wizard stops asking. Never set for the business step: an account
+    // without a sender cannot invoice at all.
+    onboardingCustomerSkipped: v.optional(v.boolean()),
   }).index("by_clerk_id", ["clerkUserId"]),
 
   // The senders you invoice AS. Mirrors `customers` (who you invoice TO).
@@ -26,6 +35,9 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.string(),
     address: v.optional(v.string()),
+    billingAddress: v.optional(v.string()),
+    shippingAddress: v.optional(v.string()),
+    shippingSameAsBilling: v.optional(v.boolean()),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     taxId: v.optional(v.string()),
@@ -126,6 +138,11 @@ export default defineSchema({
     totalCents: v.number(),
     // Store USD equivalent for reporting
     totalCentsUSD: v.optional(v.number()),
+    reportingCurrency: v.optional(v.string()),
+    reportingAmountCents: v.optional(v.number()),
+    reportingRate: v.optional(v.number()),
+    revisedFromId: v.optional(v.id("invoices")),
+    revisedToId: v.optional(v.id("invoices")),
     // Five states, down from seven. `due` and `sent` meant the same thing and
     // `unpaid` overlapped `overdue`, which is why reads previously needed an
     // alias table and why status filtering was subtly wrong.
@@ -183,11 +200,47 @@ export default defineSchema({
     paidAt: v.string(),
     method: v.optional(v.string()),
     reference: v.optional(v.string()),
+    withholdingCents: v.optional(v.number()),
+    withholdingRate: v.optional(v.number()),
+    withholdingBaseCents: v.optional(v.number()),
+    currency: v.optional(v.string()),
+    reportingCurrency: v.optional(v.string()),
+    reportingAmountCents: v.optional(v.number()),
+    reportingRate: v.optional(v.number()),
+    operationId: v.optional(v.string()),
+    requestFingerprint: v.optional(v.string()),
   }).index("by_invoice", ["invoiceId"])
+    .index("by_user_operation", ["userId", "operationId"])
     .index("by_user", ["userId"])
     // Revenue analytics only ever looks at a rolling window of months; this
     // keeps it from collecting every payment ever recorded.
     .index("by_user_paidAt", ["userId", "paidAt"]),
+
+  paymentReports: defineTable({
+    invoiceId: v.id("invoices"), userId: v.id("users"), reporterId: v.id("users"),
+    amountCents: v.number(), withholdingCents: v.optional(v.number()),
+    withholdingRate: v.optional(v.number()), withholdingBaseCents: v.optional(v.number()),
+    paidAt: v.string(), method: v.optional(v.string()), reference: v.optional(v.string()),
+    operationId: v.string(), requestFingerprint: v.string(),
+    status: v.union(v.literal("pending"), v.literal("confirmed"), v.literal("rejected")),
+    paymentId: v.optional(v.id("payments")),
+  }).index("by_invoice", ["invoiceId"]).index("by_reporter_operation", ["reporterId", "operationId"])
+    // Drives the issuer's "payments reported to you" inbox section and badge.
+    .index("by_user_status", ["userId", "status"]),
+  invoiceEvents: defineTable({
+    invoiceId: v.id("invoices"), userId: v.id("users"), actorId: v.optional(v.id("users")),
+    kind: v.string(), detail: v.optional(v.string()), at: v.string(),
+  }).index("by_invoice", ["invoiceId"]),
+  invoiceOperations: defineTable({
+    userId: v.id("users"), operationId: v.string(), fingerprint: v.string(), invoiceId: v.id("invoices"),
+  }).index("by_user_operation", ["userId", "operationId"]),
+  // Same role as invoiceOperations, for schedules confirmed from a chat draft. A
+  // duplicated recurring schedule bills the customer twice every period, so the
+  // confirm must be idempotent server-side rather than only debounced in the UI.
+  recurringOperations: defineTable({
+    userId: v.id("users"), operationId: v.string(), fingerprint: v.string(), recurringId: v.id("recurringInvoices"),
+  }).index("by_user_operation", ["userId", "operationId"]),
+  aiQuotas: defineTable({ userId: v.id("users"), windowStart: v.number(), count: v.number() }).index("by_user", ["userId"]),
 
   chatConversations: defineTable({
     userId: v.id("users"),
@@ -223,6 +276,10 @@ export default defineSchema({
     // owner's defaultInvoiceTemplate at generation time, then classic.
     template: v.optional(invoiceTemplateValidator),
     currency: v.string(),
+    taxCents: v.optional(v.number()),
+    discountCents: v.optional(v.number()),
+    anchorDay: v.optional(v.number()),
+    lastError: v.optional(v.string()),
     lineItems: v.array(v.object({
       description: v.string(),
       quantity: v.number(),

@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { requireUser } from "./lib/auth";
 import { normalizeConnectCode } from "./lib/connectCode";
 import { resolveBusiness } from "./businesses";
+import { businessAddresses } from "./lib/businessAddresses";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { GenericDatabaseReader } from "convex/server";
 import type { DataModel } from "./_generated/dataModel";
@@ -41,7 +42,7 @@ function customerFromBusiness(ownerUserId: Id<"users">, other: Doc<"businesses">
     name: other.name,
     email: other.email,
     phone: other.phone,
-    billingAddress: other.address,
+    ...businessAddresses(other),
     taxId: other.taxId,
     linkedBusinessId: other._id,
   };
@@ -71,6 +72,16 @@ export const connect = mutation({
 
     const existing = await findPair(ctx.db, mine._id, theirs._id);
     if (existing) {
+      // A new handshake refreshes both mirrors, including after a disconnect.
+      for (const [customerId, business] of [
+        [existing.customerForAId, existing.businessAId === mine._id ? theirs : mine],
+        [existing.customerForBId, existing.businessBId === mine._id ? theirs : mine],
+      ] as const) {
+        const customer = await ctx.db.get(customerId);
+        if (customer?.connectionId === existing._id && customer.linkedBusinessId === business._id) {
+          await ctx.db.patch(customerId, businessAddresses(business));
+        }
+      }
       const myCustomerId =
         existing.userAId === user._id ? existing.customerForAId : existing.customerForBId;
       if (existing.status === "active") {

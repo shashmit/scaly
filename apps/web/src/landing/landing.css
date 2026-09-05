@@ -45,6 +45,7 @@
 .lp-hero {
   position: relative;
   min-height: 100svh;
+  padding-top: 112px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -72,14 +73,14 @@
   background-size: 240px 240px;
 }
 
-/* Darkened edges pull the eye to the ticket and lift the cards off the hills. */
+/* A little warm light keeps the landscape open around the ticket. */
 .lp-hero::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: radial-gradient(ellipse 85% 75% at 50% 42%, transparent 52%, rgba(6, 10, 50, 0.42) 100%);
+  background: radial-gradient(ellipse 80% 70% at 50% 30%, rgba(246, 228, 190, 0.12), transparent 75%);
 }
 
 /* The birds cross the sky slowly, and come back. */
@@ -112,6 +113,63 @@
   font-weight: 600;
   letter-spacing: -0.01em;
   font-variation-settings: "opsz" 24;
+}
+
+/* Landing navigation shares the sky, then lifts into a cream island.
+   Keep these overrides scoped: the docs also use the base nav styles. */
+.lp-nav--landing {
+  position: fixed;
+  z-index: 30;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  max-width: 1280px;
+  padding: 1rem clamp(1rem, 2vw, 1.75rem);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: background 240ms ease, box-shadow 240ms ease, border-color 240ms ease, color 240ms ease;
+}
+.lp-nav--landing .lp-navlink {
+  border-color: transparent;
+  font-weight: 500;
+}
+.lp-nav--landing.lp-nav--floating {
+  background: rgba(255, 248, 233, 0.95);
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 8px 30px -12px rgba(18, 23, 63, 0.22);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.lp-nav--floating .lp-wordmark,
+.lp-nav--floating .lp-navlink,
+.lp-nav--floating .lp-menu-toggle {
+  color: var(--lp-ink);
+}
+.lp-nav--floating .lp-navlink:hover,
+.lp-nav--floating .lp-menu-toggle:hover {
+  background: rgba(18, 23, 63, 0.06);
+  border-color: transparent;
+}
+.lp-nav--landing .lp-menu-toggle {
+  border-color: transparent;
+}
+.lp-nav--landing a:focus-visible {
+  outline: 3px solid var(--lp-orange);
+  outline-offset: 4px;
+}
+.lp-how,
+.lp-what {
+  scroll-margin-top: 112px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-nav--landing {
+    transition: none;
+  }
 }
 
 .lp-navlinks {
@@ -231,20 +289,20 @@
 .lp-ticket {
   position: relative;
   width: min(480px, 100%);
-  background: var(--lp-cream);
+  background: #fff4df;
   color: var(--lp-ink);
   border-radius: 28px;
-  padding: 2.25rem 2.25rem 1.75rem;
+  padding: 2.75rem 2.25rem 2rem;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.9rem;
   box-shadow:
-    0 50px 90px -28px rgba(6, 10, 50, 0.75),
-    0 12px 30px -14px rgba(6, 10, 50, 0.5),
+    0 32px 70px -28px rgba(6, 10, 50, 0.38),
+    0 8px 24px -14px rgba(6, 10, 50, 0.22),
     0 0 0 1px rgba(18, 23, 63, 0.06) inset,
-    0 0 0 8px rgba(246, 228, 190, 0.16);
+    0 0 0 5px rgba(246, 228, 190, 0.12);
   animation: lp-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
@@ -858,10 +916,14 @@
   place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 14px;
-  background: rgba(18, 23, 63, 0.08);
-  color: var(--lp-cobalt-deep);
+  color: #6578ae;
   flex: none;
+}
+.lp-step:nth-child(2) .lp-step-icon {
+  color: #bd784e;
+}
+.lp-step:nth-child(3) .lp-step-icon {
+  color: #628c73;
 }
 .lp-step-icon svg {
   width: 28px;

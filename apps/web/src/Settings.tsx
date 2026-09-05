@@ -1,11 +1,14 @@
 import { useState, useEffect } from "react";
-import { useClerk, useUser } from "@clerk/clerk-react";
+import { useClerk } from "@clerk/clerk-react";
 import { usersApi } from "./lib/api";
 import { CURRENCIES } from "./lib/constants";
 import { useFeedback } from "./components/Feedback";
 import { TemplatePicker } from "./components/TemplatePicker";
 import { DEFAULT_TEMPLATE_ID, resolveTemplateId, type InvoiceTemplateId } from "./templates";
-import { displayNameFor, initialsFor, settingsChanged, type SettingsDraft } from "./lib/settings";
+import { settingsChanged, type SettingsDraft } from "./lib/settings";
+import { DeleteAccountSection } from "./components/DeleteAccountSection";
+import { SignOutSection } from "./components/SignOutSection";
+import { ProfileSection } from "./components/ProfileSection";
 
 interface SettingsProps {
   onSaved: () => void;
@@ -19,13 +22,12 @@ const THEMES: { id: "light" | "dark"; label: string; hint: string }[] = [
 ];
 
 /**
- * Settings as a page: who you are (Clerk account) on top, then the
+ * Settings as a page: your synced profile on top, then the
  * preferences the app itself stores. Each preference is a row: what it is
  * and why on the left, the control on the right; rows stack on phones.
  * Save only lights up once something actually changed.
  */
 export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
-  const { user } = useUser();
   const clerk = useClerk();
   const { showLoading, updateToast, showConfirm } = useFeedback();
 
@@ -104,9 +106,6 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
     await clerk.signOut({ redirectUrl: "/" });
   };
 
-  const fullName = displayNameFor(user);
-  const email = user?.primaryEmailAddress?.emailAddress || "";
-  const initials = initialsFor(fullName);
 
   return (
     <div className="page page-padded page-content settings-page">
@@ -120,37 +119,14 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
 
       <div className="settings-stack">
         {/* Account */}
-        <section className="card settings-card" aria-labelledby="settings-account-title">
-          <div className="settings-card-head">
-            <div>
-              <span className="eyebrow">Account</span>
-              <h2 id="settings-account-title" className="settings-card-title">Signed in as</h2>
-            </div>
-          </div>
-
-          <div className="account-row">
-            {user?.imageUrl ? (
-              <img className="account-avatar" src={user.imageUrl} alt="" />
-            ) : (
-              <div className="account-avatar account-avatar--initials" aria-hidden="true">{initials}</div>
-            )}
-            <div className="account-meta">
-              <div className="account-name">{fullName}</div>
-              {email && <div className="account-email mono">{email}</div>}
-            </div>
-            <div className="account-actions">
-              <button type="button" className="secondaryButton" onClick={() => clerk.openUserProfile()}>
-                Manage account
-              </button>
-              <button type="button" className="ghostButton account-signout" onClick={handleSignOut}>
-                Sign out
-              </button>
-            </div>
-          </div>
-        </section>
+        <div className="settings-account-column">
+          <ProfileSection />
+          <SignOutSection onSignOut={handleSignOut} />
+          <DeleteAccountSection />
+        </div>
 
         {/* Preferences */}
-        <section className="card settings-card" aria-labelledby="settings-prefs-title">
+        <section className="card settings-card settings-preferences" aria-labelledby="settings-prefs-title">
           <div className="settings-card-head">
             <div>
               <span className="eyebrow">Preferences</span>
@@ -174,7 +150,7 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
                   disabled={!loaded}
                 >
                   {CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>{c.code} - {c.name}</option>
+                    <option key={c.code} value={c.code}>{c.symbol} {c.code} · {c.name}</option>
                   ))}
                 </select>
               </div>

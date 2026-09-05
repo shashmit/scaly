@@ -19,6 +19,8 @@ test("starts on the business step and cannot be dismissed", () => {
   expect(html).toContain("send invoices directly to you");
   expect(html).toContain("Save and continue");
   expect(html).not.toContain(">Cancel<");
+  // The business step is mandatory, so it offers no way past it.
+  expect(html).not.toContain("Skip for now");
 });
 
 test("shows only the customer step when a business already exists", () => {
@@ -26,6 +28,12 @@ test("shows only the customer step when a business already exists", () => {
   expect(html).toContain("Step 1 of 1");
   expect(html).toContain("Add your first customer");
   expect(html).toContain("Add customer and finish");
+});
+
+test("the customer step can be skipped", () => {
+  const html = render(["customer"]);
+  expect(html).toContain("Skip for now");
+  expect(html).toContain("skip");
 });
 
 test("renders nothing when there is nothing left to set up", () => {

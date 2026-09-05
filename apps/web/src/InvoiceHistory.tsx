@@ -1,34 +1,95 @@
-import { useEffect, useState } from "react";
-import { invoicesApi } from "./lib/api";
+import { useEffect, useRef, useState } from "react";
+import { invoicesApi, paymentsApi } from "./lib/api";
+import { createOperationIdentity } from "./lib/paymentForm";
 import { Loader } from "./components/Loader";
 import { ViewInvoice } from "./ViewInvoice";
 import { EmptyState } from "./components/EmptyState";
+import { ListPager } from "./components/ListPager";
+import { ClientGroupTable, HistoryTable, SENT_TAB } from "./components/HistoryTable";
+import { GroupingToggle, LedgerToggle } from "./components/InvoiceLedger";
+import { PendingPaymentReports, type PendingPaymentReport } from "./components/PendingPaymentReports";
+import {
+  firstPage,
+  pagerBack,
+  pagerCursor,
+  pagerForward,
+  pagerHasPages,
+  pagerLoaded,
+  groupingModeFor,
+  type LedgerTab,
+  type PagerState,
+} from "./lib/invoiceLedger";
+import {
+  EMPTY_GROUP,
+  appendPage,
+  beginLoad,
+  failLoad,
+  type ClientGroup,
+  type GroupLoadState,
+} from "./lib/invoiceGroups";
+import { PAGE_SIZE } from "./lib/listPaging";
 
-export function InvoiceHistory() {
+type ViewMode = "flat" | "clients";
+
+/** Invoices pulled per request when a client row is expanded. */
+const GROUP_PAGE_SIZE = 50;
+
+/**
+ * Both sides of the ledger: invoices this business raised, and invoices other
+ * connected businesses raised on it. They are separately paginated endpoints,
+ * so the slider swaps which side is on screen rather than merging the two.
+ * Client grouping and "New invoice" belong to the raised side only — there is
+ * no server-side aggregate of what you owe each sender, and you do not raise
+ * the invoices that land in the received side.
+ */
+export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSelectedInvoiceId, onSelectTab, onNewInvoice, onOpenInvoice, onEdit, onChanged }: {
+  tab: LedgerTab;
+  selectedInvoiceId?: string | null;
+  onSelect: (id: string | null) => void;
+  onSelectTab: (tab: LedgerTab) => void;
+  onNewInvoice?: () => void;
+  /** Opens one of my own invoices (owner view), e.g. from a payment report. */
+  onOpenInvoice?: (id: string) => void;
+  /** Takes a draft of mine into the editor. */
+  onEdit?: (id: string) => void;
+  onChanged?: () => void;
+}) {
   const [invoices, setInvoices] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pageCursors, setPageCursors] = useState<Array<string | null>>([null]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [nextCursor, setNextCursor] = useState<string | undefined>(undefined);
-  const [isDone, setIsDone] = useState(false);
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
-  const pageSize = 20;
+  const [pager, setPager] = useState<PagerState>(firstPage);
+  const pageSize = PAGE_SIZE;
 
+  const [reports, setReports] = useState<PendingPaymentReport[]>([]);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const reviewOperations = useRef(new Map<string, ReturnType<typeof createOperationIdentity>>());
+
+  const [viewMode, setViewMode] = useState<ViewMode>("flat");
+  const [clients, setClients] = useState<ClientGroup[] | null>(null);
+  const [clientsCurrency, setClientsCurrency] = useState("USD");
+  const [clientWarnings, setClientWarnings] = useState<string[]>([]);
+  const [clientsLoading, setClientsLoading] = useState(false);
+  const [clientsError, setClientsError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [groupStates, setGroupStates] = useState<Record<string, GroupLoadState>>({});
+
+  // Keyed on the tab so switching sides restarts at page one rather than
+  // reading the other endpoint's cursor.
   useEffect(() => {
-    loadPage(null);
-  }, []);
+    setPager(firstPage);
+    loadPage(firstPage);
+    if (tab.showPaymentReports) loadReports();
+  }, [tab.id]);
 
-  const loadPage = async (cursor: string | null) => {
+  const loadPage = async (state: PagerState) => {
     try {
       setLoading(true);
-      const res = await invoicesApi.listHistory({
-        cursor: cursor ?? undefined,
-        limit: pageSize,
-      });
+      setError(null);
+      const cursor = pagerCursor(state);
+      const res = await tab.fetchPage({ cursor: cursor ?? undefined, limit: pageSize });
       setInvoices(res.invoices || []);
-      setNextCursor(res.cursor);
-      setIsDone(res.isDone);
+      setPager(pagerLoaded(state, res));
     } catch (err: any) {
       setError(err.message || "Failed to load invoice history");
     } finally {
@@ -36,147 +97,238 @@ export function InvoiceHistory() {
     }
   };
 
-
-  const fmtCurrency = (cents: number, currency: string) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: currency,
-    }).format(cents / 100);
+  // Reports load separately so a failure here never hides received invoices.
+  const loadReports = async () => {
+    try {
+      const res = await paymentsApi.pendingReports();
+      setReports(res.reports || []);
+    } catch (err: any) {
+      setReviewError(err.message || "Could not load payments reported to you.");
+    }
   };
 
-  const handleNext = () => {
-    if (!nextCursor) return;
-    const newIndex = currentIndex + 1;
-    setPageCursors(prev => [...prev, nextCursor]);
-    setCurrentIndex(newIndex);
-    loadPage(nextCursor);
+  const reviewReport = async (reportId: string, action: "confirm" | "reject") => {
+    if (reviewBusy) return;
+    const key = `${reportId}:${action}`;
+    let identity = reviewOperations.current.get(key);
+    if (!identity) { identity = createOperationIdentity(); reviewOperations.current.set(key, identity); }
+    setReviewBusy(true); setReviewError(null);
+    try {
+      await (action === "confirm" ? paymentsApi.confirmReport : paymentsApi.rejectReport)(reportId, identity.forPayload(key));
+      identity.succeeded();
+      await loadReports();
+      onChanged?.();
+    } catch (err: any) {
+      setReviewError(err.message || "Unable to review this payment report. Retry.");
+    } finally {
+      setReviewBusy(false);
+    }
   };
 
-  const handlePrev = () => {
-    if (currentIndex === 0) return;
-    const newIndex = currentIndex - 1;
-    const cursor = pageCursors[newIndex] ?? null;
-    setCurrentIndex(newIndex);
-    loadPage(cursor);
+  const loadClients = async () => {
+    try {
+      setClientsLoading(true);
+      setClientsError(null);
+      const res = await invoicesApi.listCustomerTotals();
+      setClients(res.customers || []);
+      setClientsCurrency(res.currency);
+      setClientWarnings(res.warnings || []);
+    } catch (err: any) {
+      setClientsError(err.message || "Failed to load clients");
+    } finally {
+      setClientsLoading(false);
+    }
   };
 
-  if (loading) return <Loader label="Loading invoices..." />;
-  if (error) return <div style={{ padding: "2rem", color: "red" }}>Error: {error}</div>;
+  const showClients = () => {
+    setViewMode("clients");
+    if (clients === null && !clientsLoading) loadClients();
+  };
+
+  const loadGroupPage = async (group: ClientGroup, cursor: string | null) => {
+    const id = group.customerId;
+    setGroupStates(prev => ({ ...prev, [id]: beginLoad(prev[id]) }));
+    try {
+      const res = await invoicesApi.listHistory({
+        customerId: id,
+        cursor: cursor ?? undefined,
+        limit: GROUP_PAGE_SIZE,
+      });
+      setGroupStates(prev => ({ ...prev, [id]: appendPage(prev[id] ?? EMPTY_GROUP, res) }));
+    } catch (err: any) {
+      setGroupStates(prev => ({
+        ...prev,
+        [id]: failLoad(prev[id] ?? EMPTY_GROUP, err.message || "Failed to load this client's invoices"),
+      }));
+    }
+  };
+
+  const toggleClient = (group: ClientGroup) => {
+    const id = group.customerId;
+    const wasOpen = Boolean(expanded[id]);
+    setExpanded(prev => ({ ...prev, [id]: !wasOpen }));
+    if (wasOpen) return;
+    // Fetch the first page once, then keep it — re-expanding is instant.
+    const state = groupStates[id];
+    if (!state || (state.invoices.length === 0 && !state.isDone && !state.loading)) {
+      loadGroupPage(group, null);
+    }
+  };
+
+  const loadMore = (group: ClientGroup) => {
+    loadGroupPage(group, groupStates[group.customerId]?.cursor ?? null);
+  };
+
+  const step = (next: PagerState) => {
+    if (next === pager) return;
+    setPager(next);
+    loadPage(next);
+  };
+
+  // Grouping by client reads a per-customer aggregate that only exists for
+  // invoices you raised, so the received side is always the flat list.
+  const grouping: ViewMode = tab.id === "sent" ? viewMode : "flat";
+  const mode = groupingModeFor(grouping);
+  const unpaid = invoices.filter(i => i.status === "sent" || i.status === "overdue").length;
+  const subtitle = tab.id === "received"
+    ? [`Received · ${unpaid} unpaid`, reports.length ? `${reports.length} payment${reports.length === 1 ? "" : "s"} to confirm` : null]
+        .filter(Boolean).join(" · ")
+    : mode.subtitle(pager.index + 1);
+
+  const emptyState = <EmptyState icon={tab.empty.icon as any} title={tab.empty.title} body={tab.empty.body} />;
+  const clientsEmptyState = <EmptyState icon="tram" title="No clients yet" body="Invoice a client and they will appear here with their running total." />;
+
+  const renderBody = () => {
+    if (loading) return <Loader label="Loading invoices..." />;
+    if (error) return <div style={{ padding: "2rem", color: "red" }}>Error: {error}</div>;
+    if (grouping === "flat") {
+      return (
+        <HistoryTable
+          tab={tab}
+          invoices={invoices}
+          selectedInvoiceId={selectedInvoiceId}
+          onSelect={setSelectedInvoiceId}
+          empty={emptyState}
+        />
+      );
+    }
+    if (clientsLoading && clients === null) return <Loader label="Totalling clients..." />;
+    if (clientsError) {
+      return (
+        <div className="group-status-row" style={{ padding: "1.5rem" }}>
+          <span style={{ color: "var(--danger, red)" }}>{clientsError}</span>{" "}
+          <button type="button" className="ghostButton" onClick={loadClients}>Retry</button>
+        </div>
+      );
+    }
+    return (
+      <ClientGroupTable
+        groups={clients ?? []}
+        states={groupStates}
+        expanded={expanded}
+        currency={clientsCurrency}
+        selectedInvoiceId={selectedInvoiceId}
+        onToggle={toggleClient}
+        onSelect={setSelectedInvoiceId}
+        onLoadMore={loadMore}
+        empty={clientsEmptyState}
+      />
+    );
+  };
+
+  const viewToggle = (
+    <GroupingToggle
+      active={grouping}
+      onSelect={(id) => (id === "clients" ? showClients() : setViewMode("flat"))}
+    />
+  );
+
+  const reportsSection = tab.showPaymentReports ? (
+    <>
+      {reviewError && <p role="alert" style={{ color: "var(--text-error)" }}>{reviewError}</p>}
+      <PendingPaymentReports
+        reports={reports}
+        busy={reviewBusy}
+        onReview={(id, action) => void reviewReport(id, action)}
+        onOpen={(invoiceId) => onOpenInvoice?.(invoiceId)}
+      />
+    </>
+  ) : null;
+
+  // An open invoice takes the whole workspace on either side: preview in one
+  // column, payments and activity in the other. The raised side is the owner's
+  // working view — record payments, confirm reports, issue or void — while the
+  // received side can only report what it paid. The list comes back on close.
+  if (selectedInvoiceId) {
+    const received = tab.detailMode === "received";
+    const refresh = () => { loadPage(pager); if (tab.showPaymentReports) loadReports(); onChanged?.(); };
+    return (
+      <div className="page page-padded page-content inbox-page inbox-detail-page">
+        <ViewInvoice
+          key={selectedInvoiceId}
+          invoiceId={selectedInvoiceId}
+          mode={received ? "received" : "owner"}
+          isSidePanel
+          readOnly={received}
+          paymentsAside
+          onBack={() => setSelectedInvoiceId(null)}
+          onEdit={received ? undefined : onEdit}
+          onDeleteSuccess={() => { setSelectedInvoiceId(null); refresh(); }}
+          onStatusChange={refresh}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="page page-padded page-content history-page">
       <header className="header history-header">
         <div>
-          <p className="header-subtitle">Archive · page {currentIndex + 1}</p>
-          <h1 className="header-title">History</h1>
-          <p className="header-lede">Every invoice you've ever created.</p>
+          <p className="header-subtitle">{subtitle}</p>
+          <h1 className="header-title">Invoices</h1>
+          <p className="header-lede">
+            {mode.lede ?? tab.lede}
+          </p>
         </div>
         <div className="header-actions">
-          <button className="secondaryButton" onClick={handlePrev} disabled={currentIndex === 0}>
-            Prev
-          </button>
-          <span className="text-muted text-sm mono">Page {currentIndex + 1}</span>
-          <button className="secondaryButton" onClick={handleNext} disabled={isDone || !nextCursor}>
-            Next
-          </button>
+          {grouping === "flat" && pagerHasPages(pager) && (
+            <ListPager
+              page={pager.index + 1}
+              canPrev={pager.index > 0}
+              canNext={!pager.isDone && Boolean(pager.nextCursor)}
+              onPrev={() => step(pagerBack(pager))}
+              onNext={() => step(pagerForward(pager))}
+              label="Invoices"
+            />
+          )}
+          {tab.id === "sent" && onNewInvoice && (
+            <button className="primaryButton" onClick={onNewInvoice}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              New invoice
+            </button>
+          )}
         </div>
       </header>
 
-      {selectedInvoiceId ? (
-        <div className="split-view history-split-view">
-          <div className="split-panel history-list-panel">
-            <div className="card history-list-card">
-              <div className="table-container history-table-scroll">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Invoice</th>
-                      <th>Client</th>
-                      <th>Date</th>
-                      <th>Amount</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invoices.map((invoice) => (
-                      <tr
-                        key={invoice._id}
-                        className={invoice._id === selectedInvoiceId ? "history-row history-row--selected" : "history-row"}
-                        onClick={() => setSelectedInvoiceId(invoice._id)}
-                        aria-current={invoice._id === selectedInvoiceId ? "true" : undefined}
-                      >
-                        <td className="td-num">{invoice.invoiceNumber}</td>
-                        <td style={{ fontWeight: 500 }}>{invoice.customerName || "Unknown"}</td>
-                        <td className="td-num" style={{ color: "var(--text-secondary)" }}>{invoice.issueDate}</td>
-                        <td className="td-num" style={{ fontWeight: 500 }}>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
-                        <td>
-                          <span className={`status-pill ${invoice.statusClass}`}>
-                            {invoice.statusLabel}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {invoices.length === 0 && (
-                      <tr>
-                        <td colSpan={5} style={{ textAlign: "center", padding: "2rem", color: "var(--text-secondary)" }}>
-                          No invoices found.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-          <div className="split-panel history-detail-panel">
-            <ViewInvoice
-              invoiceId={selectedInvoiceId}
-              onBack={() => setSelectedInvoiceId(null)}
-              onEdit={() => {}}
-              isSidePanel={true}
-              readOnly={true}
-            />
-          </div>
-        </div>
-      ) : (
-        <div className="card history-list-card">
-          <div className="table-container">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Invoice</th>
-                  <th>Client</th>
-                  <th>Date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {invoices.map((invoice) => (
-                  <tr key={invoice._id} className="history-row" onClick={() => setSelectedInvoiceId(invoice._id)}>
-                    <td className="td-num">{invoice.invoiceNumber}</td>
-                    <td style={{ fontWeight: 500 }}>{invoice.customerName || "Unknown"}</td>
-                    <td className="td-num" style={{ color: "var(--text-secondary)" }}>{invoice.issueDate}</td>
-                    <td className="td-num" style={{ fontWeight: 500 }}>{fmtCurrency(invoice.totalCents, invoice.currency)}</td>
-                    <td>
-                      <span className={`status-pill ${invoice.statusClass}`}>
-                        {invoice.statusLabel}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-                {invoices.length === 0 && (
-                  <tr>
-                    <td colSpan={5} style={{ padding: 0 }}>
-                      <EmptyState icon="tram" title="No invoices yet" body="Create your first invoice and it will appear here." />
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {/* Which side of the ledger, and — on the raised side — how it is
+          arranged. Both live on one rule so the sub-control reads as belonging
+          to the tab beside it rather than floating above it. */}
+      <div className="history-ledger-bar">
+        <LedgerToggle active={tab} onSelect={onSelectTab} unpaidCount={tab.id === "received" ? unpaid : 0} />
+        {tab.id === "sent" && viewToggle}
+      </div>
+
+      {grouping === "clients" && clientWarnings.map(warning => (
+        <p key={warning} className="history-warning">{warning}</p>
+      ))}
+
+      {reportsSection}
+      <div className="card history-list-card">
+        <div className="table-container">{renderBody()}</div>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { businessAddresses, validateBusinessAddresses } from "./lib/businessAddresses";
 import { requireUser } from "./lib/auth";
 import { generateConnectCode, formatConnectCode } from "./lib/connectCode";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -62,7 +63,7 @@ export function businessSnapshot(business: Doc<"businesses">) {
   return {
     businessId: business._id,
     fromName: business.name,
-    fromAddress: business.address,
+    fromAddress: businessAddresses(business).billingAddress,
     fromEmail: business.email,
     fromPhone: business.phone,
     fromTaxId: business.taxId,
@@ -85,7 +86,7 @@ async function unusedConnectCode(db: ReaderDb): Promise<string> {
 
 /** Display shape: the stored code formatted, never the raw form. */
 export function presentBusiness(b: Doc<"businesses">) {
-  return { ...b, connectCode: b.connectCode ? formatConnectCode(b.connectCode) : null };
+  return { ...b, ...businessAddresses(b), connectCode: b.connectCode ? formatConnectCode(b.connectCode) : null };
 }
 
 export const list = query({
@@ -119,6 +120,9 @@ export const create = mutation({
   args: {
     name: v.string(),
     address: v.optional(v.string()),
+    billingAddress: v.optional(v.string()),
+    shippingAddress: v.optional(v.string()),
+    shippingSameAsBilling: v.optional(v.boolean()),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     taxId: v.optional(v.string()),
@@ -128,9 +132,13 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const { makeDefault, ...fields } = args;
+    validateBusinessAddresses(fields);
+    const addresses = businessAddresses(fields);
 
     const businessId = await ctx.db.insert("businesses", {
       ...fields,
+      ...addresses,
+      address: addresses.billingAddress,
       userId: user._id,
       connectCode: await unusedConnectCode(ctx.db),
     });
@@ -154,6 +162,9 @@ export const update = mutation({
     businessId: v.id("businesses"),
     name: v.optional(v.string()),
     address: v.optional(v.string()),
+    billingAddress: v.optional(v.string()),
+    shippingAddress: v.optional(v.string()),
+    shippingSameAsBilling: v.optional(v.boolean()),
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     taxId: v.optional(v.string()),
@@ -170,7 +181,26 @@ export const update = mutation({
 
     // Editing a business does NOT touch invoices already issued from it — their
     // From block is snapshotted, so history keeps the details it was issued with.
-    await ctx.db.patch(businessId, updates);
+    validateBusinessAddresses(updates);
+    const billingAddress = updates.billingAddress ?? updates.address ?? businessAddresses(business).billingAddress;
+    const addresses = businessAddresses({ ...business, ...updates, billingAddress });
+    await ctx.db.patch(businessId, { ...updates, ...addresses, address: billingAddress });
+
+    if (updates.billingAddress !== undefined || updates.address !== undefined || updates.shippingAddress !== undefined || updates.shippingSameAsBilling !== undefined) {
+      const [asA, asB] = await Promise.all([
+        ctx.db.query("connections").withIndex("by_user_a", q => q.eq("userAId", user._id)).collect(),
+        ctx.db.query("connections").withIndex("by_user_b", q => q.eq("userBId", user._id)).collect(),
+      ]);
+      for (const connection of [...asA, ...asB]) {
+        if (connection.status !== "active") continue;
+        const customerId = connection.businessAId === businessId ? connection.customerForBId : connection.businessBId === businessId ? connection.customerForAId : null;
+        if (!customerId) continue;
+        const customer = await ctx.db.get(customerId);
+        if (customer?.connectionId === connection._id && customer.linkedBusinessId === businessId) {
+          await ctx.db.patch(customerId, addresses);
+        }
+      }
+    }
   },
 });
 

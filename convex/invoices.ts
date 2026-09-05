@@ -1,15 +1,19 @@
-import { internalMutation, mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { v, type Infer } from "convex/values";
+import { internal } from "./_generated/api";
+import { calculateInvoice, validateInvoiceDates, assertTransition, assertIssuedUnpaid, balanceFor, operationKey } from "./lib/finance";
+import { event, invoicePayments, pendingReportsFor, reportingSnapshot, reportedCash } from "./lib/ledger";
 import type { ExpressionOrValue, FilterBuilder } from "convex/server";
 import type { DataModel, Doc } from "./_generated/dataModel";
 import { requireUser } from "./lib/auth";
+import { assertAccountActive } from "./lib/account";
 import { resolveBusiness, businessSnapshot } from "./businesses";
 import { activeConnectionForCustomer } from "./connections";
 import { nextInvoiceNumber } from "./lib/invoiceNumber";
+import { groupInvoicesByCustomer } from "./lib/customerTotals";
 import {
   invoiceTemplateValidator,
   resolveTemplateId,
-  templateChangeAllowed,
 } from "./lib/invoiceTemplate";
 
 type InvoiceStatus = Doc<"invoices">["status"];
@@ -136,8 +140,27 @@ export const listPaged = query({
   },
 });
 
-export const create = mutation({
-  args: {
+/**
+ * One row per client for the grouped history view. Aggregated over every
+ * invoice rather than the page on screen, because a client total computed from
+ * whichever 20 rows `listPaged` happened to return would be meaningless. The
+ * client's individual invoices are still fetched a page at a time, through
+ * `listPaged` with a customerId, when its row is expanded.
+ */
+export const listCustomerTotals = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    const currency = user.defaultCurrency ?? "USD";
+    const invoices = await ctx.db
+      .query("invoices")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .collect();
+    return { currency, ...groupInvoicesByCustomer(invoices, currency) };
+  },
+});
+
+export const createArgs = {
     customerId: v.id("customers"),
     // Omitted by the AI agent and older API callers; resolveBusiness falls back
     // to the account default rather than each caller inventing one.
@@ -159,9 +182,12 @@ export const create = mutation({
         unitPriceCents: v.number(),
       })
     ),
-  },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
+};
+export type CreateInvoiceArgs = Infer<ReturnType<typeof invoiceArgsValidator>>;
+function invoiceArgsValidator() { return v.object(createArgs); }
+export async function createInvoiceForUser(ctx: MutationCtx, user: Doc<"users">, args: CreateInvoiceArgs) {
+    assertAccountActive(user);
+    validateInvoiceDates(args);
     // Get customer details for snapshot
     const customer = await ctx.db.get(args.customerId);
     if (!customer) throw new Error("Customer not found");
@@ -173,17 +199,7 @@ export const create = mutation({
       ? await assertNumberUnused(ctx, user._id, args.invoiceNumber.trim())
       : await nextInvoiceNumber(ctx.db, user._id);
 
-    // Calculate amounts
-    let subtotalCents = 0;
-    const lineItemsWithAmounts = args.lineItems.map(item => {
-      const amountCents = item.quantity * item.unitPriceCents;
-      subtotalCents += amountCents;
-      return { ...item, amountCents };
-    });
-
-    const taxCents = args.taxCents || 0;
-    const discountCents = args.discountCents || 0;
-    const totalCents = subtotalCents + taxCents - discountCents;
+    const { lineItems: lineItemsWithAmounts, subtotalCents, taxCents, discountCents, totalCents } = calculateInvoice(args);
 
     // Calculate USD equivalent
     let totalCentsUSD: number | undefined;
@@ -241,6 +257,53 @@ export const create = mutation({
       )
     );
 
+    await event(ctx, { _id: invoiceId, userId: user._id }, user._id, "created");
+    return invoiceId;
+}
+export const create = mutation({ args: createArgs, handler: async (ctx, args) => createInvoiceForUser(ctx, await requireUser(ctx), args) });
+
+export const confirmProposal = mutation({
+  args: {
+    operationId: v.string(),
+    proposal: v.object({
+      customerName: v.string(), businessName: v.optional(v.string()),
+      currency: v.string(), issueDate: v.optional(v.string()), dueDate: v.optional(v.string()),
+      taxCents: v.optional(v.number()), discountCents: v.optional(v.number()), note: v.optional(v.string()),
+      lineItems: createArgs.lineItems,
+    }),
+    resolved: v.optional(v.object({ businessId: v.optional(v.id("businesses")), customerId: v.optional(v.id("customers")) })),
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    operationKey(args.operationId);
+    const canonical = (value: any): any => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object"
+      ? Object.fromEntries(Object.entries(value).filter(([,v]) => v !== undefined).sort(([a],[b]) => a.localeCompare(b)).map(([k,v]) => [k, canonical(v)])) : value;
+    const fingerprint = JSON.stringify(canonical({ proposal: args.proposal, resolved: args.resolved }));
+    const existing = await ctx.db.query("invoiceOperations").withIndex("by_user_operation", q => q.eq("userId", user._id).eq("operationId", args.operationId)).unique();
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) throw new Error("Operation ID was already used for a different invoice proposal");
+      return existing.invoiceId;
+    }
+    const { customerName, businessName, ...fields } = args.proposal;
+    if (!customerName.trim() || customerName.length > 200) throw new Error("A customer name is required (maximum 200 characters)");
+    calculateInvoice(fields);
+    validateInvoiceDates(fields);
+    let businessId = args.resolved?.businessId;
+    if (!businessId && businessName) {
+      const matches = (await ctx.db.query("businesses").withIndex("by_user", q => q.eq("userId", user._id)).collect()).filter(b => !b.archived && b.name.toLowerCase() === businessName.trim().toLowerCase());
+      if (matches.length !== 1) throw new Error("Select the sender business before confirming this proposal");
+      businessId = matches[0]._id;
+    }
+    await resolveBusiness(ctx.db, user, businessId);
+    let customerId = args.resolved?.customerId;
+    if (!customerId) {
+      const matches = await ctx.db.query("customers").withIndex("by_user_name", q => q.eq("userId", user._id).eq("name", customerName.trim())).collect();
+      if (matches.length > 1) throw new Error("Select which customer should receive this invoice");
+      customerId = matches[0]?._id ?? await ctx.db.insert("customers", { userId: user._id, name: customerName.trim() });
+    }
+    const invoiceId = await createInvoiceForUser(ctx, user, { ...fields, customerId, businessId, issueDate: fields.issueDate ?? new Date().toISOString().slice(0,10) });
+    await ctx.db.insert("invoiceOperations", { userId: user._id, operationId: args.operationId, fingerprint, invoiceId });
+    await event(ctx, { _id: invoiceId, userId: user._id }, user._id, "ai_proposal_confirmed");
     return invoiceId;
   },
 });
@@ -273,58 +336,21 @@ export const update = mutation({
       throw new Error("Invoice not found or access denied");
     }
 
+    if (invoice.status !== "draft" || invoice.sentAt) throw new Error("Issued invoices are locked. Create a revision to correct this invoice.");
+    validateInvoiceDates(args);
     const customer = await ctx.db.get(args.customerId);
     if (!customer) throw new Error("Customer not found");
     if (customer.userId !== user._id) throw new Error("Access denied to customer");
 
-    // An issued invoice is a record of what was sent, so who it is from and to is
-    // frozen the moment it leaves draft. Previously every save re-read the
-    // customer and rewrote the snapshot, so editing a note on a months-old
-    // invoice silently restated the legal parties.
-    const isDraft = invoice.status === "draft";
-    const identityChanged =
-      args.customerId !== invoice.customerId ||
-      (args.businessId !== undefined && args.businessId !== invoice.businessId);
-
-    if (!isDraft && identityChanged) {
-      throw new Error(
-        "This invoice has already been issued. Its sender and customer cannot be changed — void it and issue a new one."
-      );
-    }
-
-    // The look is part of the record too. Omitting or restating is fine.
-    if (!templateChangeAllowed(invoice.status, invoice.template, args.template)) {
-      throw new Error(
-        "This invoice has already been issued. Its template cannot be changed — void it and issue a new one."
-      );
-    }
-
-    // A delivered invoice cannot be re-addressed: the recipient's Inbox would
-    // show an invoice that now names someone else.
-    if (invoice.sentAt && args.customerId !== invoice.customerId) {
-      throw new Error("This invoice has been sent to a connected business and can't be re-addressed. Void it and issue a new one.");
-    }
-
-    // Drafts re-snapshot (nothing has been sent yet); issued invoices keep the
-    // snapshot they were issued with, whole.
-    const identitySnapshot = isDraft
-      ? {
-          customerId: args.customerId,
-          customerName: customer.name,
-          customerEmail: customer.email,
-          customerPhone: customer.phone,
-          customerAddress: customer.billingAddress,
-          shippingAddress: customer.shippingAddress,
-          customerTaxId: customer.taxId,
-          customerGst: customer.gstNumber,
-          showBillingAddress: customer.showBillingAddress ?? true,
-          showShippingAddress: customer.showShippingAddress ?? true,
-          customerMessage: customer.message,
-          ...businessSnapshot(
-            await resolveBusiness(ctx.db, user, args.businessId ?? invoice.businessId ?? undefined)
-          ),
-        }
-      : {};
+    // Only unissued drafts reach this mutation; refresh the party snapshot.
+    const identitySnapshot = {
+      customerId: args.customerId, customerName: customer.name, customerEmail: customer.email,
+      customerPhone: customer.phone, customerAddress: customer.billingAddress,
+      shippingAddress: customer.shippingAddress, customerTaxId: customer.taxId, customerGst: customer.gstNumber,
+      showBillingAddress: customer.showBillingAddress ?? true, showShippingAddress: customer.showShippingAddress ?? true,
+      customerMessage: customer.message,
+      ...businessSnapshot(await resolveBusiness(ctx.db, user, args.businessId ?? invoice.businessId)),
+    };
 
     // Editing the number is allowed, but it must stay unique. Comparing against
     // the invoice's current value first means saving without changing it does
@@ -335,17 +361,7 @@ export const update = mutation({
       await assertNumberUnused(ctx, user._id, invoiceNumber);
     }
 
-    // Calculate amounts
-    let subtotalCents = 0;
-    const lineItemsWithAmounts = args.lineItems.map(item => {
-      const amountCents = item.quantity * item.unitPriceCents;
-      subtotalCents += amountCents;
-      return { ...item, amountCents };
-    });
-
-    const taxCents = args.taxCents || 0;
-    const discountCents = args.discountCents || 0;
-    const totalCents = subtotalCents + taxCents - discountCents;
+    const { lineItems: lineItemsWithAmounts, subtotalCents, taxCents, discountCents, totalCents } = calculateInvoice({ ...args, taxCents: args.taxCents ?? invoice.taxCents, discountCents: args.discountCents ?? invoice.discountCents });
 
     // Calculate USD equivalent
     let totalCentsUSD: number | undefined;
@@ -362,7 +378,6 @@ export const update = mutation({
     }
 
     await ctx.db.patch(args.invoiceId, {
-      // Empty for an issued invoice: the identity it was issued with stands.
       ...identitySnapshot,
 
       invoiceNumber,
@@ -396,6 +411,7 @@ export const update = mutation({
         })
       )
     );
+    await event(ctx, invoice, user._id, "edited");
   },
 });
 
@@ -416,30 +432,21 @@ export const updateStatus = mutation({
     if (!invoice || invoice.userId !== user._id) {
       throw new Error("Invoice not found or access denied");
     }
-    if (args.status === "paid") {
-      const payments = await ctx.db
-        .query("payments")
-        .withIndex("by_invoice", (q) => q.eq("invoiceId", args.invoiceId))
-        .collect();
-      const paidTotal = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
-      const remainingCents = Math.max(invoice.totalCents - paidTotal, 0);
-      if (remainingCents > 0) {
-        // Marking an invoice paid without a matching payment still needs to
-        // reconcile, because revenue reporting is payment-derived. Tagging the
-        // row makes it auditable: reporting can separate real received cash from
-        // balancing entries, which it could not when this was written with no
-        // method or reference at all.
-        await ctx.db.insert("payments", {
-          userId: invoice.userId,
-          invoiceId: args.invoiceId,
-          amountCents: remainingCents,
-          paidAt: new Date().toISOString(),
-          method: MANUAL_ADJUSTMENT_METHOD,
-          reference: "Balancing entry: invoice marked paid with no recorded payment",
-        });
-      }
+    assertTransition(invoice.status, args.status, invoice.dueDate);
+    if (invoice.status === args.status) return;
+    const payments = await invoicePayments(ctx, invoice._id);
+    if (args.status === "void" && payments.length) throw new Error("An invoice with settlements cannot be voided. Its payment history must be retained.");
+    let snapshot = {};
+    if (args.status === "sent") {
+      const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
+      const totals = calculateInvoice({ ...invoice, lineItems: items });
+      validateInvoiceDates(invoice);
+      if (totals.totalCents !== invoice.totalCents) throw new Error("Invoice totals do not match its line items");
+      snapshot = await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", invoice.totalCents);
     }
-    await ctx.db.patch(args.invoiceId, { status: args.status });
+    await ctx.db.patch(args.invoiceId, { status: args.status, ...snapshot });
+    await event(ctx, invoice, user._id, args.status === "sent" ? "issued" : args.status);
+
   },
 });
 
@@ -453,6 +460,8 @@ export const remove = mutation({
     if (!invoice || invoice.userId !== user._id) {
       throw new Error("Invoice not found or access denied");
     }
+    if (invoice.status !== "draft" || invoice.sentAt) throw new Error("Only unissued drafts can be deleted");
+    if (invoice.revisedFromId) throw new Error("A revision is linked to an issued invoice. Void the revision instead of deleting its history.");
     const [lineItems, payments] = await Promise.all([
       ctx.db
         .query("invoiceLineItems")
@@ -483,6 +492,8 @@ export const remove = mutation({
     }
 
     await Promise.all(lineItems.map((item) => ctx.db.delete(item._id)));
+    const events = await ctx.db.query("invoiceEvents").withIndex("by_invoice", q => q.eq("invoiceId", args.invoiceId)).collect();
+    await Promise.all(events.map(e => ctx.db.delete(e._id)));
     await ctx.db.delete(args.invoiceId);
   },
 });
@@ -496,33 +507,16 @@ export const remove = mutation({
  * Only `sent` is swept: a `draft` has not been issued, so it cannot be late.
  */
 export const markOverdue = internalMutation({
-  args: {},
-  handler: async (ctx) => {
-    const today = new Date().toISOString().split("T")[0];
-    let transitioned = 0;
-
-    for (const status of ["sent"] as const) {
-      // Strictly less than today: an invoice due today is not yet overdue.
-      const candidates = await ctx.db
-        .query("invoices")
-        .withIndex("by_status_dueDate", (q) =>
-          q.eq("status", status).lt("dueDate", today)
-        )
-        .collect();
-
-      for (const invoice of candidates) {
-        // Documents with a missing dueDate sort below every real value, so the
-        // range above includes them. An invoice with no due date is never
-        // overdue, so it must be skipped explicitly.
-        if (!invoice.dueDate) continue;
-
-        await ctx.db.patch(invoice._id, { status: "overdue" });
-        transitioned += 1;
-      }
+  args: { cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const batch = await ctx.db.query("invoices").withIndex("by_status_dueDate", q => q.eq("status", "sent").gt("dueDate", "") .lt("dueDate", today)).paginate({ cursor: args.cursor ?? null, numItems: 100 });
+    for (const invoice of batch.page) {
+      await ctx.db.patch(invoice._id, { status: "overdue" });
+      await event(ctx, invoice, undefined, "overdue");
     }
-
-    console.log(`markOverdue: transitioned ${transitioned} invoice(s)`);
-    return { transitioned };
+    if (!batch.isDone) await ctx.scheduler.runAfter(0, internal.invoices.markOverdue, { cursor: batch.continueCursor });
+    return { transitioned: batch.page.length };
   },
 });
 
@@ -548,129 +542,53 @@ export const getDashboardKpis = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const userCurrency = user.defaultCurrency || "USD";
-
-    const rates = await ctx.db.query("rates").collect();
-    const rateMap = new Map(rates.map((r) => [r.currency, r.rate]));
-    const getRate = (curr: string) => (curr === "USD" ? 1 : rateMap.get(curr) || 0);
-    const userRate = getRate(userCurrency);
-
-    type InvoiceDoc = Doc<"invoices">;
-    const toUSD = (inv: InvoiceDoc) => {
-      if (inv.totalCentsUSD) return inv.totalCentsUSD;
-      const r = getRate(inv.currency);
-      return r > 0 ? inv.totalCents / r : 0;
-    };
-    const convert = (centsUSD: number) => Math.round(centsUSD * userRate);
-    const sum = (docs: InvoiceDoc[]) =>
-      docs.reduce((total, inv) => total + toUSD(inv), 0);
-
-    // Month boundaries as YYYY-MM-DD, matching the stored issueDate format.
-    // Comparing strings rather than parsing to Date also removes the previous
-    // implementation's dependence on the server's local timezone.
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const firstOfMonth = (offset: number) => {
-      const d = new Date(
-        Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1)
-      );
-      return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-01`;
-    };
-    const prevStart = firstOfMonth(-1);
-    const curStart = firstOfMonth(0);
-    const nextStart = firstOfMonth(1);
-
-    // Three bounded index reads replace one unbounded `.collect()` of every
-    // invoice the user has ever had:
-    //   - receivables touch only the two unpaid statuses
-    //   - lifetime revenue touches only paid invoices
-    //   - trends touch only the two months they report on
-    const byStatus = (status: InvoiceStatus) =>
-      ctx.db
-        .query("invoices")
-        .withIndex("by_user_status", (q) =>
-          q.eq("userId", user._id).eq("status", status)
-        )
-        .collect();
-
-    const [sent, overdue, paid, recentTwoMonths] = await Promise.all([
-      byStatus("sent"),
-      byStatus("overdue"),
-      byStatus("paid"),
-      ctx.db
-        .query("invoices")
-        .withIndex("by_user_issueDate", (q) =>
-          q.eq("userId", user._id).gte("issueDate", prevStart).lt("issueDate", nextStart)
-        )
-        .collect(),
-    ]);
-
-    const inMonth = (docs: InvoiceDoc[], start: string, end: string) =>
-      docs.filter(
-        (inv) => inv.issueDate && inv.issueDate >= start && inv.issueDate < end
-      );
-
-    const receivables = [...sent, ...overdue];
-
-    const outstandingAmountUSD = sum(receivables);
-    const overdueAmountUSD = sum(overdue);
-    const dueAmountCentsUSD = sum(sent);
-    const totalRevenueUSD = sum(paid);
-
-    const monthSum = (statuses: readonly InvoiceStatus[], start: string, end: string) =>
-      sum(
-        inMonth(recentTwoMonths, start, end).filter((inv) =>
-          statuses.includes(inv.status)
-        )
-      );
-
-    const formatTrend = (current: number, previous: number) => {
-      if (previous === 0) {
-        return current === 0 ? "+0%" : "+100%";
+    const currency = user.defaultCurrency ?? "USD";
+    const [sent, late] = await Promise.all(RECEIVABLE_STATUSES.map(status => ctx.db.query("invoices").withIndex("by_user_status", q => q.eq("userId", user._id).eq("status", status)).collect()));
+    const invoices = [...sent, ...late];
+    const payments = await ctx.db.query("payments").withIndex("by_user", q => q.eq("userId", user._id)).collect();
+    const invoiceMap = new Map(invoices.map(i => [i._id, i]));
+    for (const payment of payments) {
+      if (!payment.currency && !invoiceMap.has(payment.invoiceId)) {
+        const invoice = await ctx.db.get(payment.invoiceId);
+        if (invoice) invoiceMap.set(invoice._id, invoice);
       }
-      const percent = Math.round(((current - previous) / previous) * 100);
-      return `${percent >= 0 ? "+" : ""}${percent}%`;
-    };
-
-    const currentOutstandingUSD = monthSum(RECEIVABLE_STATUSES, curStart, nextStart);
-    const previousOutstandingUSD = monthSum(RECEIVABLE_STATUSES, prevStart, curStart);
-    const currentDueUSD = monthSum(["sent"], curStart, nextStart);
-    const previousDueUSD = monthSum(["sent"], prevStart, curStart);
-    const currentOverdueUSD = monthSum(["overdue"], curStart, nextStart);
-    const previousOverdueUSD = monthSum(["overdue"], prevStart, curStart);
-    const currentPaidUSD = monthSum(["paid"], curStart, nextStart);
-    const previousPaidUSD = monthSum(["paid"], prevStart, curStart);
-
+    }
+    const paymentMap = new Map<string, Doc<"payments">[]>();
+    payments.forEach(p => paymentMap.set(p.invoiceId, [...(paymentMap.get(p.invoiceId) ?? []), p]));
+    const warnings = new Set<string>();
+    const now = new Date();
+    const current = now.toISOString().slice(0, 7);
+    const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()-1, 1)).toISOString().slice(0, 7);
+    let outstanding = 0, overdue = 0, due = 0, allCash = 0, currentCash = 0, previousCash = 0;
+    for (const invoice of invoices) {
+      if (!RECEIVABLE_STATUSES.includes(invoice.status as any)) continue;
+      const remaining = balanceFor(invoice.totalCents, paymentMap.get(invoice._id) ?? []).remainingCents;
+      let amount: number | null = null;
+      if (invoice.currency === currency) amount = remaining;
+      else if (invoice.reportingCurrency === currency && invoice.reportingRate !== undefined) amount = Math.round(remaining * invoice.reportingRate);
+      if (amount === null) { warnings.add("Some receivables have no saved exchange rate for this reporting currency; totals exclude those amounts."); continue; }
+      outstanding += amount;
+      if (invoice.status === "overdue" || (invoice.dueDate && invoice.dueDate < now.toISOString().slice(0,10))) overdue += amount;
+      else due += amount;
+    }
+    for (const payment of payments) {
+      if (payment.method === "manual_adjustment" || payment.method === "recipient_confirmed") warnings.add("Legacy unverified payment declarations are excluded from cash totals.");
+      const amount = reportedCash(payment, invoiceMap.get(payment.invoiceId), currency);
+      if (amount === null) { warnings.add("Some historical payments have no saved exchange rate for this reporting currency; cash totals exclude those amounts."); continue; }
+      allCash += amount;
+      if (payment.paidAt.slice(0,7) === current) currentCash += amount;
+      if (payment.paidAt.slice(0,7) === previous) previousCash += amount;
+    }
+    const trend = previousCash ? Math.round((currentCash-previousCash)/previousCash*100) : currentCash ? 100 : 0;
     return {
-      totals: {
-        totalRevenue: convert(totalRevenueUSD),
-        outstandingAmount: convert(outstandingAmountUSD),
-        overdueAmount: convert(overdueAmountUSD),
-        dueAmountCents: convert(dueAmountCentsUSD),
-      },
+      currency, reportingWarnings: [...warnings],
+      totals: { totalRevenue: allCash, outstandingAmount: outstanding, overdueAmount: overdue, dueAmountCents: due },
       kpisByType: {
-        kpi_total_outstanding: {
-          label: "Total Outstanding",
-          valueCents: convert(currentOutstandingUSD),
-          trend: formatTrend(currentOutstandingUSD, previousOutstandingUSD),
-        },
-        kpi_due: {
-          label: "Due Soon",
-          valueCents: convert(currentDueUSD),
-          trend: formatTrend(currentDueUSD, previousDueUSD),
-        },
-        kpi_overdue: {
-          label: "Overdue",
-          valueCents: convert(currentOverdueUSD),
-          trend: formatTrend(currentOverdueUSD, previousOverdueUSD),
-        },
-        kpi_paid: {
-          label: "Paid This Month",
-          valueCents: convert(currentPaidUSD),
-          trend: formatTrend(currentPaidUSD, previousPaidUSD),
-        },
+        kpi_total_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
+        kpi_due: { label: "Not Yet Overdue", valueCents: due, trend: "Current balance" },
+        kpi_overdue: { label: "Overdue", valueCents: overdue, trend: "Current balance" },
+        kpi_paid: { label: "Cash Received This Month", valueCents: currentCash, trend: (trend >= 0 ? "+" : "") + trend + "%" },
       },
-      currency: userCurrency,
     };
   },
 });
@@ -700,13 +618,20 @@ export const send = mutation({
       return { sentAt: invoice.sentAt, recipientBusinessName: recipientBusiness.name };
     }
     const sentAt = new Date().toISOString();
+    const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
+    const totals = calculateInvoice({ ...invoice, lineItems: items });
+    validateInvoiceDates(invoice);
+    if (totals.totalCents !== invoice.totalCents) throw new Error("Invoice totals do not match its line items");
+    const snapshot = invoice.status === "draft" ? await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", invoice.totalCents) : {};
     await ctx.db.patch(args.invoiceId, {
+      ...snapshot,
       status: invoice.status === "draft" ? "sent" : invoice.status,
       sentToUserId: recipientBusiness.userId,
       sentToBusinessId: recipientBusiness._id,
       sentViaConnectionId: connection._id,
       sentAt,
     });
+    await event(ctx, invoice, user._id, "sent", "Delivered to connected business");
     return { sentAt, recipientBusinessName: recipientBusiness.name };
   },
 });
@@ -738,11 +663,15 @@ export const getReceived = query({
   },
 });
 
+/**
+ * Inbox badge: unpaid invoices received plus payment reports awaiting this
+ * issuer's confirmation, since both land in the Inbox and both need action.
+ */
 export const receivedUnpaidCount = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    let count = 0;
+    let count = (await pendingReportsFor(ctx, user._id)).length;
     for (const status of RECEIVABLE_STATUSES) {
       const rows = await ctx.db
         .query("invoices")
@@ -761,33 +690,31 @@ export const receivedUnpaidCount = query({
  */
 export const markPaidByRecipient = mutation({
   args: { invoiceId: v.id("invoices") },
+  handler: async () => { throw new Error("Report a payment with its cash and withholding amounts. The issuer must confirm receipt."); },
+});
+
+export const revise = mutation({
+  args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.sentToUserId !== user._id) {
-      throw new Error("Invoice not found or access denied");
+    if (!invoice || invoice.userId !== user._id) throw new Error("Invoice not found or access denied");
+    if (invoice.revisedToId) {
+      if (!await ctx.db.get(invoice.revisedToId)) throw new Error("The replacement draft no longer exists; this invoice's revision history must be retained.");
+      return { invoiceId: invoice.revisedToId };
     }
-    if (invoice.status === "paid") return;
-    if (invoice.status !== "sent" && invoice.status !== "overdue") {
-      throw new Error("Only an issued, unpaid invoice can be marked paid.");
-    }
-    const payments = await ctx.db
-      .query("payments")
-      .withIndex("by_invoice", (q) => q.eq("invoiceId", args.invoiceId))
-      .collect();
-    const paidTotal = payments.reduce((sum, p) => sum + p.amountCents, 0);
-    const remainingCents = Math.max(invoice.totalCents - paidTotal, 0);
-    const myBusiness = invoice.sentToBusinessId ? await ctx.db.get(invoice.sentToBusinessId) : null;
-    if (remainingCents > 0) {
-      await ctx.db.insert("payments", {
-        userId: invoice.userId,
-        invoiceId: args.invoiceId,
-        amountCents: remainingCents,
-        paidAt: new Date().toISOString(),
-        method: RECIPIENT_CONFIRMED_METHOD,
-        reference: `Confirmed paid by ${myBusiness?.name ?? "the recipient"}`,
-      });
-    }
-    await ctx.db.patch(args.invoiceId, { status: "paid" });
+    assertIssuedUnpaid(invoice.status);
+    if ((await invoicePayments(ctx, invoice._id)).length) throw new Error("Cannot replace an invoice with settlements");
+    const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
+    const invoiceId = await createInvoiceForUser(ctx, user, {
+      customerId: invoice.customerId, businessId: invoice.businessId, currency: invoice.currency,
+      issueDate: invoice.issueDate, dueDate: invoice.dueDate, taxCents: invoice.taxCents, discountCents: invoice.discountCents,
+      note: invoice.note, template: invoice.template,
+      lineItems: items.map(({description, quantity, unitPriceCents}) => ({description, quantity, unitPriceCents})),
+    });
+    await ctx.db.patch(invoiceId, { revisedFromId: invoice._id });
+    await ctx.db.patch(invoice._id, { status: "void", revisedToId: invoiceId });
+    await event(ctx, invoice, user._id, "revised", "Voided and replaced with a linked draft");
+    return { invoiceId };
   },
 });

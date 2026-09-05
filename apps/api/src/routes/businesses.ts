@@ -11,6 +11,9 @@ const router = Router();
 const createBusinessSchema = z.object({
   name: z.string().min(1).max(120),
   address: z.string().max(400).optional(),
+  billingAddress: z.string().max(400).optional(),
+  shippingAddress: z.string().max(400).optional(),
+  shippingSameAsBilling: z.boolean().optional(),
   email: z.string().max(160).optional(),
   phone: z.string().max(40).optional(),
   taxId: z.string().max(60).optional(),

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { BusinessForm } from "./BusinessModal";
 import { CustomerForm } from "./AddCustomerModal";
+import { usersApi } from "./lib/api";
 import type { OnboardingStep } from "./lib/onboarding";
 
 const STEP_LABEL: Record<OnboardingStep, string> = {
@@ -19,15 +20,17 @@ const STEP_COPY: Record<OnboardingStep, { eyebrow: string; title: string; body: 
     eyebrow: "Bill to",
     title: "Add your first customer",
     body:
-      "The assistant drafts invoices against your customers. Add one now so a request like “Bill Acme 12 hours at $95” has someone to bill.",
+      "The assistant drafts invoices against your customers. Add one now so a request like “Bill Acme 12 hours at $95” has someone to bill, or skip and add customers later from the Customers page.",
   },
 };
 
 /**
  * First-run wizard shown over the dashboard until the account can actually
- * issue an invoice: a sender business and at least one customer. It cannot be
- * dismissed, because every path to an invoice (form or assistant) fails
- * without these. See lib/onboarding.ts for when it appears.
+ * issue an invoice: a sender business and at least one customer. The business
+ * step cannot be dismissed, because every path to an invoice (form or
+ * assistant) fails without one. The customer step can be skipped; the skip is
+ * saved on the account so the wizard does not return on the next load. See
+ * lib/onboarding.ts for when it appears.
  */
 export function Onboarding({
   steps,
@@ -44,6 +47,18 @@ export function Onboarding({
   const advance = () => {
     if (isLast) onComplete();
     else setIndex(index + 1);
+  };
+  const [skipping, setSkipping] = useState(false);
+  const skipCustomer = async () => {
+    setSkipping(true);
+    try {
+      await usersApi.updateSettings({ onboardingCustomerSkipped: true });
+    } catch {
+      // Worst case the wizard asks again next load; do not trap the user here.
+    } finally {
+      setSkipping(false);
+    }
+    advance();
   };
   const copy = STEP_COPY[step];
 
@@ -80,6 +95,8 @@ export function Onboarding({
           <CustomerForm
             key="customer"
             onSuccess={advance}
+            onCancel={skipping ? undefined : skipCustomer}
+            cancelLabel="Skip for now"
             submitLabel={isLast ? "Add customer and finish" : "Add customer and continue"}
           />
         )}

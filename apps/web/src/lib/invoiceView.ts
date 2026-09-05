@@ -1,4 +1,5 @@
 import { businessLines, senderFor, type Business } from "./business";
+import { roundedProduct } from "../../../../convex/lib/finance";
 
 export interface InvoiceViewParty {
   heading: string;
@@ -63,7 +64,8 @@ export function formatMoney(cents: number, symbol: string): string {
 /** Cents for one line, whichever shape it arrived in. */
 function unitCents(item: any): number {
   if (typeof item.unitPriceCents === "number") return item.unitPriceCents;
-  return Math.round((item.unitPrice || 0) * 100);
+  const price = item.unitPrice || 0;
+  return Number.isFinite(price) && price >= 0 ? roundedProduct(price, 100) : 0;
 }
 
 /**
@@ -127,9 +129,9 @@ export function buildInvoiceView(input: BuildInvoiceViewInput): InvoiceView {
   const items: any[] = invoice?.lineItems ?? [];
   let subtotalCents = 0;
   const lines: InvoiceViewLine[] = items.map((item) => {
-    const quantity = item.quantity || 0;
+    const quantity = Number.isFinite(item.quantity) && item.quantity >= 0 ? item.quantity : 0;
     const unit = unitCents(item);
-    const amount = quantity * unit;
+    const amount = Number.isSafeInteger(item.amountCents) && item.amountCents >= 0 ? item.amountCents : roundedProduct(quantity, unit);
     subtotalCents += amount;
     const description = (item.description ?? "").trim();
     return {

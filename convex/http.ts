@@ -2,6 +2,7 @@ import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
 import { httpAction } from "./_generated/server";
 import { verifySvixSignature } from "./lib/svix";
+import { parseClerkProfile } from "./lib/clerkProfile";
 
 const http = httpRouter();
 
@@ -41,11 +42,7 @@ http.route({
       switch (type) {
         case "user.created":
         case "user.updated":
-          await ctx.runMutation(internal.users.upsertFromClerk, {
-            clerkUserId: data.id,
-            name: `${data.first_name ?? ""} ${data.last_name ?? ""}`.trim(),
-            email: data.email_addresses?.[0]?.email_address || "",
-          });
+          await ctx.runMutation(internal.users.upsertFromClerk, parseClerkProfile(data, data.id));
           break;
         case "user.deleted":
           await ctx.runMutation(internal.users.deleteFromClerk, {

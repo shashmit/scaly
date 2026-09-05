@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { ACCOUNT_DELETED, isDeletedAccountError } from "../../../../convex/lib/account";
 
 export class ApiError extends Error {
   constructor(
@@ -17,6 +18,11 @@ export function errorHandler(
   res: Response,
   next: NextFunction
 ) {
+  // A deletion racing an already-authenticated request still returns a clear
+  // forbidden response, without exposing the Convex request/stack wrapper.
+  if (isDeletedAccountError(err)) {
+    return res.status(403).json({ error: "This account has been deleted.", details: { code: ACCOUNT_DELETED } });
+  }
   console.error("API Error:", err);
 
   if (err instanceof ApiError) {

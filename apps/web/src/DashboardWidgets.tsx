@@ -2,6 +2,9 @@ import { EmptyState } from "./components/EmptyState";
 
 export type WidgetType = "kpi_outstanding" | "kpi_due" | "kpi_overdue" | "kpi_paid" | "kpi_month_revenue" | "kpi_transactions" | "kpi_avg_transaction" | "kpi_forecast_next" | "recent_invoices" | "revenue_trend";
 
+/** What a new account sees: the three numbers that matter most, then the list. */
+export const DEFAULT_DASHBOARD_LAYOUT: WidgetType[] = ["kpi_overdue", "kpi_outstanding", "kpi_paid", "recent_invoices"];
+
 export const WIDGET_LABELS: Record<WidgetType, string> = {
   kpi_outstanding: "Outstanding Amount",
   kpi_due: "Due Amount",
@@ -27,7 +30,8 @@ export interface WidgetProps {
   selectedInvoices: string[];
   toggleSelection: (id: string) => void;
   toggleSelectAll: () => void;
-  onNewInvoice: () => void;
+  /** Used only by the empty state; the header's New invoice button lives in the section head. */
+  onNewInvoice?: () => void;
   onDownloadSelected: () => Promise<void>;
   onViewInvoice: (id: string) => void;
   onEditInvoice: (id: string) => void;
@@ -111,15 +115,6 @@ export function RecentInvoicesWidget({ invoices, selectedInvoices = [], toggleSe
               Download ({selectedInvoices.length})
             </button>
           ) : null}
-          {onNewInvoice && (
-            <button className="primaryButton" onClick={onNewInvoice}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              New invoice
-            </button>
-          )}
         </div>
       </div>
 

@@ -26,8 +26,10 @@ type CustomerFormValues = z.infer<typeof customerSchema>;
 interface CustomerFormProps {
   /** Called with the saved customer (including its id) once the request succeeds. */
   onSuccess: (customer: any) => void;
-  /** Omit to hide the Cancel button, as the onboarding wizard does. */
+  /** Omit to hide the secondary button entirely. */
   onCancel?: () => void;
+  /** Text for the secondary button; the onboarding wizard uses it as "Skip for now". */
+  cancelLabel?: string;
   customer?: any;
   submitLabel?: string;
 }
@@ -42,7 +44,7 @@ interface AddCustomerModalProps {
  * The customer form on its own, shared by the modal and the onboarding wizard
  * so the two never drift apart on fields or validation.
  */
-export function CustomerForm({ onSuccess, onCancel, customer, submitLabel }: CustomerFormProps) {
+export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submitLabel }: CustomerFormProps) {
   const [loading, setLoading] = useState(false);
   const { showLoading, updateToast, showAlert } = useFeedback();
   const { register, handleSubmit, formState: { errors } } = useForm<CustomerFormValues>({
@@ -175,7 +177,7 @@ export function CustomerForm({ onSuccess, onCancel, customer, submitLabel }: Cus
           style={{ resize: 'vertical' }}
           placeholder="PO number, attention line, delivery instructions..."
         />
-        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+        <span className="field-hint">
           Printed under Bill To on this customer's invoices.
         </span>
       </div>
@@ -183,15 +185,16 @@ export function CustomerForm({ onSuccess, onCancel, customer, submitLabel }: Cus
       <div style={{ marginBottom: '1.5rem' }}>
          <label className="field-label">Currency</label>
          <select {...register("currency")} className="field-input">
-           <option value="">Select Currency</option>
+           <option value="">Account default</option>
            {CURRENCIES.map(c => (
-             <option key={c.code} value={c.code}>{c.code} - {c.name}</option>
+             <option key={c.code} value={c.code}>{c.symbol} {c.code} · {c.name}</option>
            ))}
          </select>
+         <span className="field-hint">Invoices for this customer use this currency instead of your default.</span>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
-        {onCancel && <button type="button" onClick={onCancel} className="ghostButton">Cancel</button>}
+        {onCancel && <button type="button" onClick={onCancel} className="ghostButton">{cancelLabel ?? "Cancel"}</button>}
         <button type="submit" disabled={loading} className="primaryButton">
           {loading ? 'Saving...' : submitLabel ?? 'Save customer'}
         </button>

@@ -21,3 +21,10 @@ test("renders customer actions with the customer table and no search field", () 
   expect(connectIndex).toBeGreaterThan(tabsIndex);
   expect(addCustomerIndex).toBeGreaterThan(tabsIndex);
 });
+
+test("a short customer list carries no pager", () => {
+  const html = renderToStaticMarkup(
+    createElement(FeedbackProvider, null, createElement(Customers)),
+  );
+  expect(html).not.toContain("list-pager");
+});

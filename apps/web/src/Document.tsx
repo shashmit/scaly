@@ -278,7 +278,7 @@ export function Document() {
             <p>
               <strong>Analytics</strong> is the same numbers with room to breathe: a
               12-month revenue curve and a month-by-month breakdown.{" "}
-              <strong>History</strong> is every invoice you've ever sent, paged.
+              <strong>Invoices</strong> is every invoice you've ever sent, paged.
             </p>
             <Callout tone="info" title="Revenue follows payments, not invoices">
               Issuing an invoice doesn't move revenue. Recording a payment does. That's
@@ -372,8 +372,8 @@ export function Document() {
           <Section id="settings" eyebrow="Preferences" title="Settings">
             <p>
               <strong>Account</strong> shows who you're signed in as.{" "}
-              <strong>Manage account</strong> opens your profile for name, email and
-              password; <strong>Sign out</strong> returns you to the landing page.
+              Edit your name with <strong>Save profile</strong>; your
+              verified email is read-only. <strong>Sign out</strong> returns you to the landing page.
             </p>
             <p>
               <strong>Defaults</strong> holds your default currency — used for new
@@ -394,7 +394,7 @@ export function Document() {
                 ["See invoices sent to me", "Inbox"],
                 ["Set up a retainer", "New invoice → Repeat this invoice"],
                 ["Check what's overdue", "Dashboard → Overdue tile"],
-                ["Find an old invoice", "History"],
+                ["Find an old invoice", "Invoices"],
                 ["Change currency or theme", "Settings → Defaults"],
               ]}
             />

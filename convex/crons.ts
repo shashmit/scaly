@@ -6,7 +6,8 @@ const crons = cronJobs();
 crons.daily(
   "process-recurring-invoices",
   { hourUTC: 0, minuteUTC: 0 }, // Run at midnight UTC
-  internal.recurring.processRecurring
+  internal.recurring.processRecurring,
+  {}
 );
 
 crons.daily(
@@ -20,7 +21,8 @@ crons.daily(
 crons.daily(
   "mark-overdue-invoices",
   { hourUTC: 2, minuteUTC: 0 },
-  internal.invoices.markOverdue
+  internal.invoices.markOverdue,
+  {}
 );
 
 export default crons;

@@ -11,7 +11,8 @@
  * the `businesses` table (see convex/migrations.ts) and an account without one
  * cannot invoice at all. The customer step only applies to accounts that have
  * never issued an invoice, so a user who later deletes every customer is not
- * forced back through the wizard.
+ * forced back through the wizard. It can also be skipped; the skip is stored on
+ * the user record so it holds across reloads and devices.
  */
 export type OnboardingStep = "business" | "customer";
 
@@ -19,10 +20,12 @@ export function onboardingStepsNeeded(input: {
   businesses: Array<{ archived?: boolean }>;
   customers: unknown[];
   invoices: unknown[];
+  user?: { onboardingCustomerSkipped?: boolean } | null;
 }): OnboardingStep[] {
   const steps: OnboardingStep[] = [];
   if (!input.businesses.some((b) => !b.archived)) steps.push("business");
-  if (input.invoices.length === 0 && input.customers.length === 0) {
+  const skipped = input.user?.onboardingCustomerSkipped === true;
+  if (!skipped && input.invoices.length === 0 && input.customers.length === 0) {
     steps.push("customer");
   }
   return steps;

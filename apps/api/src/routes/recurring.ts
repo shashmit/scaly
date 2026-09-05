@@ -5,6 +5,7 @@ import { UserRequest } from "../middleware/validateUserContext";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { INVOICE_TEMPLATE_IDS } from "../../../../convex/lib/invoiceTemplate";
+import { dateOnly, SUPPORTED_CURRENCIES } from "../../../../convex/lib/finance";
 
 const router = Router();
 
@@ -14,7 +15,7 @@ const router = Router();
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
-  .refine((value) => !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime()), {
+  .refine((value) => { try { dateOnly(value); return true; } catch { return false; } }, {
     message: "Not a valid calendar date",
   });
 
@@ -27,7 +28,9 @@ const createRecurringSchema = z.object({
   // Was `z.string().default("USD")` — an unvalidated currency reaches getRate(),
   // which returns 0 for anything it cannot find, silently zeroing the invoice in
   // every dashboard total.
-  currency: z.string().length(3).default("USD"),
+  currency: z.enum(SUPPORTED_CURRENCIES).default("USD"),
+  taxCents: z.number().int().nonnegative().optional(),
+  discountCents: z.number().int().nonnegative().optional(),
   lineItems: z.array(z.object({
     description: z.string().min(1),
     quantity: z.number().positive(),

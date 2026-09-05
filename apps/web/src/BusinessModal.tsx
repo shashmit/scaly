@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { businessesApi } from "./lib/api";
 import { invalidateBusinesses, type Business } from "./lib/business";
 import { useFeedback } from "./components/Feedback";
@@ -24,6 +24,8 @@ interface BusinessModalProps {
  */
 export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: BusinessFormProps) {
   const isEdit = !!business?._id;
+  const addressId = useId();
+  const [shippingSameAsBilling, setShippingSameAsBilling] = useState(business?.shippingSameAsBilling ?? !business);
   const [loading, setLoading] = useState(false);
   const { showLoading, updateToast } = useFeedback();
   const [values, setValues] = useState({
@@ -31,7 +33,8 @@ export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: Bus
     email: business?.email ?? "",
     phone: business?.phone ?? "",
     taxId: business?.taxId ?? "",
-    address: business?.address ?? "",
+    billingAddress: business?.billingAddress ?? business?.address ?? "",
+    shippingAddress: business?.shippingAddress ?? "",
     message: business?.message ?? "",
   });
 
@@ -50,14 +53,15 @@ export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: Bus
     try {
       setLoading(true);
       let id = business?._id;
+      const data = { ...values, shippingSameAsBilling, shippingAddress: shippingSameAsBilling ? values.billingAddress : values.shippingAddress };
       if (isEdit) {
-        await businessesApi.update(id!, values);
+        await businessesApi.update(id!, data);
       } else {
-        const res = await businessesApi.create(values);
+        const res = await businessesApi.create(data);
         id = res.businessId;
       }
       invalidateBusinesses();
-      onSuccess({ ...values, _id: id });
+      onSuccess({ ...data, address: data.billingAddress, _id: id });
       updateToast(toastId, {
         variant: "success",
         title: isEdit ? "Business updated" : "Business added",
@@ -105,14 +109,28 @@ export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: Bus
       </div>
 
       <div style={{ marginBottom: '1rem' }}>
-        <label className="field-label">Address</label>
+        <label className="field-label" htmlFor={`${addressId}-billing`}>Billing address</label>
         <textarea
-          value={values.address}
-          onChange={set("address")}
+          id={`${addressId}-billing`}
+          value={values.billingAddress}
+          onChange={set("billingAddress")}
+          maxLength={400}
           rows={3}
           className="field-input" style={{ resize: 'vertical' }}
           placeholder={"12 Market Street\nSuite 400\nSan Francisco, CA 94103"}
         />
+      </div>
+
+      <div style={{ marginBottom: '1rem' }}>
+        <label className="field-label" htmlFor={`${addressId}-shipping`}>Shipping address</label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+          <input type="checkbox" checked={shippingSameAsBilling} onChange={e => setShippingSameAsBilling(e.target.checked)} />
+          Same as billing
+        </label>
+        <textarea id={`${addressId}-shipping`} value={shippingSameAsBilling ? values.billingAddress : values.shippingAddress}
+          onChange={set("shippingAddress")} disabled={shippingSameAsBilling} maxLength={400} rows={3}
+          className="field-input" style={{ resize: 'vertical' }} placeholder="Delivery address" />
+        <p className="settings-help">Both addresses are shared with connected businesses. Changes update active connections, while issued invoices keep their original details.</p>
       </div>
 
       <div style={{ marginBottom: '1.5rem' }}>

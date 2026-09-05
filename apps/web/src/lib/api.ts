@@ -1,3 +1,5 @@
+import type { ClientGroup } from "./invoiceGroups";
+
 export const resolveApiBaseUrl = (
   configuredUrl: string | undefined,
   isDevelopment: boolean
@@ -27,7 +29,8 @@ async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const token = await getAuthToken();
+  const tokenGetter = getAuthToken;
+  const token = await tokenGetter();
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -45,6 +48,9 @@ async function apiRequest<T>(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: "Request failed" }));
+    if (response.status === 403 && error.details?.code === "ACCOUNT_DELETED" && tokenGetter === getAuthToken && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("scaly:account-deleted"));
+    }
     // Don't throw for 400-500 if we want to handle it in UI, but current logic expects throw.
     // However, user requested not to throw on backend. 
     // Backend now returns { error: ... } for some endpoints.
@@ -63,7 +69,26 @@ async function apiRequest<T>(
     throw new Error(data.error);
   }
 
+  if (options.method && options.method !== "GET" && (/^\/api\/(invoices|payments|recurring|customers|businesses|connections)(\/|$)/.test(endpoint) || endpoint === "/api/ai/invoice/confirm") && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("scaly:data-changed", { detail: { path: endpoint } }));
+  }
+
+  if (options.method === "DELETE" && endpoint === "/api/users/me" && tokenGetter === getAuthToken && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("scaly:account-deleted", { detail: { identityDeleted: true } }));
+  }
   return data;
+}
+
+export async function downloadInvoicePdf(id: string): Promise<Blob> {
+  const token = await getAuthToken();
+  const response = await fetch(`${API_URL}/api/documents/invoices/${encodeURIComponent(id)}/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.error || `PDF download failed (${response.status})`);
+  }
+  return response.blob();
 }
 
 const createQueryString = (params?: Record<string, string | number | boolean | null | undefined>) => {
@@ -128,7 +153,10 @@ export const invoicesApi = {
     const query = createQueryString(params as Record<string, string | number | null | undefined>);
     return apiRequest<{ invoices: any[]; cursor?: string; isDone: boolean }>(`/api/invoices/history${query}`);
   },
+  listCustomerTotals: () =>
+    apiRequest<{ currency: string; customers: ClientGroup[]; warnings: string[] }>("/api/invoices/history/customers"),
   get: (id: string) => apiRequest<{ invoice: any }>(`/api/invoices/${id}`),
+  revise: (id: string) => apiRequest<{ invoiceId: string }>(`/api/invoices/${id}/revise`, { method: "POST" }),
   create: (data: any) => apiRequest("/api/invoices", {
     method: "POST",
     body: JSON.stringify(data),
@@ -145,8 +173,6 @@ export const invoicesApi = {
   },
   inboxCount: () => apiRequest<{ count: number }>("/api/invoices/inbox/count"),
   getReceived: (id: string) => apiRequest<{ invoice: any }>(`/api/invoices/inbox/${id}`),
-  markReceivedPaid: (id: string) =>
-    apiRequest(`/api/invoices/inbox/${id}/paid`, { method: "POST" }),
   updateStatus: (id: string, status: string) => apiRequest(`/api/invoices/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
@@ -175,11 +201,15 @@ export const recurringApi = {
 // Payment API
 export const paymentsApi = {
   listByInvoice: (invoiceId: string) => 
-    apiRequest<{ payments: any[] }>(`/api/payments/invoice/${invoiceId}`),
+    apiRequest<{ payments: any[]; reports: any[]; balance: { cashCents: number; withheldCents: number; remainingCents: number; unverifiedCents?: number }; events: any[] }>(`/api/payments/invoice/${invoiceId}`),
   record: (data: any) => apiRequest("/api/payments", {
     method: "POST",
     body: JSON.stringify(data),
   }),
+  report: (data: any) => apiRequest("/api/payments/report", { method: "POST", body: JSON.stringify(data) }),
+  pendingReports: () => apiRequest<{ reports: PendingPaymentReport[] }>("/api/payments/reports/pending"),
+  confirmReport: (id: string, operationId: string) => apiRequest(`/api/payments/reports/${id}/confirm`, { method: "POST", body: JSON.stringify({ operationId }) }),
+  rejectReport: (id: string, operationId: string) => apiRequest(`/api/payments/reports/${id}/reject`, { method: "POST", body: JSON.stringify({ operationId }) }),
 };
 
 // Connections between businesses (share a code, invoice each other in-app).
@@ -211,7 +241,16 @@ export const dashboardApi = {
 };
 
 // Users API
+export interface UserProfile {
+  name: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+}
 export const usersApi = {
+  syncProfile: () => apiRequest<{ user: UserProfile }>("/api/users/me/profile/sync", { method: "POST", body: "{}" }),
+  updateProfile: (changes: { firstName: string; lastName: string }) => apiRequest<{ user: UserProfile }>("/api/users/me/profile", { method: "PATCH", body: JSON.stringify(changes) }),
+  deleteAccount: (confirmation: string) => apiRequest<{ deletedAt: string }>("/api/users/me", { method: "DELETE", body: JSON.stringify({ confirmation }) }),
   getMe: () => apiRequest<{ user: any }>("/api/users/me"),
   updateSettings: (data: any) => apiRequest("/api/users/me/settings", {
     method: "PATCH",
@@ -240,12 +279,17 @@ export interface InvoiceProposal {
   note?: string;
 }
 
-export const proposalTotalCents = (proposal: InvoiceProposal) => {
-  const subtotal = proposal.lineItems.reduce(
-    (sum, item) => sum + item.quantity * item.unitPriceCents,
-    0
-  );
-  return subtotal + (proposal.taxCents ?? 0) - (proposal.discountCents ?? 0);
+export type RecurringInterval = "weekly" | "monthly" | "quarterly" | "biannually" | "yearly";
+
+/** Mirrors recurringProposalSchema: an invoice proposal without dates, plus a cadence. */
+export interface RecurringProposal extends Omit<InvoiceProposal, "issueDate" | "dueDate"> {
+  interval: RecurringInterval;
+  /** First issue date. Omitted means today. */
+  startDate?: string;
+}
+
+export const proposalTotalCents = (proposal: Pick<InvoiceProposal, "lineItems" | "taxCents" | "discountCents">) => {
+  return calculateInvoice(proposal).totalCents;
 };
 
 export const chatApi = {
@@ -256,11 +300,14 @@ export const chatApi = {
   // One call per message. The assistant decides via tool calling whether this is
   // a data question or an invoice request, and returns a proposal when it drafts
   // one. Nothing is written until confirmInvoice is called.
-  send: (data: { message: string; conversationId?: string | null }) =>
+  send: (data: { message: string; conversationId?: string | null; attachment?: import("../../../../shared/invoiceAttachment").InvoiceAttachment }) =>
     apiRequest<{
       conversationId: string;
       message: string;
+      historySaved?: boolean;
       proposal?: InvoiceProposal;
+      /** Set instead of `proposal` when the assistant drafted a repeating schedule. */
+      recurringProposal?: RecurringProposal;
       /** Names resolved to ids server-side, so the editor can prefill directly. */
       resolved?: {
         businessId?: string;
@@ -275,9 +322,11 @@ export const chatApi = {
       body: JSON.stringify({
         message: data.message,
         conversationId: data.conversationId ?? undefined,
+        attachment: data.attachment,
       }),
     }),
   confirmInvoice: (data: {
+    operationId: string;
     conversationId: string;
     proposal: InvoiceProposal;
     /** The ids shown on the draft card, so the invoice matches what was reviewed. */
@@ -297,6 +346,27 @@ export const chatApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  confirmRecurring: (data: {
+    operationId: string;
+    conversationId: string;
+    proposal: RecurringProposal;
+    resolved?: { businessId?: string; customerId?: string };
+  }) =>
+    apiRequest<{
+      conversationId: string;
+      message: string;
+      recurring: {
+        id: string;
+        firstInvoiceId?: string;
+        customerName: string;
+        interval: RecurringInterval;
+        totalCents: number;
+        currency: string;
+      };
+    }>("/api/ai/recurring/confirm", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   getHistory: (conversationId: string) =>
     apiRequest<{ conversationId: string; messages: Array<{ id: string; role: "user" | "assistant"; content: string }> }>(
       `/api/ai/chat/${conversationId}`
@@ -313,3 +383,5 @@ export interface ChatConversationSummary {
   lastAt: number;
   messageCount: number;
 }
+import type { PendingPaymentReport } from "../components/PendingPaymentReports";
+import { calculateInvoice } from "../../../../convex/lib/finance";

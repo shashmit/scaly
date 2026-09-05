@@ -60,7 +60,6 @@ export function Landing() {
   const openSignIn = () => {
     setAuthMode("sign-in");
     setSigningIn(true);
-    ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
   const closeAuth = () => {
     setSigningIn(false);
@@ -68,13 +67,19 @@ export function Landing() {
   };
   const switchAuthMode = () => {
     setAuthMode((mode) => (mode === "sign-in" ? "sign-up" : "sign-in"));
-    ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
   // On phones the nav links fold into a menu behind a hamburger button. The
   // menu closes on Escape, on a tap outside the header, or after picking a link.
   const navRef = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navFloating, setNavFloating] = useState(false);
+  useEffect(() => {
+    const updateNav = () => setNavFloating(window.scrollY > 48);
+    updateNav();
+    window.addEventListener("scroll", updateNav, { passive: true });
+    return () => window.removeEventListener("scroll", updateNav);
+  }, []);
   useEffect(() => {
     if (!menuOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -92,12 +97,8 @@ export function Landing() {
   }, [menuOpen]);
 
   return (
-    <div className="lp">
-      <section className="lp-hero" ref={heroRef}>
-        <Scene />
-        <div className="lp-grain" aria-hidden="true" />
-
-        <header className={`lp-nav lp-nav--menu${menuOpen ? " lp-nav--open" : ""}`} ref={navRef}>
+    <div className="lp" id="top">
+        <header className={`lp-nav lp-nav--landing lp-nav--menu${navFloating ? " lp-nav--floating" : ""}${menuOpen ? " lp-nav--open" : ""}`} ref={navRef}>
           <a className="lp-wordmark" href="#top">
             <TramMark />
             <span>Scaly</span>
@@ -131,7 +132,10 @@ export function Landing() {
           </nav>
         </header>
 
-        <div className="lp-stage" id="top">
+      <section className="lp-hero" ref={heroRef}>
+        <Scene />
+        <div className="lp-grain" aria-hidden="true" />
+        <div className="lp-stage">
           <div className="lp-float lp-float--a" ref={floatRefs[0]}>
             <div className="lp-card" style={{ ["--r" as string]: "-4deg" }}>
               <span className="lp-card-label">Drafted from one sentence</span>
@@ -312,7 +316,11 @@ export function Landing() {
             <br />
             <em>Start sending them.</em>
           </h2>
-          <button type="button" className="lp-signin lp-signin--cta" onClick={openSignIn}>
+          <button type="button" className="lp-signin lp-signin--cta" onClick={() => {
+            openSignIn();
+            // Only the below-the-fold CTA needs to navigate back to the form.
+            ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}>
             Sign in to Scaly
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -479,7 +487,7 @@ const FEATURES = [
   },
   {
     label: "Invoice archive",
-    title: "History",
+    title: "Invoices",
     body: "Every invoice you've ever sent, paged and searchable.",
     illustration: "/illustrations/history.webp",
   },
