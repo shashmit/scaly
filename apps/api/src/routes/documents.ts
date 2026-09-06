@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { uuidFileName } from "../../../../shared/fileName";
 import { api } from "../../../../convex/_generated/api";
 import { renderInvoicePdf, UnsupportedPdfTextError } from "../../../../shared/pdf/invoice";
 import { ApiError } from "../middleware/errorHandler";
@@ -14,7 +15,7 @@ documentsRouter.get("/invoices/:id/pdf", async (req: UserRequest, res, next) => 
       ?? await req.convex.query(api.invoices.getReceived, args);
     if (!invoice) throw new ApiError(404, "Invoice not found");
     const document = renderInvoicePdf(invoice);
-    const filename = `${String(invoice.invoiceNumber || "invoice").replace(/[^a-zA-Z0-9_.-]/g, "_")}.pdf`;
+    const filename = uuidFileName("application/pdf");
     res.set({ "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store" });
     res.send(Buffer.from(document.output("arraybuffer")));
   } catch (error) {

@@ -94,7 +94,7 @@ test("document endpoint permits owner and addressed recipient and returns a priv
     const response = await fetch(url(), { headers: { "x-test-user": user } });
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/pdf");
-    expect(response.headers.get("content-disposition")).toBe('attachment; filename="SYNTHETIC-001.pdf"');
+    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf"$/);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await extract(await response.arrayBuffer())).toContain("₹ 85.50");
     expect(calls).toEqual(user === "owner" ? ["invoices:get"] : ["invoices:get", "invoices:getReceived"]);

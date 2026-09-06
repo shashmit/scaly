@@ -11,6 +11,12 @@
     "build:web": "bun run --cwd apps/web build",
     "test": "bun test",
     "typecheck": "tsc -p convex/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
+    "qa:typecheck": "tsc -p qa/tsconfig.json --noEmit",
+    "qa:fixtures": "bun run apps/api/src/lib/ai/evals/fixtures.ts",
+    "qa:ai": "bun run --cwd apps/api src/lib/ai/evals/live.ts",
+    "qa:browser": "playwright test",
+    "qa:auth": "bun run scripts/verify-auth.ts",
+    "qa:verify": "bun test && bun run typecheck && bun run qa:typecheck && bun run qa:ai",
     "convex:dev": "bunx convex dev",
     "convex:deploy": "bunx convex deploy"
   },
@@ -20,6 +26,8 @@
     "jspdf": "^4.1.0"
   },
   "devDependencies": {
+    "@clerk/testing": "^2.2.33",
+    "@playwright/test": "^1.63.0",
     "@types/bun": "^1.4.1",
     "@types/node": "^25.2.2",
     "convex-test": "0.0.38",

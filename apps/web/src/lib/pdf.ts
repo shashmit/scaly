@@ -1,4 +1,5 @@
 import { downloadInvoicePdf } from "./api";
+import { uuidFileName } from "../../../../shared/fileName";
 import { loadBusinesses, type Business } from "./business";
 
 export interface RowRect {
@@ -53,7 +54,7 @@ export const generateInvoicePDF = async (invoice: any, business?: Business | nul
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = String(invoice.invoiceNumber || "invoice").replace(/[^a-zA-Z0-9_.-]/g, "_") + ".pdf";
+  link.download = uuidFileName("application/pdf");
   document.body.appendChild(link);
   link.click();
   link.remove();

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"], "types": ["bun", "node"],
+    "strict": true, "skipLibCheck": true, "esModuleInterop": true, "noEmit": true
+  },
+  "include": ["browser/**/*.ts", "../playwright.config.ts", "../scripts/verify-auth.ts", "../scripts/qa/**/*.ts", "../convex/types.d.ts"]
+}

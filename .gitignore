@@ -9,3 +9,8 @@ dist
 
 .gstack/
 .vercel
+.qa-artifacts/
+.env.qa
+.env.qa.local
+playwright-report/
+test-results/

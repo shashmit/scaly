@@ -4,6 +4,30 @@ import type { ConvexHttpClient } from "convex/browser";
 import { api } from "../../../../../convex/_generated/api";
 import { invoiceProposalSchema, recurringProposalSchema, type InvoiceProposal, type RecurringProposal } from "./schemas";
 import { calculateInvoice } from "../../../../../convex/lib/finance";
+import type { Id } from "../../../../../convex/_generated/dataModel";
+
+const customerFields = z.object({
+  name: z.string().trim().min(1),
+  email: z.union([z.string().email(), z.literal("")]).optional(),
+  phone: z.string().optional(),
+  billingAddress: z.string().optional(),
+  shippingAddress: z.string().optional(),
+  taxId: z.string().optional(),
+  gstNumber: z.string().optional(),
+  paymentTermsDays: z.number().int().positive().optional(),
+  currency: z.string().trim().length(3).optional().describe("Uppercase ISO currency code from the user's stated code, currency name or unambiguous symbol (₹ = INR, € = EUR). Ask if ambiguous. For customer edits omit unless the user asked to change it; do not replace it with the account default."),
+  showBillingAddress: z.boolean().optional(),
+  showShippingAddress: z.boolean().optional(),
+  message: z.string().max(800).optional(),
+});
+
+const customerUpdateSchema = z.object({
+  customerId: z.string().min(1).describe("Exact id returned by listCustomers; never guess. Ask which customer if multiple match."),
+  changes: customerFields.partial().refine(
+    (changes) => Object.values(changes).some((value) => value !== undefined),
+    "Provide at least one field to update",
+  ).describe("Only fields the user asked to change. Empty strings clear optional text fields."),
+});
 
 export type ToolContext = {
   /** Convex client bound to the caller's verified identity. Every query below
@@ -17,13 +41,13 @@ const toMajor = (cents: number) => Math.round(cents) / 100;
 
 /**
  * Read tools return trimmed, human-readable projections rather than raw Convex
- * documents — it keeps token usage down and deliberately keeps `_id`s out of
- * prompts and AI logs.
+ * documents. Customer and business ids are included for unambiguous selection.
  *
- * The single write-capable tool (proposeInvoice) does NOT write. It records a
+ * Invoice proposal tools do NOT write. Each records a
  * proposal that the route hands back to the client for explicit confirmation,
  * which is the review gate the original plan called for (docs §7.1) and which
  * the previous implementation skipped by writing straight to the database.
+ * Customer tools save through the caller's authenticated Convex client.
  */
 export function createInvoiceTools(ctx: ToolContext) {
   let proposal: InvoiceProposal | null = null;
@@ -99,7 +123,7 @@ export function createInvoiceTools(ctx: ToolContext) {
 
     listCustomers: tool({
       description:
-        "List or search the user's customers. Use this to check whether a customer already exists before proposing an invoice, and to look up their default currency or payment terms.",
+        "List or search the user's customers. Use before adding or editing a customer or proposing an invoice. For edits use the returned id; ask the user to disambiguate multiple matches.",
       inputSchema: z.object({
         search: z
           .string()
@@ -114,12 +138,47 @@ export function createInvoiceTools(ctx: ToolContext) {
         return {
           count: customers.length,
           customers: customers.slice(0, 20).map((c) => ({
+            id: c._id,
             name: c.name,
             email: c.email,
+            phone: c.phone,
+            billingAddress: c.billingAddress,
+            shippingAddress: c.shippingAddress,
+            taxId: c.taxId,
+            gstNumber: c.gstNumber,
+            showBillingAddress: c.showBillingAddress,
+            showShippingAddress: c.showShippingAddress,
+            message: c.message,
             currency: c.currency,
             paymentTermsDays: c.paymentTermsDays,
           })),
         };
+      },
+    }),
+
+    createCustomer: tool({
+      description: "Save a new customer when the user explicitly asks to add one. Requires a name. Check listCustomers first to avoid duplicates; never invent contact or billing details. This saves immediately, unlike invoice proposals.",
+      inputSchema: customerFields,
+      execute: async (input) => {
+        const data = customerFields.parse(input);
+        if (data.currency) data.currency = data.currency.toUpperCase();
+        const customerId = await ctx.convex.mutation(api.customers.create, data);
+        return { status: "created", customerId, name: data.name };
+      },
+    }),
+
+    updateCustomer: tool({
+      description: "Save changes to an existing customer when explicitly requested. Look up the customer with listCustomers first. Send only requested changes; omitted fields are preserved. This saves immediately.",
+      inputSchema: customerUpdateSchema,
+      execute: async (input) => {
+        const { customerId, changes } = customerUpdateSchema.parse(input);
+        if (changes.currency) changes.currency = changes.currency.toUpperCase();
+        const updates = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+        await ctx.convex.mutation(api.customers.update, {
+          customerId: customerId as Id<"customers">,
+          ...updates,
+        });
+        return { status: "updated", customerId, changedFields: Object.keys(updates) };
       },
     }),
 

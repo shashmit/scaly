@@ -85,7 +85,7 @@ export const invoiceProposalSchema = z.object({
     .string()
     .length(3)
     .describe(
-      "Uppercase ISO 4217 code, e.g. USD, EUR, INR. Use the user's default currency unless they specify another."
+      "Uppercase ISO 4217 code detected from the user's currency code, name or symbol (₹ = INR, € = EUR, £ = GBP). Priority: latest explicit user choice, then source invoice or agreed details being reused, then the customer's saved currency, then account default only when no currency is supplied. Preserve currency on follow-up edits. Ask before drafting if a symbol such as $ or ¥ is ambiguous; never silently replace source currency with the default or convert amounts."
     ),
   issueDate: z
     .string()
