@@ -47,6 +47,30 @@ test("an account with a business is only asked for a customer", async () => {
     const snapshot = await fetchDashboardSnapshot(0);
     expect(snapshot.onboardingSteps).toEqual(["customer"]);
   } finally {
-    restores.forEach(restore => restore());
+    [...restores].reverse().forEach(restore => restore());
+  }
+});
+
+test("dashboard snapshot keeps paid KPIs and spending chart for selectable widgets", async () => {
+  const restores = emptyAccount();
+  restores.push(stub(businessesApi, "list", async () => ({ businesses: [{ _id: "b1" }], defaultBusinessId: "b1" })));
+  restores.push(stub(dashboardApi, "getAnalytics", async () => ({
+    analyticsKpisByType: {},
+    chartData: [],
+    paid: {
+      kpisByType: { kpi_month_paid: { valueCents: 42000, trend: "+10%" } },
+      chartData: [{ month: "2026-09", revenue: 42000, count: 2 }],
+      maxChartRevenue: 42000,
+    },
+  })));
+  try {
+    const snapshot = await fetchDashboardSnapshot(0);
+    expect(snapshot.data.paidKpisByType.kpi_month_paid.valueCents).toBe(42000);
+    expect(snapshot.data.spendingChart).toEqual({
+      chartData: [{ month: "2026-09", revenue: 42000, count: 2 }],
+      maxChartRevenue: 42000,
+    });
+  } finally {
+    [...restores].reverse().forEach(restore => restore());
   }
 });

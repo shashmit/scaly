@@ -5,8 +5,9 @@ import { affectsDashboard, createDashboardRefresh } from "./dashboardRefresh";
 
 const empty = {
   invoices: [] as any[], customers: [] as any[],
-  dashboardKpisByType: {} as Record<string, any>, analyticsKpisByType: {} as Record<string, any>,
+  dashboardKpisByType: {} as Record<string, any>, analyticsKpisByType: {} as Record<string, any>, paidKpisByType: {} as Record<string, any>,
   revenueChart: { chartData: [] as Array<{ month: string; revenue: number }>, maxChartRevenue: 1 },
+  spendingChart: { chartData: [] as Array<{ month: string; revenue: number }>, maxChartRevenue: 1 },
   userCurrency: "USD", userName: "", inboxCount: 0,
   user: null as any, reportingWarnings: [] as string[],
 };
@@ -27,7 +28,9 @@ export async function fetchDashboardSnapshot(previousInboxCount: number) {
     data: {
       invoices: invoices.invoices || [], customers: customers.customers || [],
       dashboardKpisByType: metrics.kpisByType || {}, analyticsKpisByType: analytics.analyticsKpisByType || {},
+      paidKpisByType: analytics.paid?.kpisByType || analytics.paidKpisByType || {},
       revenueChart: { chartData: analytics.chartData || [], maxChartRevenue: analytics.maxChartRevenue || 1 },
+      spendingChart: { chartData: analytics.paid?.chartData || [], maxChartRevenue: analytics.paid?.maxChartRevenue || 1 },
       userCurrency: metrics.currency || profile.user?.defaultCurrency || "USD",
       userName: profile.user?.name || "", user: profile.user,
       inboxCount: inbox?.count ?? previousInboxCount,

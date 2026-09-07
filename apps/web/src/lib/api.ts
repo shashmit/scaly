@@ -237,7 +237,7 @@ export const connectionsApi = {
 // Dashboard API
 export const dashboardApi = {
   getMetrics: () => apiRequest<{ kpisByType: Record<string, any>; totals: any; currency: string }>("/api/dashboard/metrics"),
-  getAnalytics: () => apiRequest<{ analytics: any[]; chartData: any[]; forecastData: any[]; allChartData: any[]; maxChartRevenue: number; analyticsKpisByType: Record<string, any>; dashboardKpisByType: Record<string, any> }>("/api/dashboard/analytics"),
+  getAnalytics: () => apiRequest<{ analytics: any[]; chartData: any[]; forecastData: any[]; allChartData: any[]; maxChartRevenue: number; analyticsKpisByType: Record<string, any>; paidKpisByType: Record<string, any>; dashboardKpisByType: Record<string, any>; reportingWarnings?: string[]; received?: any; paid?: any }>("/api/dashboard/analytics"),
 };
 
 // Users API

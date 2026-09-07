@@ -1,6 +1,6 @@
 import { EmptyState } from "./components/EmptyState";
 
-export type WidgetType = "kpi_outstanding" | "kpi_due" | "kpi_overdue" | "kpi_paid" | "kpi_month_revenue" | "kpi_transactions" | "kpi_avg_transaction" | "kpi_forecast_next" | "recent_invoices" | "revenue_trend";
+export type WidgetType = "kpi_outstanding" | "kpi_due" | "kpi_overdue" | "kpi_paid" | "kpi_month_revenue" | "kpi_transactions" | "kpi_avg_transaction" | "kpi_forecast_next" | "kpi_month_paid" | "kpi_payments_made" | "kpi_avg_payment_made" | "recent_invoices" | "revenue_trend" | "spending_trend";
 
 /** What a new account sees: the three numbers that matter most, then the list. */
 export const DEFAULT_DASHBOARD_LAYOUT: WidgetType[] = ["kpi_overdue", "kpi_outstanding", "kpi_paid", "recent_invoices"];
@@ -9,14 +9,49 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   kpi_outstanding: "Outstanding Amount",
   kpi_due: "Due Amount",
   kpi_overdue: "Overdue Amount",
-  kpi_paid: "Paid This Month",
-  kpi_month_revenue: "This Month Revenue",
-  kpi_transactions: "Transactions",
-  kpi_avg_transaction: "Avg. Transaction",
+  kpi_paid: "Cash Received This Month",
+  kpi_month_revenue: "Received This Month",
+  kpi_transactions: "Payments Received",
+  kpi_avg_transaction: "Average Received",
   kpi_forecast_next: "Next Month Forecast",
+  kpi_month_paid: "Paid This Month",
+  kpi_payments_made: "Payments Made",
+  kpi_avg_payment_made: "Average Payment",
   recent_invoices: "Recent Invoices",
-  revenue_trend: "Revenue Trend (Mini)",
+  revenue_trend: "Received Trend",
+  spending_trend: "Paid Trend",
 };
+
+const WIDGET_GROUPS: Array<{ label: string; types: WidgetType[] }> = [
+  { label: "Money received", types: ["kpi_paid", "kpi_month_revenue", "kpi_transactions", "kpi_avg_transaction", "kpi_forecast_next", "revenue_trend"] },
+  { label: "Money paid", types: ["kpi_month_paid", "kpi_payments_made", "kpi_avg_payment_made", "spending_trend"] },
+  { label: "Invoices", types: ["kpi_outstanding", "kpi_due", "kpi_overdue", "recent_invoices"] },
+];
+
+export function WidgetPicker({ selected, onToggle }: { selected: WidgetType[]; onToggle: (type: WidgetType) => void }) {
+  return (
+    <div className="widget-picker">
+      {WIDGET_GROUPS.map((group) => (
+        <section className="widget-picker-group" key={group.label} aria-labelledby={`widget-group-${group.label.replace(/\s/g, "-").toLowerCase()}`}>
+          <div className="widget-picker-heading">
+            <h4 id={`widget-group-${group.label.replace(/\s/g, "-").toLowerCase()}`}>{group.label}</h4>
+            <span>{group.types.filter((type) => selected.includes(type)).length} selected</span>
+          </div>
+          <div className="widget-toggle-group">
+            {group.types.map((type) => {
+              const active = selected.includes(type);
+              return (
+                <button key={type} type="button" onClick={() => onToggle(type)} className={`widget-toggle${active ? " active" : ""}`} aria-pressed={active}>
+                  <span>{WIDGET_LABELS[type]}</span><span className="widget-toggle-state" aria-hidden="true">{active ? "✓" : "+"}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
 
 export interface WidgetProps {
   metrics?: {
@@ -202,12 +237,18 @@ export function RevenueTrendWidget({
   trend,
   onClick,
   isClickable,
+  title = "Revenue trend",
+  emptyLabel = "No revenue recorded yet",
+  tone = "received",
 }: {
   chartData?: Array<{ month: string; revenue: number }>;
   maxRevenue?: number;
   trend?: string;
   onClick?: () => void;
   isClickable?: boolean;
+  title?: string;
+  emptyLabel?: string;
+  tone?: "received" | "paid";
 }) {
   // Same geometry as the full RevenueAnalytics chart, scaled to the widget's
   // 300x100 viewBox. Points come from the monthly series the analytics query
@@ -230,7 +271,7 @@ export function RevenueTrendWidget({
 
   return (
     <div
-      className={`card ${isClickable ? "clickable" : ""}`}
+      className={`card trend-widget trend-widget--${tone} ${isClickable ? "clickable" : ""}`}
       style={{
         height: "100%",
         display: "flex",
@@ -239,13 +280,16 @@ export function RevenueTrendWidget({
         overflow: "hidden",
       }}
       onClick={onClick}
+      role={isClickable ? "button" : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      onKeyDown={isClickable ? (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick?.(); } } : undefined}
     >
       <div style={{ padding: "1.25rem 1.25rem 0 1.25rem" }}>
         <span className="eyebrow">Last 12 months</span>
-        <h2 style={{ margin: "0.2rem 0 0" }}>Revenue trend</h2>
+        <h2 style={{ margin: "0.2rem 0 0" }}>{title}</h2>
         <p style={{ fontSize: "0.85rem", color: "var(--text-secondary)", margin: "0.35rem 0 0 0" }}>
           {!hasRevenue ? (
-            "No revenue recorded yet"
+            emptyLabel
           ) : trend ? (
             <>
               Trending{" "}
@@ -264,13 +308,13 @@ export function RevenueTrendWidget({
         {hasRevenue ? (
           <svg width="100%" height="100%" viewBox="0 0 300 100" preserveAspectRatio="none" style={{ display: "block" }}>
             <defs>
-              <linearGradient id="trendGradient" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="var(--cobalt)" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="var(--cobalt)" stopOpacity="0" />
+              <linearGradient id={`trendGradient-${tone}`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor={tone === "paid" ? "var(--terracotta)" : "var(--forest)"} stopOpacity="0.22" />
+                <stop offset="100%" stopColor={tone === "paid" ? "var(--terracotta)" : "var(--forest)"} stopOpacity="0" />
               </linearGradient>
             </defs>
-            <path d={areaPath} fill="url(#trendGradient)" />
-            <path d={linePath} fill="none" stroke="var(--cobalt)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+            <path d={areaPath} fill={`url(#trendGradient-${tone})`} />
+            <path className={`trend-line trend-line--${tone}`} d={linePath} fill="none" stroke={tone === "paid" ? "var(--terracotta)" : "var(--forest)"} strokeWidth="3" vectorEffect="non-scaling-stroke" />
           </svg>
         ) : (
           <div
@@ -284,7 +328,7 @@ export function RevenueTrendWidget({
               paddingBottom: "1.1rem",
             }}
           >
-            Record a payment to see your trend
+            {tone === "paid" ? "Confirm an invoice payment to see your trend" : "Record a payment to see your trend"}
           </div>
         )}
       </div>

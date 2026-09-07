@@ -11,321 +11,244 @@ export interface RevenueMonth {
   isForecast?: boolean;
 }
 
-/** The API includes zero-filled calendar buckets for chart continuity. */
-export const recordedRevenueMonths = (months: RevenueMonth[]) =>
-  months.filter((month) => month.count > 0);
+export interface AnalyticsLedger {
+  analytics: RevenueMonth[];
+  chartData: RevenueMonth[];
+  forecastData: RevenueMonth[];
+  allChartData: RevenueMonth[];
+  maxChartRevenue: number;
+  kpisByType: Record<string, any>;
+  reportingWarnings?: string[];
+}
+
+type AnalyticsMode = "received" | "paid";
+
+export function nextAnalyticsMode(active: AnalyticsMode, key: string): AnalyticsMode | null {
+  if (key === "Home") return "received";
+  if (key === "End") return "paid";
+  if (key === "ArrowLeft" || key === "ArrowUp" || key === "ArrowRight" || key === "ArrowDown") {
+    return active === "received" ? "paid" : "received";
+  }
+  return null;
+}
 
 interface RevenueAnalyticsProps {
   onBack: () => void;
   currency: string;
+  initialMode?: AnalyticsMode;
 }
 
 const ANALYTICS_PAGE_CLASS = "page page-padded page-content-wide analytics-page";
 
-export function RevenueAnalytics({ currency }: RevenueAnalyticsProps) {
-  const [data, setData] = useState<RevenueMonth[]>([]);
-  const [chartData, setChartData] = useState<RevenueMonth[]>([]);
-  const [forecastData, setForecastData] = useState<RevenueMonth[]>([]);
-  const [allChartData, setAllChartData] = useState<RevenueMonth[]>([]);
-  const [maxChartRevenue, setMaxChartRevenue] = useState(1);
-  const [dashboardKpisByType, setDashboardKpisByType] = useState<Record<string, any>>({});
-  const [analyticsKpisByType, setAnalyticsKpisByType] = useState<Record<string, any>>({});
+/** The API includes zero-filled calendar buckets for chart continuity. */
+export const recordedRevenueMonths = (months: RevenueMonth[]) =>
+  months.filter((month) => month.count > 0);
+
+export function AnalyticsTabs({ active, onChange }: { active: AnalyticsMode; onChange: (mode: AnalyticsMode) => void }) {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const next = nextAnalyticsMode(active, event.key);
+    if (!next) return;
+    event.preventDefault();
+    onChange(next);
+    document.getElementById(`analytics-tab-${next}`)?.focus();
+  };
+  return (
+    <div className="analytics-tabs" role="tablist" aria-label="Money flow">
+      {(["received", "paid"] as const).map((mode) => (
+        <button
+          key={mode}
+          id={`analytics-tab-${mode}`}
+          className={`analytics-tab${active === mode ? " is-active" : ""}`}
+          type="button"
+          role="tab"
+          aria-selected={active === mode}
+          aria-controls={`analytics-panel-${mode}`}
+          tabIndex={active === mode ? 0 : -1}
+          onClick={() => onChange(mode)}
+          onKeyDown={handleKeyDown}
+        >
+          <span className={`analytics-tab-mark analytics-tab-mark--${mode}`} aria-hidden="true" />
+          {mode === "received" ? "Received" : "Paid"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const formatMoney = (cents: number, currency: string) => new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency,
+}).format(cents / 100);
+
+const formatMonth = (monthValue: string) => {
+  const [year, month] = monthValue.split("-");
+  return new Date(Number(year), Number(month) - 1).toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+};
+
+const displayKpi = (kpi: any, currency: string, count = false) => {
+  if (!kpi) return count ? "0" : formatMoney(0, currency);
+  if (typeof kpi.valueCents === "number") return formatMoney(kpi.valueCents, currency);
+  if (typeof kpi.valueCount === "number") return kpi.valueCount.toLocaleString();
+  return kpi.valueText || "—";
+};
+
+function smoothPath(points: Array<{ x: number; y: number }>) {
+  if (points.length < 2) return "";
+  let path = `M ${points[0].x} ${points[0].y}`;
+  for (let index = 0; index < points.length - 1; index++) {
+    const p0 = index > 0 ? points[index - 1] : points[index];
+    const p1 = points[index];
+    const p2 = points[index + 1];
+    const p3 = index < points.length - 2 ? points[index + 2] : p2;
+    path += ` C ${p1.x + (p2.x - p0.x) / 6} ${p1.y + (p2.y - p0.y) / 6}, ${p2.x - (p3.x - p1.x) / 6} ${p2.y - (p3.y - p1.y) / 6}, ${p2.x} ${p2.y}`;
+  }
+  return path;
+}
+
+export function AnalyticsLedgerView({ mode, ledger, currency }: { mode: AnalyticsMode; ledger: AnalyticsLedger; currency: string }) {
+  const isReceived = mode === "received";
+  const months = recordedRevenueMonths(ledger.analytics || []);
+  const hasActivity = months.length > 0;
+  const chartData = ledger.chartData || [];
+  const forecastData = isReceived ? ledger.forecastData || [] : [];
+  const timeline = isReceived ? ledger.allChartData || chartData : chartData;
+  const maxValue = Math.max(ledger.maxChartRevenue || 1, 1);
+  const chartHeight = 330;
+  const chartWidth = 1000;
+  const padding = 58;
+  const x = (index: number) => padding + index * ((chartWidth - 2 * padding) / Math.max(timeline.length - 1, 1));
+  const y = (value: number) => chartHeight - padding - (value / maxValue) * (chartHeight - 2 * padding);
+  const points = chartData.map((month, index) => ({ x: x(index), y: y(month.revenue) }));
+  const line = smoothPath(points);
+  const forecastPoints = forecastData.length && points.length
+    ? [points[points.length - 1], ...forecastData.map((month, index) => ({ x: x(chartData.length + index), y: y(month.revenue) }))]
+    : [];
+  const forecastLine = smoothPath(forecastPoints);
+  const area = points.length > 1 ? `${line} L ${points[points.length - 1].x} ${chartHeight - padding} L ${points[0].x} ${chartHeight - padding} Z` : "";
+  const kpis = ledger.kpisByType || {};
+  const cards = isReceived
+    ? [
+        ["This month", "kpi_month_revenue", "success"],
+        ["Payments", "kpi_transactions", "info"],
+        ["Average payment", "kpi_avg_transaction", "warning"],
+        ["Next month, forecast", "kpi_forecast_next", "brand"],
+      ] as const
+    : [
+        ["Paid this month", "kpi_month_paid", "warning"],
+        ["Payments made", "kpi_payments_made", "info"],
+        ["Average payment", "kpi_avg_payment_made", "brand"],
+      ] as const;
+
+  return (
+    <section id={`analytics-panel-${mode}`} className="analytics-ledger" role="tabpanel" aria-labelledby={`analytics-tab-${mode}`}>
+      <div className="analytics-ledger-intro">
+        <div>
+          <h2>{isReceived ? "Money received" : "Money paid"}</h2>
+          <p>{isReceived ? "Confirmed cash collected from invoices you issued." : "Confirmed payments on invoices you received."}</p>
+        </div>
+        <span className={`flow-badge flow-badge--${mode}`}>{isReceived ? "Cash in" : "Cash out"}</span>
+      </div>
+
+      {!!ledger.reportingWarnings?.length && (
+        <div className="analytics-warning" role="status">
+          <strong>This view is incomplete</strong>
+          {ledger.reportingWarnings.map((warning) => <p key={warning}>{warning}</p>)}
+        </div>
+      )}
+
+      <div className={`dashboard-grid analytics-kpi-grid analytics-kpi-grid--${mode}`}>
+        {cards.map(([label, key, tone]) => (
+          <KPIWidget key={key} label={label} value={displayKpi(kpis[key], currency, key === "kpi_transactions" || key === "kpi_payments_made")} trend={kpis[key]?.trend || "+0%"} icon={null} tone={tone} />
+        ))}
+      </div>
+
+      <div className="card analytics-chart-card">
+        <div className="analytics-chart-head">
+          <div><span className="eyebrow">Last 12 months</span><h2>{isReceived ? "Collection trend" : "Payment trend"}</h2></div>
+          {hasActivity && (
+            <div className="analytics-legend" aria-label="Chart legend">
+              <span><i className={`legend-dot legend-dot--${mode}`} />{isReceived ? "Received" : "Paid"}</span>
+              {forecastData.length > 0 && <span><i className="legend-line" />Forecast</span>}
+            </div>
+          )}
+        </div>
+
+        {!hasActivity ? (
+          <EmptyState
+            icon="ticket"
+            title={isReceived ? "No payments received yet" : "No payments made yet"}
+            body={isReceived
+              ? "Payments appear here after they are recorded or a customer's payment report is confirmed."
+              : "Payments appear here after a payment report for a received invoice is confirmed by the issuer."}
+          />
+        ) : (
+          <div className="analytics-chart-scroll">
+            <svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label={`${isReceived ? "Received" : "Paid"} payments over the last 12 months`}>
+              <defs><linearGradient id={`analytics-gradient-${mode}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={isReceived ? "var(--forest)" : "var(--terracotta)"} stopOpacity="0.2" /><stop offset="100%" stopColor={isReceived ? "var(--forest)" : "var(--terracotta)"} stopOpacity="0" /></linearGradient></defs>
+              {timeline.map((month, index) => <text key={month.month} x={x(index)} y={chartHeight - 20} textAnchor="middle" className="analytics-axis-label">{formatMonth(month.month)}</text>)}
+              <line x1={padding} y1={chartHeight - padding} x2={chartWidth - padding} y2={chartHeight - padding} className="analytics-axis" />
+              {area && <path d={area} fill={`url(#analytics-gradient-${mode})`} />}
+              {line && <path d={line} className={`analytics-line analytics-line--${mode}`} />}
+              {forecastLine && <path d={forecastLine} className="analytics-line analytics-line--forecast" />}
+              {points.map((point, index) => <circle key={chartData[index].month} cx={point.x} cy={point.y} r="4" className={`analytics-point analytics-point--${mode}`} />)}
+            </svg>
+          </div>
+        )}
+      </div>
+
+      {hasActivity && (
+        <div className="card analytics-breakdown-card">
+          <div className="card-header"><div><span className="eyebrow">By month</span><h2>Breakdown</h2></div></div>
+          <div className="table-container">
+            <table>
+              <thead><tr><th>Month</th><th>{isReceived ? "Amount received" : "Amount paid"}</th><th>Payments</th><th>Average</th></tr></thead>
+              <tbody>{months.map((month) => <tr key={month.month}><td className="mono">{formatMonth(month.month)}</td><td className={`td-num analytics-amount analytics-amount--${mode}`}>{formatMoney(month.revenue, currency)}</td><td className="td-num">{month.count}</td><td className="td-num">{formatMoney(month.revenue / month.count, currency)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function RevenueAnalytics({ currency, initialMode = "received" }: RevenueAnalyticsProps) {
+  const [response, setResponse] = useState<{ received: AnalyticsLedger; paid: AnalyticsLedger } | null>(null);
+  const [active, setActive] = useState<AnalyticsMode>(initialMode);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    loadAnalytics();
-  }, []);
 
   const loadAnalytics = async () => {
     try {
       setLoading(true);
       setError(null);
-      const analyticsRes = await dashboardApi.getAnalytics();
-      setData(analyticsRes.analytics || []);
-      setChartData(analyticsRes.chartData || []);
-      setForecastData(analyticsRes.forecastData || []);
-      setAllChartData(analyticsRes.allChartData || []);
-      setMaxChartRevenue(analyticsRes.maxChartRevenue || 1);
-      setDashboardKpisByType(analyticsRes.dashboardKpisByType || {});
-      setAnalyticsKpisByType(analyticsRes.analyticsKpisByType || {});
-    } catch (err: any) {
-      setError(err.message || "Failed to load analytics");
+      const data = await dashboardApi.getAnalytics();
+      const legacy: AnalyticsLedger = {
+        analytics: data.analytics || [], chartData: data.chartData || [], forecastData: data.forecastData || [], allChartData: data.allChartData || [],
+        maxChartRevenue: data.maxChartRevenue || 1, kpisByType: data.analyticsKpisByType || {}, reportingWarnings: data.reportingWarnings || [],
+      };
+      setResponse({
+        received: data.received || legacy,
+        paid: data.paid || { analytics: [], chartData: [], forecastData: [], allChartData: [], maxChartRevenue: 1, kpisByType: data.paidKpisByType || {} },
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Failed to load analytics");
     } finally {
       setLoading(false);
     }
   };
 
-  const formatCurrency = (cents: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: currency,
-    }).format(cents / 100);
-  };
+  useEffect(() => { void loadAnalytics(); }, []);
 
-  const formatMonth = (monthStr: string) => {
-    const [year, month] = monthStr.split("-");
-    return new Date(parseInt(year), parseInt(month) - 1).toLocaleDateString("en-US", {
-      month: "short",
-      year: "2-digit",
-    });
-  };
-
-  if (loading) {
-    return (
-      <div className={ANALYTICS_PAGE_CLASS}>
-        <Loader label="Loading analytics..." />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className={ANALYTICS_PAGE_CLASS}>
-        <div style={{ padding: "2rem", textAlign: "center", color: "var(--text-error)" }}>
-          <p>Error: {error}</p>
-          <button className="primaryButton" onClick={loadAnalytics}>Retry</button>
-        </div>
-      </div>
-    );
-  }
-
-  const getKpiDisplayValue = (kpi: any) => {
-    if (!kpi) return "";
-    if (typeof kpi.valueCents === "number") {
-      return formatCurrency(kpi.valueCents);
-    }
-    if (typeof kpi.valueCount === "number") {
-      return kpi.valueCount.toLocaleString();
-    }
-    return kpi.valueText || "";
-  };
-
-  // SVG Line Chart Helpers
-  const chartHeight = 350;
-  const chartWidth = 1000;
-  const padding = 60; // Increased padding
-  
-  const getX = (index: number) => padding + (index * ((chartWidth - 2 * padding) / (Math.max(allChartData.length - 1, 1))));
-  const getY = (revenue: number) => chartHeight - padding - ((revenue / maxChartRevenue) * (chartHeight - 2 * padding));
-
-  // Catmull-Rom Spline to Cubic Bezier conversion for smooth path
-  const getSmoothPath = (points: {x: number, y: number}[]) => {
-    if (points.length < 2) return "";
-    
-    const p = points;
-    let d = `M ${p[0].x} ${p[0].y}`;
-    
-    for (let i = 0; i < p.length - 1; i++) {
-      const p0 = i > 0 ? p[i - 1] : p[i];
-      const p1 = p[i];
-      const p2 = p[i + 1];
-      const p3 = i < p.length - 2 ? p[i + 2] : p[i + 1];
-
-      const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = p1.y + (p2.y - p0.y) / 6;
-
-      const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = p2.y - (p3.y - p1.y) / 6;
-
-      d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`;
-    }
-    return d;
-  };
-
-  const recordedMonths = recordedRevenueMonths(data);
-  const hasRecordedPayments = recordedMonths.length > 0;
-  const chartPoints = chartData.map((d, i) => ({ x: getX(i), y: getY(d.revenue) }));
-  const smoothPath = getSmoothPath(chartPoints);
-  const forecastPoints = forecastData.length > 0 && chartData.length > 0
-    ? [
-        chartPoints[chartPoints.length - 1],
-        ...forecastData.map((d, i) => ({
-          x: getX(chartData.length + i),
-          y: getY(d.revenue),
-        })),
-      ]
-    : [];
-  const forecastPath = getSmoothPath(forecastPoints);
-  
-  // Area path (closed loop for gradient fill)
-  const areaPath = chartPoints.length > 0 
-    ? `${smoothPath} L ${chartPoints[chartPoints.length-1].x} ${chartHeight - padding} L ${chartPoints[0].x} ${chartHeight - padding} Z`
-    : "";
+  if (loading) return <div className={ANALYTICS_PAGE_CLASS}><Loader label="Loading analytics..." /></div>;
+  if (error || !response) return <div className={ANALYTICS_PAGE_CLASS}><div className="analytics-error" role="alert"><p>{error || "Analytics are unavailable."}</p><button className="primaryButton" onClick={() => void loadAnalytics()}>Retry</button></div></div>;
 
   return (
     <div className={ANALYTICS_PAGE_CLASS}>
-      <header className="header">
-        <div>
-          <p className="header-subtitle">Analytics · last 12 months</p>
-          <h1 className="header-title">Revenue</h1>
-          <p className="header-lede">Collected payments, grouped by the date they were received.</p>
-        </div>
+      <header className="header analytics-header">
+        <div><p className="header-subtitle">Analytics · last 12 months</p><h1 className="header-title">Money in, money out</h1><p className="header-lede">A clear view of what your business received and paid.</p></div>
+        <AnalyticsTabs active={active} onChange={setActive} />
       </header>
-
-      <div className="dashboard-grid" style={{ marginBottom: "2rem" }}>
-        <KPIWidget
-          label="This month"
-          value={getKpiDisplayValue(analyticsKpisByType.kpi_month_revenue)}
-          trend={analyticsKpisByType.kpi_month_revenue?.trend || "0%"}
-          icon={null}
-        />
-        <KPIWidget
-          label="Payments"
-          value={getKpiDisplayValue(analyticsKpisByType.kpi_transactions)}
-          trend={analyticsKpisByType.kpi_transactions?.trend || "0%"}
-          icon={null}
-        />
-        <KPIWidget
-          label="Average payment"
-          value={getKpiDisplayValue(analyticsKpisByType.kpi_avg_transaction)}
-          trend={analyticsKpisByType.kpi_avg_transaction?.trend || "0%"}
-          icon={null}
-        />
-        <KPIWidget
-          label="Next month, forecast"
-          value={getKpiDisplayValue(analyticsKpisByType.kpi_forecast_next)}
-          trend={analyticsKpisByType.kpi_forecast_next?.trend || "0%"}
-          icon={null}
-        />
-      </div>
-
-      <div className="card" style={{ padding: "clamp(1rem, 4vw, 2rem)", marginBottom: "2rem" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "2rem" }}>
-          <div>
-            <span className="eyebrow">Collected this month</span>
-            <h2 className="kpi-value" style={{ margin: "0.2rem 0 0", fontSize: "clamp(1.6rem, 8vw, 2.4rem)" }}>
-              {getKpiDisplayValue(analyticsKpisByType.kpi_month_revenue)}
-            </h2>
-          </div>
-          {hasRecordedPayments && <div style={{ display: "flex", gap: "1rem" }}>
-             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--cobalt)' }}></div>
-              <span className="eyebrow">Collected</span>
-             </div>
-             {forecastData.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-               <div style={{ width: '16px', borderTop: '2px dashed var(--text-secondary)' }}></div>
-               <span className="eyebrow">Forecast</span>
-             </div>}
-          </div>}
-        </div>
-
-        {!hasRecordedPayments ? (
-          <EmptyState
-            icon="ticket"
-            title="No collected revenue yet"
-            body="Creating or sending an invoice does not count as revenue. Mark an invoice Paid to record the payment here."
-          />
-        ) : <div style={{ width: "100%", overflowX: "auto" }}>
-          <svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`} style={{ overflow: "visible" }}>
-            <defs>
-              <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--cobalt)" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="var(--cobalt)" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-
-            {/* X-Axis Labels */}
-            {allChartData.map((d, i) => (
-              <text
-                key={i}
-                x={getX(i)}
-                y={chartHeight - 20}
-                textAnchor="middle"
-                fontSize="11"
-                fontWeight="500"
-                fontFamily="var(--font-mono)"
-                fill="var(--text-secondary)"
-              >
-                {formatMonth(d.month)}
-              </text>
-            ))}
-            
-            {/* Horizontal Grid Lines (Minimal) */}
-             <line
-                x1={padding}
-                y1={chartHeight - padding}
-                x2={chartWidth - padding}
-                y2={chartHeight - padding}
-                stroke="var(--border-color)"
-                strokeDasharray="4 4"
-                opacity="0.5"
-              />
-
-            {/* Area Fill */}
-            <path
-              d={areaPath}
-              fill="url(#chartGradient)"
-              stroke="none"
-            />
-
-            {/* Smooth Line */}
-            <path
-              d={smoothPath}
-              fill="none"
-              stroke="var(--cobalt)"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-
-            {forecastPath && <path
-              d={forecastPath}
-              fill="none"
-              stroke="var(--text-secondary)"
-              strokeWidth="2"
-              strokeDasharray="7 7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />}
-            
-            {/* Data Points (Only on hover ideally, but let's show small ones) */}
-            {chartPoints.map((p, i) => (
-              <circle
-                key={i}
-                cx={p.x}
-                cy={p.y}
-                r="4"
-                fill="var(--terracotta)"
-                stroke="var(--bg-card)"
-                strokeWidth="2"
-              />
-            ))}
-
-          </svg>
-        </div>}
-      </div>
-
-      {hasRecordedPayments && <div className="card">
-        <div className="card-header">
-          <div>
-            <span className="eyebrow">By month</span>
-            <h2 style={{ margin: "0.2rem 0 0" }}>Breakdown</h2>
-          </div>
-        </div>
-        <div className="table-container">
-          <table>
-            <thead>
-              <tr>
-                <th>Month</th>
-                <th>Revenue</th>
-                <th>Payments</th>
-                <th>Average</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recordedMonths.map((item) => (
-                <tr key={item.month}>
-                  <td className="mono" style={{ fontWeight: 500 }}>{formatMonth(item.month)}</td>
-                  <td className="td-num" style={{ fontWeight: 600, color: item.revenue > 0 ? "var(--text-success)" : "var(--text-tertiary)" }}>{formatCurrency(item.revenue)}</td>
-                  <td className="td-num">{item.count || 0}</td>
-                  <td className="td-num">{formatCurrency((item.count || 0) > 0 ? item.revenue / (item.count || 1) : 0)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>}
+      <AnalyticsLedgerView key={active} mode={active} ledger={response[active]} currency={currency} />
     </div>
   );
 }

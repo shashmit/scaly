@@ -585,6 +585,7 @@ export const getDashboardKpis = query({
       totals: { totalRevenue: allCash, outstandingAmount: outstanding, overdueAmount: overdue, dueAmountCents: due },
       kpisByType: {
         kpi_total_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
+        kpi_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
         kpi_due: { label: "Not Yet Overdue", valueCents: due, trend: "Current balance" },
         kpi_overdue: { label: "Overdue", valueCents: overdue, trend: "Current balance" },
         kpi_paid: { label: "Cash Received This Month", valueCents: currentCash, trend: (trend >= 0 ? "+" : "") + trend + "%" },

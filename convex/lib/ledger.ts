@@ -27,10 +27,36 @@ export function reportedCash(payment: Doc<"payments">, invoice: Doc<"invoices"> 
   if ((payment.currency ?? invoice?.currency) === reportingCurrency) return payment.amountCents;
   return null;
 }
-export async function insertPayment(ctx: MutationCtx, invoice: Doc<"invoices">, actorId: Id<"users">, fields: { amountCents: number; withholdingCents?: number; withholdingRate?: number; withholdingBaseCents?: number; paidAt: string; method?: string; reference?: string; operationId?: string; requestFingerprint?: string }) {
+export function paidCash(payment: Doc<"payments">, invoice: Doc<"invoices"> | undefined, reportingCurrency: string): number | null {
+  if (payment.method === "manual_adjustment" || payment.method === "recipient_confirmed") return 0;
+  if (payment.payerReportingCurrency === reportingCurrency && payment.payerReportingAmountCents !== undefined) return payment.payerReportingAmountCents;
+  if ((payment.currency ?? invoice?.currency) === reportingCurrency) return payment.amountCents;
+  return null;
+}
+export async function insertPayment(ctx: MutationCtx, invoice: Doc<"invoices">, actorId: Id<"users">, fields: { amountCents: number; withholdingCents?: number; withholdingRate?: number; withholdingBaseCents?: number; paidAt: string; method?: string; reference?: string; operationId?: string; requestFingerprint?: string; payerReportingCurrency?: string; payerReportingAmountCents?: number; payerReportingRate?: number }) {
   const owner = await ctx.db.get(invoice.userId);
   const snapshot = await reportingSnapshot(ctx, invoice.currency, owner?.defaultCurrency ?? "USD", fields.amountCents);
-  const paymentId = await ctx.db.insert("payments", { ...fields, userId: invoice.userId, invoiceId: invoice._id, currency: invoice.currency, ...snapshot });
+  let payerSnapshot: { reportingCurrency: string; reportingAmountCents?: number; reportingRate?: number } | undefined = fields.payerReportingCurrency
+    ? { reportingCurrency: fields.payerReportingCurrency, reportingAmountCents: fields.payerReportingAmountCents, reportingRate: fields.payerReportingRate }
+    : undefined;
+  if (!payerSnapshot && invoice.sentToUserId) {
+    const payer = await ctx.db.get(invoice.sentToUserId);
+    payerSnapshot = await reportingSnapshot(ctx, invoice.currency, payer?.defaultCurrency ?? "USD", fields.amountCents);
+  }
+  const { payerReportingCurrency: _payerCurrency, payerReportingAmountCents: _payerAmount, payerReportingRate: _payerRate, ...paymentFields } = fields;
+  const paymentId = await ctx.db.insert("payments", {
+    ...paymentFields,
+    userId: invoice.userId,
+    payerId: invoice.sentToUserId,
+    invoiceId: invoice._id,
+    currency: invoice.currency,
+    ...snapshot,
+    ...(payerSnapshot && {
+      payerReportingCurrency: payerSnapshot.reportingCurrency,
+      payerReportingAmountCents: payerSnapshot.reportingAmountCents,
+      payerReportingRate: payerSnapshot.reportingRate,
+    }),
+  });
   const balance = balanceFor(invoice.totalCents, await invoicePayments(ctx, invoice._id));
   if (balance.remainingCents === 0) await ctx.db.patch(invoice._id, { status: "paid" });
   await event(ctx, invoice, actorId, "payment_confirmed", `Cash ${fields.amountCents}; withholding ${fields.withholdingCents ?? 0} ${invoice.currency} cents`);

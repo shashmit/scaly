@@ -66,6 +66,83 @@ export const deleteOrphanedPayments = internalMutation({
 });
 
 /**
+ * Adds the recipient of an invoice to older payment rows so the recipient's
+ * "Paid" analytics can use the bounded by_payer_paidAt index.
+ *
+ * This intentionally does not convert historical cross-currency payments at a
+ * current exchange rate: doing so would rewrite history. Same-currency amounts
+ * are safe to snapshot at 1:1; cross-currency rows remain visible as a warning
+ * until a trustworthy historical rate is supplied separately.
+ *
+ * Runs in idempotent batches. Repeat with the returned `nextCursor` until
+ * `hasMore` is false:
+ *   bunx convex run migrations:backfillPaymentPayers
+ *   bunx convex run migrations:backfillPaymentPayers '{"apply":true}'
+ */
+export const backfillPaymentPayers = internalMutation({
+  args: {
+    apply: v.optional(v.boolean()),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const apply = args.apply ?? false;
+    const limit = Math.min(Math.max(Math.trunc(args.limit ?? 100), 1), 500);
+    const page = await ctx.db.query("payments").paginate({
+      cursor: args.cursor ?? null,
+      numItems: limit,
+    });
+
+    let backfilled = 0;
+    let withoutPayer = 0;
+    let orphaned = 0;
+    let crossCurrencyWithoutSnapshot = 0;
+
+    for (const payment of page.page) {
+      if (payment.payerId) continue;
+      const invoice = await ctx.db.get(payment.invoiceId);
+      if (!invoice) {
+        orphaned += 1;
+        continue;
+      }
+      if (!invoice.sentToUserId) {
+        withoutPayer += 1;
+        continue;
+      }
+
+      const payer = await ctx.db.get(invoice.sentToUserId);
+      const payerCurrency = payer?.defaultCurrency ?? "USD";
+      const paymentCurrency = payment.currency ?? invoice.currency;
+      const patch: Partial<Doc<"payments">> = {
+        payerId: invoice.sentToUserId,
+        payerReportingCurrency: payerCurrency,
+      };
+      if (paymentCurrency === payerCurrency) {
+        patch.payerReportingAmountCents = payment.amountCents;
+        patch.payerReportingRate = 1;
+      } else {
+        crossCurrencyWithoutSnapshot += 1;
+      }
+      backfilled += 1;
+      if (apply) await ctx.db.patch(payment._id, patch);
+    }
+
+    const result = {
+      mode: apply ? "applied" : "dry-run",
+      scanned: page.page.length,
+      backfilled,
+      withoutPayer,
+      orphaned,
+      crossCurrencyWithoutSnapshot,
+      hasMore: !page.isDone,
+      nextCursor: page.isDone ? null : page.continueCursor,
+    };
+    console.log(`backfillPaymentPayers (${apply ? "APPLIED" : "DRY RUN"}): ${JSON.stringify(result)}`);
+    return result;
+  },
+});
+
+/**
  * Collapses the redundant invoice statuses.
  *
  * `invoices.status` has seven values where `sent` duplicates `due` and `unpaid`

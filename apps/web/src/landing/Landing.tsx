@@ -140,12 +140,12 @@ export function Landing() {
             <div className="lp-card" style={{ ["--r" as string]: "-4deg" }}>
               <span className="lp-card-label">Drafted from one sentence</span>
               <p className="lp-bubble">
-                Invoice Meridian Studio for 12 hours of brand design at $95 an hour
+                Invoice Kaveri Studio ₹40,678 for brand design, plus 18% GST
               </p>
               <div className="lp-mini">
                 <div className="lp-mini-row">
-                  <span>Brand design · 12 h × $95</span>
-                  <b>$1,140.00</b>
+                  <span>Brand identity · GST included</span>
+                  <b>₹48,000</b>
                 </div>
                 <div className="lp-mini-row lp-mini-row--muted">
                   <span>Due in 14 days</span>
@@ -160,10 +160,10 @@ export function Landing() {
               <span className="lp-card-label">Payments tracked</span>
               <div className="lp-inv-head">
                 <span className="lp-mono">INV-0042</span>
-                <span>Meridian Studio</span>
+                <span>Kaveri Studio</span>
               </div>
-              <div className="lp-inv-amt">$1,140.00</div>
-              <div className="lp-inv-foot">Received Aug 28 · Bank transfer</div>
+              <div className="lp-inv-amt">₹48,000</div>
+              <div className="lp-inv-foot">Paid 28 Aug · UPI</div>
               <div className="lp-stamp" aria-hidden="true">
                 Paid
               </div>
@@ -173,7 +173,7 @@ export function Landing() {
           <div className="lp-float lp-float--c" ref={floatRefs[2]}>
             <div className="lp-card" style={{ ["--r" as string]: "2.5deg" }}>
               <span className="lp-card-label">Recurring, on schedule</span>
-              <div className="lp-rec-title">Monthly retainer · Northwind Co.</div>
+              <div className="lp-rec-title">Monthly retainer · Aarna Foods</div>
               <div className="lp-rec-strip">
                 <span className="lp-pill lp-pill--done">Sep 1 · sent</span>
                 <span className="lp-pill lp-pill--next">Oct 1 · next</span>
@@ -187,14 +187,14 @@ export function Landing() {
               <span className="lp-card-label">Every client in one place</span>
               <div className="lp-client">
                 <span className="lp-avatar" aria-hidden="true">
-                  MS
+                  KS
                 </span>
                 <div>
-                  <div className="lp-client-name">Meridian Studio</div>
-                  <div className="lp-client-meta">6 invoices · last paid Aug 28</div>
+                  <div className="lp-client-name">Kaveri Studio</div>
+                  <div className="lp-client-meta">INR · 6 invoices · last paid 28 Aug</div>
                 </div>
               </div>
-              <div className="lp-client-mail lp-mono">hello@meridian.studio</div>
+              <div className="lp-client-mail lp-mono">accounts@kaveri.studio</div>
             </div>
           </div>
 
@@ -286,7 +286,7 @@ export function Landing() {
           <p className="lp-what-lede">Everything from the first draft to the day the money lands.</p>
           <ul className="lp-grid">
             {FEATURES.map((f) => (
-              <li key={f.title} className={`lp-feature${f.featured ? " lp-feature--wide" : ""}`}>
+              <li key={`${f.label}-${f.title}`} className={`lp-feature${f.featured ? " lp-feature--wide" : ""}`}>
                 <div className="lp-feature-art" aria-hidden="true">
                   <img
                     src={f.illustration}

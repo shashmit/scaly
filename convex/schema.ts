@@ -195,6 +195,7 @@ export default defineSchema({
 
   payments: defineTable({
     userId: v.id("users"),
+    payerId: v.optional(v.id("users")),
     invoiceId: v.id("invoices"),
     amountCents: v.number(),
     paidAt: v.string(),
@@ -207,6 +208,9 @@ export default defineSchema({
     reportingCurrency: v.optional(v.string()),
     reportingAmountCents: v.optional(v.number()),
     reportingRate: v.optional(v.number()),
+    payerReportingCurrency: v.optional(v.string()),
+    payerReportingAmountCents: v.optional(v.number()),
+    payerReportingRate: v.optional(v.number()),
     operationId: v.optional(v.string()),
     requestFingerprint: v.optional(v.string()),
   }).index("by_invoice", ["invoiceId"])
@@ -214,7 +218,8 @@ export default defineSchema({
     .index("by_user", ["userId"])
     // Revenue analytics only ever looks at a rolling window of months; this
     // keeps it from collecting every payment ever recorded.
-    .index("by_user_paidAt", ["userId", "paidAt"]),
+    .index("by_user_paidAt", ["userId", "paidAt"])
+    .index("by_payer_paidAt", ["payerId", "paidAt"]),
 
   paymentReports: defineTable({
     invoiceId: v.id("invoices"), userId: v.id("users"), reporterId: v.id("users"),
@@ -222,9 +227,14 @@ export default defineSchema({
     withholdingRate: v.optional(v.number()), withholdingBaseCents: v.optional(v.number()),
     paidAt: v.string(), method: v.optional(v.string()), reference: v.optional(v.string()),
     operationId: v.string(), requestFingerprint: v.string(),
+    currency: v.optional(v.string()),
+    reportingCurrency: v.optional(v.string()),
+    reportingAmountCents: v.optional(v.number()),
+    reportingRate: v.optional(v.number()),
     status: v.union(v.literal("pending"), v.literal("confirmed"), v.literal("rejected")),
     paymentId: v.optional(v.id("payments")),
   }).index("by_invoice", ["invoiceId"]).index("by_reporter_operation", ["reporterId", "operationId"])
+    .index("by_reporter_status_paidAt", ["reporterId", "status", "paidAt"])
     // Drives the issuer's "payments reported to you" inbox section and badge.
     .index("by_user_status", ["userId", "status"]),
   invoiceEvents: defineTable({

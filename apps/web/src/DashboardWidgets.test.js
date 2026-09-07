@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DEFAULT_DASHBOARD_LAYOUT, RecentInvoicesWidget } from "./DashboardWidgets";
+import { DEFAULT_DASHBOARD_LAYOUT, RecentInvoicesWidget, RevenueTrendWidget, WidgetPicker } from "./DashboardWidgets";
 
 const noop = () => {};
 const props = { invoices: [], customers: [], selectedInvoices: [], toggleSelection: noop, toggleSelectAll: noop, onNewInvoice: noop, onDownloadSelected: async () => {}, onViewInvoice: noop, onEditInvoice: noop, userCurrency: "USD" };
@@ -20,4 +20,30 @@ test("recent invoices no longer carries its own New invoice button", () => {
 test("an empty recent invoices widget still offers to create the first one", () => {
   const html = renderToStaticMarkup(createElement(RecentInvoicesWidget, props));
   expect(html).toContain("Create your first invoice");
+});
+
+test("dashboard widget picker groups both sides of the money flow", () => {
+  const html = renderToStaticMarkup(createElement(WidgetPicker, {
+    selected: ["kpi_month_paid", "recent_invoices"],
+    onToggle: noop,
+  }));
+
+  expect(html).toContain("Money received");
+  expect(html).toContain("Money paid");
+  expect(html).toContain("Invoices");
+  expect(html).toContain('aria-pressed="true"');
+  expect(html).toContain('aria-pressed="false"');
+});
+
+test("trend widget can represent outgoing payments", () => {
+  const html = renderToStaticMarkup(createElement(RevenueTrendWidget, {
+    title: "Payment trend",
+    emptyLabel: "No payments made yet",
+    tone: "paid",
+    chartData: [],
+  }));
+
+  expect(html).toContain("Payment trend");
+  expect(html).toContain("No payments made yet");
+  expect(html).toContain("trend-widget--paid");
 });

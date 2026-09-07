@@ -19,11 +19,12 @@ import {
   RecentInvoicesWidget, 
   RevenueTrendWidget, 
   WidgetType, 
-  WIDGET_LABELS,
+  WidgetPicker,
   DEFAULT_DASHBOARD_LAYOUT,
 } from "./DashboardWidgets";
 
-import { Sidebar } from './components/Sidebar';
+import { MobileShell, Sidebar } from './components/Sidebar';
+import { useIsMobile } from './lib/mobileShell';
 import { Loader } from './components/Loader';
 import { useFeedback } from "./components/Feedback";
 import { CreateInvoice } from "./CreateInvoice";
@@ -129,6 +130,7 @@ function LegacyDashboardRedirect() {
 }
 
 function Dashboard() {
+  const isMobile = useIsMobile();
   const { getToken, isLoaded, userId } = useAuth();
   const clerk = useClerk();
   const { showLoading, updateToast, showConfirm } = useFeedback();
@@ -141,6 +143,7 @@ function Dashboard() {
     return storedTheme === "dark" ? "dark" : "light";
   });
   const [dashboardLayout, setDashboardLayout] = useState<WidgetType[]>(DEFAULT_DASHBOARD_LAYOUT);
+  const [analyticsMode, setAnalyticsMode] = useState<"received" | "paid">("received");
   
   const [chatInput, setChatInput] = useState("");
   const [chatAttachment, setChatAttachment] = useState<InvoiceAttachment | null>(null);
@@ -172,7 +175,7 @@ function Dashboard() {
     setBusinessCacheOwner(userId ?? null);
   }, [getToken, userId]);
 
-  const { invoices, customers, dashboardKpisByType, analyticsKpisByType, revenueChart,
+  const { invoices, customers, dashboardKpisByType, analyticsKpisByType, paidKpisByType, revenueChart, spendingChart,
     userCurrency, userName, inboxCount, loading, error, onboardingSteps, setOnboardingSteps,
     loadData, user, reportingWarnings } = useDashboardData(isLoaded, userId);
 
@@ -684,7 +687,7 @@ function Dashboard() {
     }
   
     if (view === "analytics") {
-      return <RevenueAnalytics onBack={() => setView("list")} currency={userCurrency} />;
+      return <RevenueAnalytics onBack={() => setView("list")} currency={userCurrency} initialMode={analyticsMode} />;
     }
 
     if (view === "recurring") {
@@ -784,19 +787,9 @@ function Dashboard() {
         {showDashboardCustomization && isCustomizing && (
           <div className="card widget-panel" style={{ marginBottom: '2rem' }}>
             <div className="card-header">
-              <h3>Add/Remove Widgets</h3>
+              <div><span className="eyebrow">Dashboard view</span><h3>Choose your widgets</h3></div>
             </div>
-            <div className="widget-toggle-group">
-              {(Object.keys(WIDGET_LABELS) as WidgetType[]).map((type) => (
-                <button 
-                  key={type}
-                  onClick={() => toggleWidget(type)}
-                  className={`widget-toggle ${dashboardLayout.includes(type) ? "active" : ""}`}
-                >
-                  {WIDGET_LABELS[type]} {dashboardLayout.includes(type) ? '✓' : '+'}
-                </button>
-              ))}
-            </div>
+            <WidgetPicker selected={dashboardLayout} onToggle={toggleWidget} />
           </div>
         )}
 
@@ -915,7 +908,7 @@ function Dashboard() {
                          </svg>
                        )}
                        isClickable 
-                       onClick={() => setView("analytics")} 
+                       onClick={() => { setAnalyticsMode("received"); setView("analytics"); }}
                      />
                    </div>
                  );
@@ -1002,6 +995,28 @@ function Dashboard() {
                    </div>
                  );
               }
+              if (widgetType === 'kpi_month_paid' || widgetType === 'kpi_payments_made' || widgetType === 'kpi_avg_payment_made') {
+                 const kpi = paidKpisByType[widgetType];
+                 if (!kpi) return null;
+                 const tone = widgetType === 'kpi_month_paid' ? 'warning' : widgetType === 'kpi_payments_made' ? 'info' : 'brand';
+                 return (
+                   <div key={widgetType} className="col-span-1">
+                     <KPIWidget
+                       label={kpi.label}
+                       value={getKpiDisplayValue(kpi)}
+                       trend={kpi.trend}
+                       tone={tone}
+                       icon={(
+                         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--terracotta)' }}>
+                           <path d="M7 7h10v10" /><path d="M7 17 17 7" />
+                         </svg>
+                       )}
+                       isClickable
+                       onClick={() => { setAnalyticsMode("paid"); setView("analytics"); }}
+                     />
+                   </div>
+                 );
+              }
               if (widgetType === 'revenue_trend') {
                  return (
                    <div key={widgetType} className="col-span-2">
@@ -1010,7 +1025,23 @@ function Dashboard() {
                        maxRevenue={revenueChart.maxChartRevenue}
                        trend={analyticsKpisByType.kpi_month_revenue?.trend}
                        isClickable
-                       onClick={() => setView("analytics")}
+                       onClick={() => { setAnalyticsMode("received"); setView("analytics"); }}
+                     />
+                   </div>
+                 );
+              }
+              if (widgetType === 'spending_trend') {
+                 return (
+                   <div key={widgetType} className="col-span-2">
+                     <RevenueTrendWidget
+                       title="Payment trend"
+                       emptyLabel="No payments made yet"
+                       chartData={spendingChart.chartData}
+                       maxRevenue={spendingChart.maxChartRevenue}
+                       trend={paidKpisByType.kpi_month_paid?.trend}
+                       tone="paid"
+                       isClickable
+                       onClick={() => { setAnalyticsMode("paid"); setView("analytics"); }}
                      />
                    </div>
                  );
@@ -1043,19 +1074,34 @@ function Dashboard() {
 
   return (
     <div className="app-container">
-      <Sidebar
+      {isMobile ? <MobileShell
         currentView={view}
         inboxCount={inboxCount}
         userName={userName}
         onSignOut={() => clerk.signOut({ redirectUrl: '/' })}
         onChangeView={(v) => {
           if (v === 'create') handleNewInvoice();
-          else setView(v as any);
+          else {
+            if (v === 'analytics') setAnalyticsMode("received");
+            setView(v as any);
+          }
         }}
-      />
+      /> : <Sidebar
+        currentView={view}
+        inboxCount={inboxCount}
+        userName={userName}
+        onSignOut={() => clerk.signOut({ redirectUrl: '/' })}
+        onChangeView={(v) => {
+          if (v === 'create') handleNewInvoice();
+          else {
+            if (v === 'analytics') setAnalyticsMode("received");
+            setView(v as any);
+          }
+        }}
+      />}
       <main className={`main-content${view === "list" ? " main-content--chat-dashboard" : ""}`}>
       {error && user && <div role="alert" style={{ margin: "1rem" }}>Dashboard refresh failed: {error} <button className="secondaryButton" onClick={loadData}>Retry</button></div>}
-      {reportingWarnings.length > 0 && (
+      {view !== "analytics" && reportingWarnings.length > 0 && (
         <div role="status" className="card" style={{ margin: "1rem", padding: "1rem" }}>
           <strong>Reporting is incomplete</strong>
           {reportingWarnings.map(warning => <p key={warning}>{warning}</p>)}
