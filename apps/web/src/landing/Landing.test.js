@@ -17,14 +17,13 @@ afterAll(() => {
   else delete globalThis.window;
 });
 
-test("landing hero demonstrates an Indian invoice, customer currency, and paid flow", () => {
+test("landing invoice sequence demonstrates an Indian invoice and paid flow", () => {
   const html = renderToStaticMarkup(
     createElement(StaticRouter, { location: "/" }, createElement(Landing)),
   );
 
   expect(html).toContain("Kaveri Studio");
   expect(html).toContain("₹48,000");
-  expect(html).toContain("INR");
   expect(html).toContain("GST");
   expect(html).toContain("UPI");
   expect(html).toContain("Paid");

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SignIn, SignUp } from "@clerk/clerk-react";
-import { Scene } from "./Scene";
 import "./landing.css";
 import { usePageMeta } from "../lib/pageMeta";
 
@@ -12,47 +11,47 @@ const LANDING_META = {
   path: "/",
 };
 
-// Each floating card drifts at its own speed as the hero scrolls out of
-// view, so the ticket reads as the one fixed point everything else moves
-// around. Skipped entirely under prefers-reduced-motion.
-const PARALLAX_SPEED = [-0.12, -0.2, -0.16, -0.24];
-
-function useHeroParallax(heroRef: React.RefObject<HTMLElement>, cardRefs: React.RefObject<HTMLDivElement>[]) {
+// Content stays visible without animation support or when motion is reduced.
+function useStepReveals() {
+  const ref = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const hero = heroRef.current;
-        if (!hero) return;
-        const progress = Math.min(1, Math.max(0, window.scrollY / hero.offsetHeight));
-        cardRefs.forEach((ref, i) => {
-          if (ref.current) {
-            ref.current.style.setProperty("--py", `${progress * 90 * PARALLAX_SPEED[i]}px`);
-          }
+    const list = ref.current;
+    if (!list || !("IntersectionObserver" in window)) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let observer: IntersectionObserver | undefined;
+    const setup = () => {
+      observer?.disconnect();
+      list.removeAttribute("data-reveal-ready");
+      if (motion.matches) return;
+      observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-revealed");
+          observer?.unobserve(entry.target);
         });
-      });
+      }, { threshold: 0.15 });
+      list.setAttribute("data-reveal-ready", "");
+      Array.from(list.children).forEach((step) => observer?.observe(step));
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
+    setup();
+    motion.addEventListener("change", setup);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      motion.removeEventListener("change", setup);
+      list.removeAttribute("data-reveal-ready");
     };
-  }, [heroRef, cardRefs]);
+  }, []);
+  return ref;
 }
 
 /**
  * Signed-out landing. The sign-in ticket sits in the middle of an illustrated
- * landscape; four floating cards around it each show one real thing the app
- * does. Below the fold, a "how it works" sequence, a feature list, and a
- * closing sign-in band.
+ * landscape. Below the fold, an invoice sequence, a feature stack, and an
+ * illustrated footer with a closing sign-in.
  */
 export function Landing() {
   usePageMeta(LANDING_META);
-  const heroRef = useRef<HTMLElement>(null);
-  const floatRefs = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
-  useHeroParallax(heroRef, floatRefs);
+  const stepsRef = useStepReveals();
 
   const ticketRef = useRef<HTMLDivElement>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -97,7 +96,7 @@ export function Landing() {
   }, [menuOpen]);
 
   return (
-    <div className="lp" id="top">
+    <div className="lp lp--print" id="top">
         <header className={`lp-nav lp-nav--landing lp-nav--menu${navFloating ? " lp-nav--floating" : ""}${menuOpen ? " lp-nav--open" : ""}`} ref={navRef}>
           <a className="lp-wordmark" href="#top">
             <TramMark />
@@ -132,83 +131,28 @@ export function Landing() {
           </nav>
         </header>
 
-      <section className="lp-hero" ref={heroRef}>
-        <Scene />
-        <div className="lp-grain" aria-hidden="true" />
+      <section className="lp-hero">
+        <img
+          className="lp-scene lp-hero-image"
+          src="/hero-landscape.jpg"
+          alt=""
+          width={1672}
+          height={941}
+          loading="eager"
+          aria-hidden="true"
+        />
         <div className="lp-stage">
-          <div className="lp-float lp-float--a" ref={floatRefs[0]}>
-            <div className="lp-card" style={{ ["--r" as string]: "-4deg" }}>
-              <span className="lp-card-label">Drafted from one sentence</span>
-              <p className="lp-bubble">
-                Invoice Kaveri Studio ₹40,678 for brand design, plus 18% GST
-              </p>
-              <div className="lp-mini">
-                <div className="lp-mini-row">
-                  <span>Brand identity · GST included</span>
-                  <b>₹48,000</b>
-                </div>
-                <div className="lp-mini-row lp-mini-row--muted">
-                  <span>Due in 14 days</span>
-                  <span>Draft, waiting for you</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="lp-float lp-float--b" ref={floatRefs[1]}>
-            <div className="lp-card" style={{ ["--r" as string]: "3deg" }}>
-              <span className="lp-card-label">Payments tracked</span>
-              <div className="lp-inv-head">
-                <span className="lp-mono">INV-0042</span>
-                <span>Kaveri Studio</span>
-              </div>
-              <div className="lp-inv-amt">₹48,000</div>
-              <div className="lp-inv-foot">Paid 28 Aug · UPI</div>
-              <div className="lp-stamp" aria-hidden="true">
-                Paid
-              </div>
-            </div>
-          </div>
-
-          <div className="lp-float lp-float--c" ref={floatRefs[2]}>
-            <div className="lp-card" style={{ ["--r" as string]: "2.5deg" }}>
-              <span className="lp-card-label">Recurring, on schedule</span>
-              <div className="lp-rec-title">Monthly retainer · Aarna Foods</div>
-              <div className="lp-rec-strip">
-                <span className="lp-pill lp-pill--done">Sep 1 · sent</span>
-                <span className="lp-pill lp-pill--next">Oct 1 · next</span>
-                <span className="lp-pill">Nov 1</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="lp-float lp-float--d" ref={floatRefs[3]}>
-            <div className="lp-card" style={{ ["--r" as string]: "-3deg" }}>
-              <span className="lp-card-label">Every client in one place</span>
-              <div className="lp-client">
-                <span className="lp-avatar" aria-hidden="true">
-                  KS
-                </span>
-                <div>
-                  <div className="lp-client-name">Kaveri Studio</div>
-                  <div className="lp-client-meta">INR · 6 invoices · last paid 28 Aug</div>
-                </div>
-              </div>
-              <div className="lp-client-mail lp-mono">accounts@kaveri.studio</div>
-            </div>
-          </div>
-
           <div className={`lp-ticket${signingIn ? " lp-ticket--open" : ""}`} ref={ticketRef}>
             <span className="lp-eyebrow lp-mono">Scaly · invoicing for freelancers and small teams</span>
             <h1 className="lp-title">
-              Send the invoice.
+              Less paperwork.
               <br />
-              Watch it come back <em>paid.</em>
+              More room for <em>your work.</em>
             </h1>
             {!signingIn && (
               <p className="lp-lede">
-                Draft invoices from a sentence, keep every client and payment in one place,
-                and see the money arrive.
+                Turn a sentence into an invoice. Keep clients, reminders, and payments
+                in one place—then get back to what you do best.
               </p>
             )}
             <div className="lp-tear" aria-hidden="true" />
@@ -261,9 +205,13 @@ export function Landing() {
 
       <section className="lp-how" id="how">
         <div className="lp-how-inner">
-          <h2 className="lp-h2">How it works</h2>
-          <p className="lp-what-lede">Three stops between a sentence and a paid invoice.</p>
-          <ol className="lp-steps">
+          <header className="lp-section-intro">
+            <p className="lp-section-kicker lp-mono">How it works</p>
+            <h2 className="lp-h2">A sentence in.<br /><em>An invoice out.</em></h2>
+            <p className="lp-what-lede">Three stops between a sentence and a paid invoice.</p>
+            <span className="lp-journey-note lp-mono"><TramMark /> Less admin. More momentum.</span>
+          </header>
+          <ol className="lp-steps" ref={stepsRef}>
             {STEPS.map((s, i) => (
               <li key={s.title} className="lp-step">
                 <span className="lp-step-num lp-mono">{String(i + 1).padStart(2, "0")}</span>
@@ -271,9 +219,10 @@ export function Landing() {
                   <h3>{s.title}</h3>
                   <p>{s.body}</p>
                 </div>
-                <span className="lp-step-icon" aria-hidden="true">
-                  {s.icon}
-                </span>
+                <div className="lp-step-example">
+                  <span className="lp-step-example-label lp-mono">{s.exampleLabel}</span>
+                  {s.example}
+                </div>
               </li>
             ))}
           </ol>
@@ -282,11 +231,19 @@ export function Landing() {
 
       <section className="lp-what" id="inside">
         <div className="lp-what-inner">
-          <h2 className="lp-h2">What's inside</h2>
-          <p className="lp-what-lede">Everything from the first draft to the day the money lands.</p>
+          <header className="lp-section-intro">
+            <p className="lp-section-kicker lp-mono">What's inside</p>
+            <h2 className="lp-h2">A little less<br /><em>to juggle.</em></h2>
+            <p className="lp-what-lede">Everything from the first draft to the day the money lands.</p>
+            <span className="lp-stack-hint lp-mono" aria-hidden="true">Keep scrolling <span>↓</span></span>
+          </header>
           <ul className="lp-grid">
-            {FEATURES.map((f) => (
-              <li key={`${f.label}-${f.title}`} className={`lp-feature${f.featured ? " lp-feature--wide" : ""}`}>
+            {FEATURES.map((f, i) => (
+              <li key={`${f.label}-${f.title}`} className="lp-feature" style={{ ["--stack-index" as string]: i }}>
+                <div className="lp-feature-tab">
+                  <span className="lp-feature-label lp-mono">{f.label}</span>
+                  <span className="lp-feature-count lp-mono" aria-hidden="true">{String(i + 1).padStart(2, "0")} / {String(FEATURES.length).padStart(2, "0")}</span>
+                </div>
                 <div className="lp-feature-art" aria-hidden="true">
                   <img
                     src={f.illustration}
@@ -298,7 +255,6 @@ export function Landing() {
                   />
                 </div>
                 <div className="lp-feature-copy">
-                  <span className="lp-feature-label lp-mono">{f.label}</span>
                   <h3>{f.title}</h3>
                   <p>{f.body}</p>
                 </div>
@@ -308,7 +264,9 @@ export function Landing() {
         </div>
       </section>
 
-      <section className="lp-cta">
+      <footer className="lp-foot lp-foot--cta">
+        <img className="lp-foot-art" src="/illustrations/footer-landscape.webp" alt="" loading="lazy" decoding="async" />
+      <section className="lp-cta" aria-label="Get started with Scaly">
         <div className="lp-cta-inner">
           <p className="lp-eyebrow lp-mono lp-cta-eyebrow">Ready when you are</p>
           <h2 className="lp-cta-title">
@@ -329,7 +287,6 @@ export function Landing() {
         </div>
       </section>
 
-      <footer className="lp-foot">
         <div className="lp-foot-inner">
           <span className="lp-wordmark lp-wordmark--foot">
             <TramMark />
@@ -418,39 +375,24 @@ function TramMark() {
   );
 }
 
-const stroke = { stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", fill: "none" } as const;
-
 const STEPS = [
   {
     title: "Say what you did",
     body: "Tell the assistant the work, the hours or the flat fee, and who it's for — one sentence is enough.",
-    icon: (
-      <svg viewBox="0 0 28 28" {...stroke}>
-        <path d="M14 4l2.2 5.8L22 12l-5.8 2.2L14 20l-2.2-5.8L6 12l5.8-2.2z" />
-        <path d="M22 20l.9 2.1L25 23l-2.1.9L22 26l-.9-2.1L19 23l2.1-.9z" />
-      </svg>
-    ),
+    exampleLabel: "You say",
+    example: <p className="lp-example-prompt">“Invoice Kaveri Studio ₹40,678 for brand design, plus 18% GST.”</p>,
   },
   {
     title: "Check the draft",
     body: "Scaly matches the client, fills in the line items, and waits — nothing sends until you say go.",
-    icon: (
-      <svg viewBox="0 0 28 28" {...stroke}>
-        <path d="M7 3h11l4 4v18H7z" />
-        <path d="M18 3v4h4M11 13h7M11 17h7" />
-        <path d="M10.5 21.5l2 2 4-4.5" />
-      </svg>
-    ),
+    exampleLabel: "Your draft",
+    example: <div className="lp-example-invoice"><span>Kaveri Studio <small>Brand design · GST included</small></span><strong>₹48,000</strong><span className="lp-example-status">Waiting for your review</span></div>,
   },
   {
     title: "Watch it get paid",
     body: "The invoice goes out, reminders run on their own, and the status flips to paid the moment it lands.",
-    icon: (
-      <svg viewBox="0 0 28 28" {...stroke}>
-        <circle cx="14" cy="14" r="10" />
-        <path d="M9.5 14.5l3 3 6-7" />
-      </svg>
-    ),
+    exampleLabel: "Payment received",
+    example: <div className="lp-example-paid"><span className="lp-example-check" aria-hidden="true">✓</span><span>₹48,000 <small>Paid · UPI</small></span><span className="lp-mono">All settled.</span></div>,
   },
 ];
 
@@ -487,7 +429,7 @@ const FEATURES = [
   },
   {
     label: "Invoice archive",
-    title: "Invoices",
+    title: "Invoice history",
     body: "Every invoice you've ever sent, paged and searchable.",
     illustration: "/illustrations/history.webp",
   },
@@ -496,6 +438,5 @@ const FEATURES = [
     title: "Business connections",
     body: "Share a connect code, send invoices directly to another Scaly business, and receive theirs in your Inbox.",
     illustration: "/illustrations/business-connections.webp",
-    featured: true,
   },
 ];

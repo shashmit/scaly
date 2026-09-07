@@ -398,25 +398,20 @@ export function Document() {
                 ["Change currency or theme", "Settings → Defaults"],
               ]}
             />
-            <div className="doc-cta">
-              <SignedIn>
+            <SignedIn>
+              <div className="doc-cta">
                 <Link className="lp-signin lp-signin--cta" to="/dashboard">
                   Back to your dashboard
                   <Arrow />
                 </Link>
-              </SignedIn>
-              <SignedOut>
-                <Link className="lp-signin lp-signin--cta" to="/">
-                  Sign in to Scaly
-                  <Arrow />
-                </Link>
-              </SignedOut>
-            </div>
+              </div>
+            </SignedIn>
           </Section>
         </main>
       </div>
 
       <footer className="lp-foot">
+        <img className="lp-foot-art" src="/illustrations/footer-landscape.webp" alt="" loading="lazy" decoding="async" />
         <div className="lp-foot-inner">
           <span className="lp-wordmark lp-wordmark--foot">
             <TramMark />
