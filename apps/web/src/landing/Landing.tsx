@@ -4,7 +4,7 @@ import { SignIn, SignUp } from "@clerk/clerk-react";
 import "./landing.css";
 import { usePageMeta } from "../lib/pageMeta";
 
-const LANDING_META = {
+export const LANDING_META = {
   title: "Scaly — AI Invoicing for Freelancers & Small Teams",
   description:
     "Draft invoices from a sentence, send them, and watch them get paid. Scaly keeps clients, recurring billing, reminders, and payments in one place.",

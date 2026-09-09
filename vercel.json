@@ -4,7 +4,19 @@
   "installCommand": "bun install --frozen-lockfile",
   "buildCommand": "VITE_CONVEX_URL=$CONVEX_URL VITE_CLERK_PUBLISHABLE_KEY=$CLERK_PUBLISHABLE_KEY VITE_API_URL= bun run build:web",
   "outputDirectory": "apps/web/dist",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "scaly.site" }],
+      "destination": "https://www.scaly.site/:path*",
+      "permanent": true
+    }
+  ],
   "headers": [
+    {
+      "source": "/:section(dashboard|setting|settings|customers|analytics|recurring|history|inbox|invoices|api)/:path*",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
     {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": ".*\\.vercel\\.app" }],
@@ -12,6 +24,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/document",
+      "destination": "/document.html"
+    },
     {
       "source": "/api/(.*)",
       "destination": "/api"

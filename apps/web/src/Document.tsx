@@ -4,7 +4,7 @@ import { SignedIn, SignedOut } from "@clerk/clerk-react";
 import "./landing/landing.css";
 import { usePageMeta } from "./lib/pageMeta";
 
-const DOCUMENT_META = {
+export const DOCUMENT_META = {
   title: "How Scaly works — Product guide",
   description:
     "The Scaly manual: set up your business, add customers, create and send invoices, track payment, use the AI assistant, schedule recurring billing, and connect with other businesses.",
@@ -37,7 +37,7 @@ const SECTIONS: Section[] = [
   { id: "reference", label: "Reference" },
 ];
 
-export function Document() {
+export function Document({ staticRender = false }: { staticRender?: boolean } = {}) {
   usePageMeta(DOCUMENT_META);
   const [active, setActive] = useState<string>(SECTIONS[0].id);
 
@@ -69,12 +69,14 @@ export function Document() {
           <span>Scaly</span>
         </Link>
         <nav className="lp-navlinks">
+          {staticRender ? <Link className="lp-navlink" to="/">Sign in</Link> : <>
           <SignedIn>
             <Link className="lp-navlink" to="/dashboard">Back to app</Link>
           </SignedIn>
           <SignedOut>
             <Link className="lp-navlink" to="/">Sign in</Link>
           </SignedOut>
+          </>}
         </nav>
       </header>
 
@@ -398,14 +400,14 @@ export function Document() {
                 ["Change currency or theme", "Settings → Defaults"],
               ]}
             />
-            <SignedIn>
+            {!staticRender && <SignedIn>
               <div className="doc-cta">
                 <Link className="lp-signin lp-signin--cta" to="/dashboard">
                   Back to your dashboard
                   <Arrow />
                 </Link>
               </div>
-            </SignedIn>
+            </SignedIn>}
           </Section>
         </main>
       </div>

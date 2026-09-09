@@ -65,6 +65,14 @@ export function shouldShowFloatingChat(_view: string) {
 
 
 export function App() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const robots = document.querySelector('meta[name="robots"]');
+    const path = pathname.replace(/\/+$/, "") || "/";
+    robots?.setAttribute("content", path === "/" || path === "/document"
+      ? "index, follow, max-image-preview:large"
+      : "noindex, nofollow");
+  }, [pathname]);
   const { userId } = useAuth();
   const [deletedAccountId, setDeletedAccountId] = useState<string | null>(null);
   const [identityDeletedFor, setIdentityDeletedFor] = useState<string | null>(null);
