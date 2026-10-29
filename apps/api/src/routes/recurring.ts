@@ -47,6 +47,13 @@ const updateRecurringSchema = z.object({
   nextRunDate: isoDate.optional(),
   status: z.enum(["active", "paused", "cancelled"]).optional(),
   note: z.string().optional(),
+  customerId: createRecurringSchema.shape.customerId.optional(),
+  businessId: createRecurringSchema.shape.businessId,
+  template: createRecurringSchema.shape.template,
+  currency: z.enum(SUPPORTED_CURRENCIES).optional(),
+  taxCents: createRecurringSchema.shape.taxCents,
+  discountCents: createRecurringSchema.shape.discountCents,
+  lineItems: createRecurringSchema.shape.lineItems.optional(),
 });
 
 router.get("/", async (req: UserRequest, res, next) => {
@@ -88,6 +95,8 @@ router.patch("/:id", async (req: UserRequest, res, next) => {
     await req.convex!.mutation(api.recurring.update, {
       id: id as Id<"recurringInvoices">,
       ...data,
+      customerId: data.customerId as Id<"customers"> | undefined,
+      businessId: data.businessId as Id<"businesses"> | undefined,
     });
     
     res.json({ message: "Recurring invoice updated successfully" });
@@ -97,6 +106,18 @@ router.patch("/:id", async (req: UserRequest, res, next) => {
     } else {
       next(error);
     }
+  }
+});
+
+// Bills the next occurrence now rather than waiting for the daily run.
+router.post("/:id/generate", async (req: UserRequest, res, next) => {
+  try {
+    const result = await req.convex!.mutation(api.recurring.generateNow, {
+      id: req.params.id as Id<"recurringInvoices">,
+    });
+    res.status(201).json(result);
+  } catch (error) {
+    next(error);
   }
 });
 

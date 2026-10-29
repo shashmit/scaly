@@ -1,6 +1,17 @@
-import { downloadInvoicePdf } from "./api";
+import type jsPDF from "jspdf";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { uuidFileName } from "../../../../shared/fileName";
+import { currencySymbol } from "./constants";
 import { loadBusinesses, type Business } from "./business";
+import { buildInvoiceView } from "./invoiceView";
+import { resolveTemplate } from "../templates";
+
+// A4 at 96dpi. The template stylesheet's print stage is this wide too.
+const PAGE_WIDTH_PX = 794;
+const PAGE_HEIGHT_PX = Math.round((PAGE_WIDTH_PX * 297) / 210); // 1123
+const CAPTURE_SCALE = 2;
+const A4_MM = { w: 210, h: 297 };
 
 export interface RowRect {
   top: number;
@@ -31,26 +42,134 @@ export function sliceIntoPages(contentHeight: number, pageHeight: number, rows: 
   return cuts;
 }
 
-/** Saved invoices are rendered from authenticated server snapshots. */
-export const generateInvoicePDF = async (invoice: any, business?: Business | null) => {
-  let blob: Blob;
-  if (invoice._id) {
-    blob = await downloadInvoicePdf(invoice._id);
-  } else {
-    const { renderInvoicePdf } = await import("../../../../shared/pdf/invoice");
-    let fallback = business ?? null;
-    if (!fallback && !invoice.fromName && !invoice.businessId) {
-      const { businesses, defaultBusinessId } = await loadBusinesses();
-      fallback = businesses.find((b) => b._id === defaultBusinessId) ?? businesses[0] ?? null;
-    }
-    const hasSnapshot = ["fromName", "fromAddress", "fromEmail", "fromPhone", "fromTaxId", "fromMessage"].some(key => invoice[key] !== undefined);
-    const snapshot = hasSnapshot ? invoice : {
-      ...invoice, fromName: fallback?.name, fromAddress: fallback?.address,
-      fromEmail: fallback?.email, fromPhone: fallback?.phone,
-      fromTaxId: fallback?.taxId, fromMessage: fallback?.message,
+/**
+ * Resolve once React has committed the template into the stage. Bounded by a
+ * frame count and a wall-clock deadline: a backgrounded tab throttles rAF to
+ * ~0 fps, and the timeout makes that fail loudly instead of hanging the
+ * bulk-download loop behind its toast.
+ */
+function waitForMount(stage: HTMLElement, maxFrames = 60, maxWaitMs = 5000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let frames = 0;
+    let settled = false;
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new Error("Invoice template did not render"));
     };
-    blob = renderInvoicePdf(snapshot).output("blob");
+    const timer = setTimeout(fail, maxWaitMs);
+    const tick = () => {
+      if (settled) return;
+      if (stage.querySelector(".invoice-tpl")) {
+        settled = true;
+        clearTimeout(timer);
+        return resolve();
+      }
+      if (++frames > maxFrames) return fail();
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+}
+
+/** Protected block rectangles relative to the stage, for the slicer. */
+function measureRows(stage: HTMLElement): RowRect[] {
+  const stageTop = stage.getBoundingClientRect().top;
+  return Array.from(
+    stage.querySelectorAll<HTMLElement>(".invoice-tpl__row, .invoice-tpl__keep")
+  ).map((el) => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top - stageTop, bottom: r.bottom - stageTop };
+  });
+}
+
+/** Capture the mounted template into an A4 document, one slice per page. */
+async function renderNodeToPdf(stage: HTMLElement): Promise<jsPDF> {
+  const rows = measureRows(stage);
+  const contentHeight = stage.scrollHeight;
+  // Loaded on first download so neither library weighs on the app bundle.
+  const [{ default: html2canvas }, { default: JsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
+
+  const canvas = await html2canvas(stage, {
+    scale: CAPTURE_SCALE,
+    backgroundColor: "#ffffff",
+    useCORS: true,
+    logging: false,
+    windowWidth: PAGE_WIDTH_PX,
+  });
+
+  const cuts = sliceIntoPages(contentHeight, PAGE_HEIGHT_PX, rows);
+  const doc = new JsPDF({ unit: "mm", format: "a4", compress: true });
+  const pxToMm = A4_MM.w / PAGE_WIDTH_PX;
+
+  cuts.forEach((start, i) => {
+    const end = i + 1 < cuts.length ? cuts[i + 1] : contentHeight;
+    const sliceHeight = Math.max(1, end - start);
+
+    const slice = document.createElement("canvas");
+    slice.width = canvas.width;
+    slice.height = Math.round(sliceHeight * CAPTURE_SCALE);
+    const ctx = slice.getContext("2d");
+    if (!ctx) throw new Error("Canvas 2D context unavailable");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, slice.width, slice.height);
+    ctx.drawImage(
+      canvas,
+      0, Math.round(start * CAPTURE_SCALE), canvas.width, slice.height,
+      0, 0, slice.width, slice.height
+    );
+
+    if (i > 0) doc.addPage();
+    doc.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, A4_MM.w, sliceHeight * pxToMm);
+  });
+
+  return doc;
+}
+
+/**
+ * Downloads the invoice exactly as its template renders on screen: the same
+ * component and view model as InvoicePreview, mounted off screen and captured.
+ * The server's text renderer (/api/documents/invoices/:id/pdf) drew its own
+ * layout and only borrowed each template's colours, so downloads looked
+ * nothing like the invoice. `business` is the sender for an unsaved draft; a
+ * saved invoice's From snapshot always wins.
+ */
+export const generateInvoicePDF = async (invoice: any, business?: Business | null) => {
+  let fallback = business ?? null;
+  if (!fallback && !invoice.fromName && !invoice.businessId) {
+    const { businesses, defaultBusinessId } = await loadBusinesses();
+    fallback = businesses.find((b) => b._id === defaultBusinessId) ?? businesses[0] ?? null;
   }
+
+  const view = buildInvoiceView({
+    invoice,
+    business: fallback,
+    currencySymbol: currencySymbol(invoice.currency),
+  });
+  const Template = resolveTemplate(invoice.template).component;
+
+  // Off screen, real DOM, real stylesheet. Detached containers do not lay out.
+  const stage = document.createElement("div");
+  stage.className = "invoice-tpl-print-stage";
+  document.body.appendChild(stage);
+  const root = createRoot(stage);
+
+  let blob: Blob;
+  try {
+    root.render(createElement(Template, { view }));
+    await waitForMount(stage);
+    // Forces layout, which is what starts the webfont fetch; without it the
+    // first PDF of a session can be drawn in a fallback face even after
+    // fonts.ready. Looks like a pointless read; it is not.
+    stage.getBoundingClientRect();
+    if (document.fonts?.ready) await document.fonts.ready;
+    blob = (await renderNodeToPdf(stage)).output("blob");
+  } finally {
+    root.unmount();
+    stage.remove();
+  }
+
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

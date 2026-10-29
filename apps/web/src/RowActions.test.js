@@ -29,25 +29,10 @@ test("connected customers expose their actions through one overflow menu", () =>
   ]);
 });
 
-test("recurring schedule actions follow status and editing state", () => {
+test("recurring schedule actions follow status", () => {
   expect(typeof recurringModule.recurringActionIds).toBe("function");
-  expect(recurringModule.recurringActionIds?.("active", false)).toEqual([
-    "edit",
-    "pause",
-    "stop",
-  ]);
-  expect(recurringModule.recurringActionIds?.("paused", false)).toEqual([
-    "edit",
-    "resume",
-    "stop",
-  ]);
-  expect(recurringModule.recurringActionIds?.("cancelled", false)).toEqual([
-    "edit",
-    "restart",
-  ]);
-  expect(recurringModule.recurringActionIds?.("active", true)).toEqual([
-    "save",
-    "cancel",
-    "delete",
-  ]);
+  expect(recurringModule.recurringActionIds?.("active")).toEqual(["open", "edit", "generate", "pause", "stop", "delete"]);
+  expect(recurringModule.recurringActionIds?.("paused")).toEqual(["open", "edit", "generate", "resume", "stop", "delete"]);
+  // A stopped schedule cannot bill until it is restarted.
+  expect(recurringModule.recurringActionIds?.("cancelled")).toEqual(["open", "edit", "restart", "delete"]);
 });

@@ -111,10 +111,13 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
   };
 
   const handleDelete = async () => {
-    if (invoice?.status !== "draft") return;
+    if (!invoice) return;
+    const issued = invoice.status !== "draft" || invoice.sentAt;
     const confirmed = await showConfirm({
-      title: "Delete invoice?",
-      message: "This action cannot be undone.",
+      title: `Delete ${invoice.invoiceNumber}?`,
+      message: issued
+        ? `This ${invoice.status} invoice will be permanently removed with its payments and activity${invoice.sentAt ? ", including the copy the recipient received" : ""}. Revenue reports will no longer count it. This cannot be undone.`
+        : "This action cannot be undone.",
       confirmLabel: "Delete",
       cancelLabel: "Cancel",
       variant: "error",
@@ -240,7 +243,9 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
     }))
   };
   const actionPlacement = invoiceActionPlacement(Boolean(isSidePanel), readOnly, mode);
-  const renderOwnerMenu = (includeDownload: boolean) => (
+  // Delete is always available to the owner, so the menu is never empty for them.
+  const hasOwnerActions = mode === "owner" && !readOnly;
+  const renderOwnerMenu = (includeDownload: boolean) => (includeDownload || hasOwnerActions) && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" className="invoice-more-trigger" aria-label="More invoice actions">
@@ -266,9 +271,9 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
             Download PDF
           </DropdownMenuItem>
         )}
-        {mode === "owner" && !readOnly && invoice.status === "draft" && !invoice.revisedFromId && (
+        {mode === "owner" && !readOnly && (
           <>
-            <DropdownMenuSeparator />
+            {(includeDownload || allowedInvoiceTransitions(invoice.status).length > 0) && <DropdownMenuSeparator />}
             <DropdownMenuItem className="invoice-action-menu-item invoice-action-menu-danger" onSelect={() => void handleDelete()}>
               <Trash2 aria-hidden="true" />
               Delete invoice
@@ -355,7 +360,7 @@ export function ViewInvoice({ invoiceId, onBack, onEdit, onDeleteSuccess, onStat
         {invoice.revisedToId && <>Replaced by <Link to={dashboardPath("view", invoice.revisedToId)}>a linked invoice</Link>.</>}
       </p>}
       <div className={paymentsAside ? "invoice-detail-columns" : undefined}>
-        <div className="invoice-preview-scroll">
+        <div className="invoice-preview-scroll invoice-print-root">
            <InvoicePreview
              data={preparedInvoice}
              customer={customerData}

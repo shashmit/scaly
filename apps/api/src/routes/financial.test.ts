@@ -110,7 +110,7 @@ test("HTTP report rejection does not insert cash and remains visible to the reci
   });
 });
 
-test("HTTP invoice lifecycle preserves adjustments and produces a linked, undeletable revision draft", async () => {
+test("HTTP invoice lifecycle preserves adjustments and produces a linked revision draft that can be deleted", async () => {
   await withFinancialApi(async ({ customerId, businessId, request }) => {
     const create = await request("/api/invoices", { method: "POST", body: {
       customerId, businessId, currency: "USD", issueDate: "2020-01-01", dueDate: "2020-02-01", taxCents: 125, discountCents: 50,
@@ -133,8 +133,9 @@ test("HTTP invoice lifecycle preserves adjustments and produces a linked, undele
     const revision = (await request(`/api/invoices/${revised.body.invoiceId}`)).body.invoice;
     expect(revision).toMatchObject({ status: "draft", revisedFromId: id, taxCents: 125, discountCents: 50, subtotalCents: 51, totalCents: 126 });
     expect((await request(`/api/invoices/${id}`)).body.invoice).toMatchObject({ status: "void", revisedToId: revised.body.invoiceId });
-    expect((await request(`/api/invoices/${revised.body.invoiceId}`, { method: "DELETE" })).status).toBe(400);
     expect((await request(`/api/invoices/${id}/revise`, { method: "POST" })).body.invoiceId).toBe(revised.body.invoiceId);
+    expect((await request(`/api/invoices/${revised.body.invoiceId}`, { method: "DELETE" })).status).toBe(200);
+    expect((await request(`/api/invoices/${id}`)).body.invoice.revisedToId).toBeUndefined();
   });
 });
 

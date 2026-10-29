@@ -38,7 +38,7 @@ AI confirmation atomically resolves/creates the customer, creates the invoice, r
 
 ## PDFs and navigation
 
-Saved PDFs are rendered through authenticated `/api/documents/invoices/:id/pdf`; only the issuer and addressed recipient can access them. Drafts use the same searchable text renderer locally. Seven template palettes/type styles are retained in a shared print layout; PDFs are not pixel-identical screenshots of the browser templates. Embedded fonts support Latin, Greek, Cyrillic and the supported currency symbols. Unsupported scripts fail explicitly rather than producing missing text.
+The web app's "Download PDF" captures the invoice's own template component (the same one the preview renders) off screen with html2canvas, so downloads match the on-screen invoice in all seven templates. Pages are images, so their text is not selectable. The authenticated `/api/documents/invoices/:id/pdf` endpoint still produces a searchable text PDF from a shared print layout for API consumers; only the issuer and addressed recipient can access it, and it is not pixel-identical to the templates. Embedded fonts support Latin, Greek, Cyrillic and the supported currency symbols. Unsupported scripts fail explicitly rather than producing missing text.
 
 Invoice creation, detail, edit, history and inbox have deep-linkable dashboard URLs. Dashboard reads are serialized and invalidated after financial writes and when the tab regains focus. Business caches are scoped to the signed-in account.
 

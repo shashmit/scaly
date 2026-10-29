@@ -79,18 +79,6 @@ async function apiRequest<T>(
   return data;
 }
 
-export async function downloadInvoicePdf(id: string): Promise<Blob> {
-  const token = await getAuthToken();
-  const response = await fetch(`${API_URL}/api/documents/invoices/${encodeURIComponent(id)}/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.error || `PDF download failed (${response.status})`);
-  }
-  return response.blob();
-}
-
 const createQueryString = (params?: Record<string, string | number | boolean | null | undefined>) => {
   if (!params) return "";
   const entries = Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== "");
@@ -195,6 +183,9 @@ export const recurringApi = {
   }),
   delete: (id: string) => apiRequest(`/api/recurring/${id}`, {
     method: "DELETE",
+  }),
+  generate: (id: string) => apiRequest<{ invoiceId: string; issueDate: string }>(`/api/recurring/${id}/generate`, {
+    method: "POST",
   }),
 };
 

@@ -1570,6 +1570,49 @@ svg text {
   min-width: 760px;
 }
 
+.recurring-row { cursor: pointer; }
+.recurring-row:hover { background: var(--button-ghost-hover); }
+
+.modal-card.recurring-modal { width: min(640px, 100%); }
+.recurring-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+.recurring-modal-head h2 { margin: 0.2rem 0 0; font-size: 1.4rem; }
+.recurring-modal-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.875rem 1.25rem;
+  margin: 0 0 1.25rem;
+}
+.recurring-modal-details dt { font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 0.2rem; }
+.recurring-modal-details dd { margin: 0; font-weight: 500; }
+.recurring-modal-lines { margin-bottom: 0.75rem; }
+.recurring-modal-fields { display: grid; gap: 0.875rem; }
+.recurring-line-editor { display: grid; gap: 0.5rem; }
+.recurring-line-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem 7rem auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.recurring-modal-totals {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.2rem;
+  margin: 1rem 0 1.25rem;
+}
+.recurring-modal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.recurring-modal-actions button { gap: 0.4rem; }
+@media (max-width: 560px) {
+  .recurring-modal-details { grid-template-columns: minmax(0, 1fr); }
+  .recurring-line-row { grid-template-columns: minmax(0, 1fr) 4rem 5.5rem auto; }
+}
+
 /* History is a master-detail workspace, not two independent full-page cards.
    Its list stays compact while the document receives the available width. */
 .history-page {
@@ -4706,4 +4749,47 @@ tbody tr:last-child td {
 @media (prefers-reduced-motion: reduce) {
   .analytics-ledger { animation: none; }
   .analytics-tab, .widget-picker .widget-toggle { transition: none; }
+}
+
+/* Printing an open invoice (Cmd/Ctrl+P) prints the document alone. Without
+   this, A4 width tipped the app into its mobile layout and the print carried
+   the top bar, a tab bar repeated on every page, banners, buttons and the
+   payments panel. Everything that neither is nor contains the document is
+   removed, and the ancestors that remain lose their layout chrome so the
+   document flows across pages from the top-left. */
+@media print {
+  @page { size: A4; margin: 10mm; }
+  html, body { background: #fff !important; }
+
+  body:has(.invoice-print-root) *:not(:has(.invoice-print-root)):not(.invoice-print-root):not(.invoice-print-root *) {
+    display: none !important;
+  }
+  body:has(.invoice-print-root) *:has(.invoice-print-root) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    transform: none !important;
+  }
+
+  .invoice-print-root {
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .invoice-print-root .invoice-preview {
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
 }

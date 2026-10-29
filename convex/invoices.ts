@@ -460,40 +460,28 @@ export const remove = mutation({
     if (!invoice || invoice.userId !== user._id) {
       throw new Error("Invoice not found or access denied");
     }
-    if (invoice.status !== "draft" || invoice.sentAt) throw new Error("Only unissued drafts can be deleted");
-    if (invoice.revisedFromId) throw new Error("A revision is linked to an issued invoice. Void the revision instead of deleting its history.");
-    const [lineItems, payments] = await Promise.all([
-      ctx.db
-        .query("invoiceLineItems")
-        .withIndex("by_invoice", (q) => q.eq("invoiceId", args.invoiceId))
-        .collect(),
-      ctx.db
-        .query("payments")
-        .withIndex("by_invoice", (q) => q.eq("invoiceId", args.invoiceId))
-        .collect(),
+    // Any invoice can be deleted, issued and paid ones included. The owner is
+    // warned in the UI that this removes its payments from revenue reporting and
+    // the copy in the recipient's Inbox; everything hanging off the row goes too,
+    // so nothing is left orphaned.
+    const byInvoice = <T extends "invoiceLineItems" | "payments" | "paymentReports" | "invoiceEvents">(table: T) =>
+      ctx.db.query(table).withIndex("by_invoice", (q: any) => q.eq("invoiceId", args.invoiceId)).collect();
+    const [lineItems, payments, reports, events, operations] = await Promise.all([
+      byInvoice("invoiceLineItems"), byInvoice("payments"), byInvoice("paymentReports"), byInvoice("invoiceEvents"),
+      ctx.db.query("invoiceOperations").withIndex("by_user_operation", (q) => q.eq("userId", user._id)).filter((q) => q.eq(q.field("invoiceId"), args.invoiceId)).collect(),
     ]);
 
-    // An invoice with payments is a settled financial record. Deleting it either
-    // orphans the payment rows (what happened before) or destroys them — and
-    // because revenue reporting joins payments to invoices, either way the
-    // revenue for that month silently drops when someone tidies up old
-    // invoices. Voiding preserves the audit trail; deleting cannot.
-    if (payments.length > 0) {
-      const total = payments.reduce((sum, p) => sum + p.amountCents, 0);
-      throw new Error(
-        `Cannot delete invoice ${invoice.invoiceNumber}: it has ${payments.length} recorded payment(s) totalling ${(total / 100).toFixed(2)} ${invoice.currency}. Set its status to Void instead, which keeps the record and the payment history.`
-      );
+    // Unlink a revision chain in both directions so neither side points at a deleted row.
+    if (invoice.revisedFromId) {
+      const original = await ctx.db.get(invoice.revisedFromId);
+      if (original?.revisedToId === args.invoiceId) await ctx.db.patch(original._id, { revisedToId: undefined });
+    }
+    if (invoice.revisedToId) {
+      const revision = await ctx.db.get(invoice.revisedToId);
+      if (revision?.revisedFromId === args.invoiceId) await ctx.db.patch(revision._id, { revisedFromId: undefined });
     }
 
-    // The recipient holds a read grant on this row. Deleting it would leave
-    // their Inbox pointing at nothing; voiding keeps the record on both sides.
-    if (invoice.sentAt) {
-      throw new Error(`Invoice ${invoice.invoiceNumber} was sent to a connected business. Set its status to Void instead of deleting it.`);
-    }
-
-    await Promise.all(lineItems.map((item) => ctx.db.delete(item._id)));
-    const events = await ctx.db.query("invoiceEvents").withIndex("by_invoice", q => q.eq("invoiceId", args.invoiceId)).collect();
-    await Promise.all(events.map(e => ctx.db.delete(e._id)));
+    await Promise.all([...lineItems, ...payments, ...reports, ...events, ...operations].map((row) => ctx.db.delete(row._id)));
     await ctx.db.delete(args.invoiceId);
   },
 });

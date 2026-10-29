@@ -70,6 +70,11 @@
   pointer-events: none;
 }
 .invoice-tpl-print-stage .invoice-tpl { min-height: 1123px; }
+/* html2canvas draws with canvas fillText, which ignores font-variant-numeric.
+   Letter-spaced text is drawn glyph by glyph at the DOM's tabular positions,
+   so a narrow proportional "1" left a visible gap ("₹ 351 64.00"). Lay the
+   capture out with the digits canvas will actually draw. */
+.invoice-tpl-print-stage .invoice-tpl * { font-variant-numeric: normal !important; }
 
 /* Marked blocks must not straddle a page cut. The PDF slicer measures both
    table rows and larger closing sections such as totals and footers. */

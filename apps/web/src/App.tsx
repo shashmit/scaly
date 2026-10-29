@@ -263,6 +263,11 @@ function Dashboard() {
     setView("create");
   };
 
+  const handleNewRecurring = () => {
+    setInvoicePrefill({ recurring: true });
+    setView("create");
+  };
+
   const handleAttachInvoice = async (file: File) => {
     if (chatSending || creatingConversation || readingAttachment || chatHistoryLoading || confirmingProposal) return;
     setReadingAttachment(true);
@@ -699,7 +704,7 @@ function Dashboard() {
     }
 
     if (view === "recurring") {
-      return <RecurringInvoices onBack={() => setView("list")} />;
+      return <RecurringInvoices onBack={() => setView("list")} onCreate={handleNewRecurring} onOpenInvoice={(id) => setView("view", id)} />;
     }
 
     if (view === "customers") {

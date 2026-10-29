@@ -215,7 +215,6 @@ test("paid and void are terminal and partially settled invoices cannot be voided
       if (next !== status) await expect(f.owner.mutation(api.invoices.updateStatus, { invoiceId: f.invoiceId, status: next })).rejects.toThrow();
     }
     await expect(f.owner.mutation(api.payments.record, { operationId: `terminal-${status}`, invoiceId: f.invoiceId, amountCents: 100, paidAt: "2026-01-01" })).rejects.toThrow();
-    await expect(f.owner.mutation(api.invoices.remove, { invoiceId: f.invoiceId })).rejects.toThrow();
   }
 });
 
@@ -281,8 +280,27 @@ test("payment calls require retry identities and revision drafts preserve their 
   await expect(f.owner.mutation(api.payments.record, { invoiceId: f.invoiceId, amountCents: 100, paidAt: "2026-01-01", operationId: "" })).rejects.toThrow();
   await f.t.run(ctx => ctx.db.insert("invoiceLineItems", { invoiceId: f.invoiceId, description: "Original", quantity: 1, unitPriceCents: 100000, amountCents: 100000 }));
   const revision = await f.owner.mutation(api.invoices.revise, { invoiceId: f.invoiceId });
-  await expect(f.owner.mutation(api.invoices.remove, revision)).rejects.toThrow();
   expect((await f.owner.query(api.invoices.get, revision))?.status).toBe("draft");
+});
+
+test("deleting an issued, paid invoice removes its payments and history and unlinks revisions", async () => {
+  const f = await fixture();
+  await f.owner.mutation(api.payments.record, { operationId: "delete-payment", invoiceId: f.invoiceId, amountCents: 100, paidAt: "2026-01-01" });
+  await f.t.run(ctx => ctx.db.patch(f.invoiceId, { status: "paid" }));
+  await expect(f.recipient.mutation(api.invoices.remove, { invoiceId: f.invoiceId })).rejects.toThrow();
+  await f.owner.mutation(api.invoices.remove, { invoiceId: f.invoiceId });
+  const left = await f.t.run(async ctx => ({
+    invoice: await ctx.db.get(f.invoiceId),
+    payments: await ctx.db.query("payments").withIndex("by_invoice", q => q.eq("invoiceId", f.invoiceId)).collect(),
+    events: await ctx.db.query("invoiceEvents").withIndex("by_invoice", q => q.eq("invoiceId", f.invoiceId)).collect(),
+  }));
+  expect(left).toEqual({ invoice: null, payments: [], events: [] });
+
+  const g = await fixture();
+  await g.t.run(ctx => ctx.db.insert("invoiceLineItems", { invoiceId: g.invoiceId, description: "Original", quantity: 1, unitPriceCents: 100000, amountCents: 100000 }));
+  const revision = await g.owner.mutation(api.invoices.revise, { invoiceId: g.invoiceId });
+  await g.owner.mutation(api.invoices.remove, revision);
+  expect((await g.t.run(ctx => ctx.db.get(g.invoiceId)))?.revisedToId).toBeUndefined();
 });
 
 test("draft updates preserve omitted tax and discount amounts", async () => {

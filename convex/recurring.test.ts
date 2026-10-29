@@ -108,3 +108,35 @@ test("25-row pagination reaches later schedules without repeating overdue catch-
   expect(result.invoices).toHaveLength(27);
   expect(result.schedules.every(schedule => schedule.nextRunDate === "2024-02-29")).toBe(true);
 });
+
+test("a schedule's billing details can be edited, validated and kept to the owner", async () => {
+  const f = await fixture();
+  const { recurringId } = await f.owner.mutation(api.recurring.create, f.args);
+  const lineItems = [{ description: "Retainer", quantity: 2, unitPriceCents: 5000 }];
+  await f.owner.mutation(api.recurring.update, { id: recurringId, currency: "EUR", lineItems, taxCents: 100, discountCents: 0 });
+  expect(await f.t.run(ctx => ctx.db.get(recurringId))).toMatchObject({ currency: "EUR", lineItems, taxCents: 100, discountCents: 0 });
+  await expect(f.owner.mutation(api.recurring.update, { id: recurringId, currency: "BAD" })).rejects.toThrow();
+  await expect(f.owner.mutation(api.recurring.update, { id: recurringId, lineItems: [] })).rejects.toThrow();
+  await expect(f.owner.mutation(api.recurring.update, { id: recurringId, customerId: f.otherCustomerId })).rejects.toThrow();
+  await expect(f.other.mutation(api.recurring.update, { id: recurringId, note: "hijack" })).rejects.toThrow();
+});
+
+test("generate now bills a future occurrence early and a due one on its date, never twice", async () => {
+  const f = await fixture();
+  const today = new Date().toISOString().slice(0, 10);
+  const future = await f.owner.mutation(api.recurring.create, { ...f.args, startDate: "2999-01-15" });
+  const early = await f.owner.mutation(api.recurring.generateNow, { id: future.recurringId });
+  expect(early.issueDate).toBe(today);
+  expect(await f.t.run(ctx => ctx.db.get(future.recurringId))).toMatchObject({ lastRunDate: today, nextRunDate: "2999-02-15" });
+  await expect(f.owner.mutation(api.recurring.generateNow, { id: future.recurringId })).rejects.toThrow();
+
+  const overdue = await f.owner.mutation(api.recurring.create, f.args);
+  const caughtUp = await f.owner.mutation(api.recurring.generateNow, { id: overdue.recurringId });
+  expect(caughtUp.issueDate).toBe(f.args.startDate);
+  expect((await f.t.run(ctx => ctx.db.get(overdue.recurringId)))?.nextRunDate).toBe("2024-02-29");
+  expect(await f.t.run(ctx => ctx.db.get(caughtUp.invoiceId))).toMatchObject({ status: "draft", totalCents: 162, issueDate: f.args.startDate });
+
+  await expect(f.other.mutation(api.recurring.generateNow, { id: overdue.recurringId })).rejects.toThrow();
+  await f.owner.mutation(api.recurring.update, { id: overdue.recurringId, status: "cancelled" });
+  await expect(f.owner.mutation(api.recurring.generateNow, { id: overdue.recurringId })).rejects.toThrow();
+});

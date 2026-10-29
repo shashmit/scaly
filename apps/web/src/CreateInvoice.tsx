@@ -62,6 +62,8 @@ export interface InvoicePrefill {
   discountCents?: number;
   lineItems?: Array<{ description: string; quantity: number; unitPriceCents: number }>;
   template?: string;
+  /** Opens the form with "Repeat this invoice" already ticked. */
+  recurring?: boolean;
 }
 
 interface CreateInvoiceProps {
@@ -93,7 +95,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   const [partyTab, setPartyTab] = useState<"from" | "to">("from");
   const [createdInvoiceId, setCreatedInvoiceId] = useState<string | null>(null);
   const [createdInvoiceData, setCreatedInvoiceData] = useState<any>(null);
-  const [isRecurring, setIsRecurring] = useState(false);
+  const [isRecurring, setIsRecurring] = useState(!invoiceId && !!prefill?.recurring);
   const [recurringInterval, setRecurringInterval] = useState("monthly");
   // Template is frozen once an invoice is issued; the picker locks then.
   const [editingStatus, setEditingStatus] = useState<string>("draft");
