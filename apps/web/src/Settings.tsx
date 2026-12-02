@@ -111,7 +111,6 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
     <div className="page page-padded page-content settings-page">
       <header className="header">
         <div>
-          <p className="header-subtitle">Settings · account &amp; preferences</p>
           <h1 className="header-title">Settings</h1>
           <p className="header-lede">Who you are, and how Scaly should behave.</p>
         </div>
@@ -129,7 +128,6 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
         <section className="card settings-card settings-preferences" aria-labelledby="settings-prefs-title">
           <div className="settings-card-head">
             <div>
-              <span className="eyebrow">Preferences</span>
               <h2 id="settings-prefs-title" className="settings-card-title">Defaults</h2>
             </div>
             {dirty && <span className="settings-status">Unsaved changes</span>}

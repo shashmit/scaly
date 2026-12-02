@@ -23,7 +23,7 @@ test("identical snapshots generate identical searchable bytes including the rupe
   const first = renderInvoicePdf(fixture).output("arraybuffer");
   expect(Buffer.from(first)).toEqual(Buffer.from(renderInvoicePdf(fixture).output("arraybuffer")));
   const text = await extract(first);
-  for (const expected of ["SYNTHETIC-001", "Synthetic Sender", "Café consultation", "₹ 85.50"]) expect(text).toContain(expected);
+  for (const expected of ["SYNTHETIC-001", "Synthetic Sender", "Café consultation", "₹85.50"]) expect(text).toContain(expected);
 });
 
 test("all seven styles retain searchable text", async () => {
@@ -39,7 +39,7 @@ test("long invoices paginate descriptions, notes, and totals without losing text
   const text = await extract(doc.output("arraybuffer"));
   for (let i = 0; i < 80; i++) expect(text).toContain(`Service item ${i}`);
   expect(text).toContain("FINAL NOTE MARKER");
-  expect(text).toContain("₹ 85.50");
+  expect(text).toContain("₹85.50");
 });
 
 test("unsupported glyphs fail explicitly instead of silently disappearing", () => {
@@ -49,11 +49,11 @@ test("unsupported glyphs fail explicitly instead of silently disappearing", () =
 test("decimal quantities round half up and saved amounts override recomputation", async () => {
   const decimal = { ...fixture, totalCents: undefined, taxCents: 0, discountCents: 0,
     lineItems: [{ description: "Decimal rounding", quantity: 0.58, unitPriceCents: 25 }] };
-  expect(await extract(renderInvoicePdf(decimal).output("arraybuffer"))).toContain("₹ 0.15");
+  expect(await extract(renderInvoicePdf(decimal).output("arraybuffer"))).toContain("₹0.15");
   const saved = { ...decimal, lineItems: [{ ...decimal.lineItems[0], amountCents: 17 }] };
   const savedText = await extract(renderInvoicePdf(saved).output("arraybuffer"));
-  expect(savedText).toContain("₹ 0.17");
-  expect(savedText).not.toContain("₹ 0.15");
+  expect(savedText).toContain("₹0.17");
+  expect(savedText).not.toContain("₹0.15");
 });
 
 test("customer tax ID and GST remain distinct searchable snapshot fields", async () => {
@@ -66,7 +66,8 @@ test("both font families preserve all supported currency symbols and large total
   for (const template of ["classic", "kami"]) {
     for (const [currency, symbol] of [["USD", "$"], ["EUR", "€"], ["GBP", "£"], ["INR", "₹"], ["JPY", "¥"], ["AUD", "AUD"], ["CAD", "CAD"], ["SGD", "SGD"]]) {
       const text = await extract(renderInvoicePdf({ ...fixture, currency, template, subtotalCents: 9000000000000000, totalCents: 9000000000000000 }).output("arraybuffer"));
-      expect(text).toContain(`${symbol} 90000000000000.00`);
+      // A symbol sits against the figure; an alphabetic code is spaced from it.
+      expect(text).toContain(/[A-Za-z]$/.test(symbol) ? `${symbol} 90,000,000,000,000.00` : `${symbol}90,000,000,000,000.00`);
     }
   }
 });
@@ -96,7 +97,7 @@ test("document endpoint permits owner and addressed recipient and returns a priv
     expect(response.headers.get("content-type")).toContain("application/pdf");
     expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf"$/);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await extract(await response.arrayBuffer())).toContain("₹ 85.50");
+    expect(await extract(await response.arrayBuffer())).toContain("₹85.50");
     expect(calls).toEqual(user === "owner" ? ["invoices:get"] : ["invoices:get", "invoices:getReceived"]);
   }
 });

@@ -7,7 +7,7 @@ import { usePageMeta } from "../lib/pageMeta";
 export const LANDING_META = {
   title: "Scaly — AI Invoicing for Freelancers & Small Teams",
   description:
-    "Draft invoices from a sentence, send them, and watch them get paid. Scaly keeps clients, recurring billing, reminders, and payments in one place.",
+    "Draft invoices from a sentence, download a polished PDF, and track what has been paid. Scaly keeps clients, recurring billing, and payments in one place.",
   path: "/",
 };
 
@@ -132,15 +132,25 @@ export function Landing() {
         </header>
 
       <section className="lp-hero">
-        <img
-          className="lp-scene lp-hero-image"
-          src="/hero-landscape.jpg"
-          alt=""
-          width={1672}
-          height={941}
-          loading="eager"
-          aria-hidden="true"
-        />
+        {/* AVIF first, WebP next, the original JPEG last; a phone gets the
+            960px file. `display: contents` keeps the image a direct layout
+            child of the hero, as the stylesheet expects. */}
+        <picture style={{ display: "contents" }}>
+          <source type="image/avif" srcSet="/hero-landscape-960.avif 960w, /hero-landscape.avif 1672w" sizes="100vw" />
+          <source type="image/webp" srcSet="/hero-landscape-960.webp 960w, /hero-landscape.webp 1672w" sizes="100vw" />
+          <img
+            className="lp-scene lp-hero-image"
+            src="/hero-landscape.jpg"
+            alt=""
+            width={1672}
+            height={941}
+            loading="eager"
+            // React 18 only knows the lowercase attribute name.
+            {...{ fetchpriority: "high" }}
+            decoding="async"
+            aria-hidden="true"
+          />
+        </picture>
         <div className="lp-stage">
           <div className={`lp-ticket${signingIn ? " lp-ticket--open" : ""}`} ref={ticketRef}>
             <span className="lp-eyebrow lp-mono">Scaly · invoicing for freelancers and small teams</span>
@@ -151,7 +161,7 @@ export function Landing() {
             </h1>
             {!signingIn && (
               <p className="lp-lede">
-                Turn a sentence into an invoice. Keep clients, reminders, and payments
+                Turn a sentence into an invoice. Keep clients, recurring billing, and payments
                 in one place—then get back to what you do best.
               </p>
             )}
@@ -265,7 +275,10 @@ export function Landing() {
       </section>
 
       <footer className="lp-foot lp-foot--cta">
-        <img className="lp-foot-art" src="/illustrations/footer-landscape.webp" alt="" loading="lazy" decoding="async" />
+        <picture style={{ display: "contents" }}>
+          <source type="image/avif" srcSet="/illustrations/footer-landscape.avif" />
+          <img className="lp-foot-art" src="/illustrations/footer-landscape.webp" alt="" width={2172} height={724} loading="lazy" decoding="async" />
+        </picture>
       <section className="lp-cta" aria-label="Get started with Scaly">
         <div className="lp-cta-inner">
           <p className="lp-eyebrow lp-mono lp-cta-eyebrow">Ready when you are</p>
@@ -390,7 +403,7 @@ const STEPS = [
   },
   {
     title: "Watch it get paid",
-    body: "The invoice goes out, reminders run on their own, and the status flips to paid the moment it lands.",
+    body: "Download the PDF or send it to a connected business. Record the payment when it arrives and the status flips to paid.",
     exampleLabel: "Payment received",
     example: <div className="lp-example-paid"><span className="lp-example-check" aria-hidden="true">✓</span><span>₹48,000 <small>Paid · UPI</small></span><span className="lp-mono">All settled.</span></div>,
   },
@@ -400,7 +413,7 @@ const FEATURES = [
   {
     label: "Create and send",
     title: "Invoices",
-    body: "Create, edit, and send invoices, then download a PDF that's ready for your client.",
+    body: "Create and edit invoices, then download a PDF that's ready for your client.",
     illustration: "/illustrations/invoices.webp",
   },
   {
@@ -418,7 +431,7 @@ const FEATURES = [
   {
     label: "Scheduled billing",
     title: "Recurring",
-    body: "Set up a retainer once. Scaly issues the invoice on schedule.",
+    body: "Set up a retainer once. Scaly prepares each invoice on schedule, ready for your review.",
     illustration: "/illustrations/recurring.webp",
   },
   {
@@ -430,7 +443,7 @@ const FEATURES = [
   {
     label: "Invoice archive",
     title: "Invoice history",
-    body: "Every invoice you've ever sent, paged and searchable.",
+    body: "Every invoice you've ever raised, filtered by status or grouped by client.",
     illustration: "/illustrations/history.webp",
   },
   {

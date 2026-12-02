@@ -20,7 +20,7 @@ import { clampPage, hasPages, pageCount, pageSlice } from "./lib/listPaging";
 import { ConnectModal } from "./ConnectModal";
 import { connectionsApi } from "./lib/api";
 import { Badge } from "@/components/ui/badge";
-import { MoreHorizontal, Pencil, Trash2, Unplug } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, Trash2, Unplug } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -75,8 +75,8 @@ export function Customers() {
 
   const handleDelete = async (customerId: string, customerName: string) => {
     const confirmed = await showConfirm({
-      title: "Delete Customer?",
-      message: `Are you sure you want to delete ${customerName}? This cannot be undone.`,
+      title: `Delete ${customerName}?`,
+      message: "Their details are removed from your customers. This cannot be undone.",
       confirmLabel: "Delete",
       variant: "error",
     });
@@ -141,7 +141,6 @@ export function Customers() {
   return (
     <div className="page page-padded page-content">
       <div>
-        <p className="header-subtitle">People · {tab === "business" ? "who you invoice as" : "who you invoice"}</p>
         <h1 className="header-title">{tab === "business" ? "Business" : "Customers"}</h1>
         <p className="header-lede">
           {tab === "business"
@@ -177,13 +176,10 @@ export function Customers() {
           <button type="button" className="secondaryButton" onClick={() => setShowConnect(true)}>
             Connect with code
           </button>
-          <Button onClick={() => setShowAddModal(true)}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            Add Customer
-          </Button>
+          <button type="button" className="primaryButton" onClick={() => setShowAddModal(true)}>
+            <Plus aria-hidden="true" size={16} />
+            Add customer
+          </button>
         </div>
       </div>
 
@@ -196,7 +192,7 @@ export function Customers() {
               <TableHead>Phone</TableHead>
               <TableHead>Location</TableHead>
               <TableHead>Currency</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -208,9 +204,9 @@ export function Customers() {
                     {connectionFor(customer)?.status === "active" && <Badge className="ml-2" variant="info">Connected</Badge>}
                     {connectionFor(customer)?.status === "revoked" && <Badge className="ml-2" variant="muted">Disconnected</Badge>}
                   </TableCell>
-                  <TableCell>{customer.email || "-"}</TableCell>
-                  <TableCell>{customer.phone || "-"}</TableCell>
-                  <TableCell>{customer.billingAddress ? customer.billingAddress.split(',')[1] || customer.billingAddress : "-"}</TableCell>
+                  <TableCell>{customer.email || <span className="text-muted">—</span>}</TableCell>
+                  <TableCell>{customer.phone || <span className="text-muted">—</span>}</TableCell>
+                  <TableCell>{customer.billingAddress ? (customer.billingAddress.split(',')[1] || customer.billingAddress).trim() : <span className="text-muted">—</span>}</TableCell>
                   <TableCell>{customer.currency || "USD"}</TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>

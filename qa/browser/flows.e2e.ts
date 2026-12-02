@@ -59,7 +59,7 @@ test("signed-in customer edits, attachment confirmation, UUID download and accou
     await ownerJSON("/api/users/me/settings", "PATCH", { onboardingCustomerSkipped: true });
     settingsChanged = true;
     await page.goto("/customers");
-    await page.getByRole("button", { name: "Add Customer", exact: true }).click();
+    await page.getByRole("button", { name: "Add customer", exact: true }).click();
     const form = page.locator(".modal-card form");
     await form.locator('[name="name"]').fill(name);
     await form.locator('[name="email"]').fill("customer@example.test");

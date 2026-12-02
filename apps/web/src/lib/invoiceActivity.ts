@@ -1,3 +1,4 @@
+import { formatDate } from "./format";
 /**
  * Turns an invoice's payments, payment reports and lifecycle events into one
  * timeline, newest first. Each fact appears once: a payment is its payment
@@ -35,14 +36,9 @@ type Options = {
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Calendar day in the app's usual short form; a bare YYYY-MM-DD is never shifted by the timezone. */
+/** Kept under its original name; the shared formatter is the implementation. */
 export function formatActivityDate(value: string | undefined): string {
-  if (!value) return "";
-  const date = DATE_ONLY.test(value)
-    ? new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)))
-    : new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+  return formatDate(value);
 }
 
 const LIFECYCLE: Record<string, string> = {

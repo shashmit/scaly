@@ -1,5 +1,6 @@
 import { invoicesApi } from "./api";
-import type { DashboardView } from "./dashboardNavigation";
+import type { DashboardView, InvoiceStatusFilter } from "./dashboardNavigation";
+import { formatDate } from "./format";
 
 /**
  * The two sides of a business's invoice ledger: the ones you raised, and the
@@ -44,12 +45,18 @@ export type LedgerTab = {
   detailMode?: "received";
   showPaymentReports: boolean;
   empty: { icon: string; title: string; body: string };
-  fetchPage: (params: { cursor?: string; limit: number }) => Promise<LedgerPage>;
+  /** `status` narrows the raised side; the received endpoint has no such filter. */
+  fetchPage: (params: { cursor?: string; limit: number; status?: InvoiceStatusFilter }) => Promise<LedgerPage>;
 };
 
 const text = (raw: unknown, fallback = "-") => {
   const value = raw == null ? "" : String(raw);
   return value.trim() === "" ? fallback : value;
+};
+
+/** One label per filter, in the order an invoice moves through them. */
+export const STATUS_FILTER_LABELS: Record<InvoiceStatusFilter, string> = {
+  draft: "Draft", sent: "Sent", overdue: "Overdue", paid: "Paid", void: "Void",
 };
 
 const money: LedgerColumn = {
@@ -71,7 +78,7 @@ export const ledgerTabs: LedgerTab[] = [
     columns: [
       { key: "invoiceNumber", label: "Invoice", value: (i) => text(i.invoiceNumber), numeric: true },
       { key: "party", label: "Client", value: (i) => text(i.customerName, "Unknown"), strong: true },
-      { key: "issueDate", label: "Date", value: (i) => text(i.issueDate), numeric: true, muted: true },
+      { key: "issueDate", label: "Date", value: (i) => text(formatDate(i.issueDate)), numeric: true, muted: true },
       money,
       status,
     ],
@@ -91,8 +98,8 @@ export const ledgerTabs: LedgerTab[] = [
     columns: [
       { key: "party", label: "From", value: (i) => text(i.fromName, "Unknown"), strong: true },
       { key: "invoiceNumber", label: "Invoice", value: (i) => text(i.invoiceNumber), numeric: true },
-      { key: "issueDate", label: "Issued", value: (i) => text(i.issueDate), numeric: true, muted: true },
-      { key: "dueDate", label: "Due", value: (i) => text(i.dueDate), numeric: true, muted: true },
+      { key: "issueDate", label: "Issued", value: (i) => text(formatDate(i.issueDate)), numeric: true, muted: true },
+      { key: "dueDate", label: "Due", value: (i) => text(formatDate(i.dueDate)), numeric: true, muted: true },
       money,
       status,
     ],
@@ -103,7 +110,7 @@ export const ledgerTabs: LedgerTab[] = [
       title: "Nothing received yet",
       body: "Share your business's connect code. Invoices other Scaly businesses send you will land here.",
     },
-    fetchPage: (params) => invoicesApi.inbox(params),
+    fetchPage: ({ cursor, limit }) => invoicesApi.inbox({ cursor, limit }),
   },
 ];
 
@@ -191,7 +198,7 @@ export const clientColumns: ClientColumn[] = [
   {
     key: "lastIssueDate",
     label: "Last activity",
-    value: (group) => text(group.lastIssueDate),
+    value: (group) => text(formatDate(group.lastIssueDate)),
     numeric: true,
     muted: true,
   },

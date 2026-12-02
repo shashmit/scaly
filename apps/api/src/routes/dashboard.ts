@@ -16,20 +16,11 @@ router.get("/metrics", async (req: UserRequest, res, next) => {
   }
 });
 
-// Get revenue analytics
+// Get revenue analytics. The dashboard KPIs are served by /metrics; this route
+// used to recompute them on every call only to attach a field nothing read.
 router.get("/analytics", async (req: UserRequest, res, next) => {
   try {
-    const [analytics, dashboard] = await Promise.all([
-      req.convex!.query(api.payments.getRevenueAnalyticsComputed, {
-      }),
-      req.convex!.query(api.invoices.getDashboardKpis, {
-      }),
-    ]);
-    
-    res.json({
-      ...analytics,
-      dashboardKpisByType: dashboard.kpisByType,
-    });
+    res.json(await req.convex!.query(api.payments.getRevenueAnalyticsComputed, {}));
   } catch (error) {
     next(error);
   }

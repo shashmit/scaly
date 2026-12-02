@@ -3,6 +3,13 @@ import { paymentsApi } from "../lib/api";
 import { calculateSettlement, createOperationIdentity } from "../lib/paymentForm";
 import { activityFor, balanceSegments, type ActivityRow } from "../lib/invoiceActivity";
 import { roundedProduct } from "../../../../convex/lib/finance";
+import { formatMoney, splitMoney } from "../lib/format";
+
+/** A headline amount with its cents set quieter than the whole part. */
+function Figure({ text }: { text: string }) {
+  const [whole, cents] = splitMoney(text);
+  return <>{whole}{cents && <span className="money-cents">{cents}</span>}</>;
+}
 
 type Ledger = Awaited<ReturnType<typeof paymentsApi.listByInvoice>>;
 type Money = (cents: number) => string;
@@ -36,7 +43,7 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
   const [reference, setReference] = useState("");
   const operation = useRef(createOperationIdentity());
   const reportOperations = useRef(new Map<string, ReturnType<typeof createOperationIdentity>>());
-  const money: Money = (cents) => new Intl.NumberFormat(undefined, { style: "currency", currency: invoice.currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100);
+  const money: Money = (cents) => formatMoney(cents, invoice.currency);
   const refresh = async () => {
     const data = await paymentsApi.listByInvoice(invoice._id);
     setLedger(data);
@@ -114,7 +121,7 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
       <button type="button" className="secondaryButton" disabled={busy} onClick={() => void refreshDetails()}>Refresh</button>
     </p>}
     {!ledger ? <p className="activity-empty">{error ? "Payment details are unavailable. Reopen this invoice to retry." : "Loading payment details…"}</p> : <>
-      <BalanceSummary balance={ledger.balance} totalCents={invoice.totalCents} money={money} />
+      <BalanceSummary balance={ledger.balance} totalCents={invoice.totalCents} money={money} status={invoice.status} />
 
       {canPay && <div className="payments-action">
         {!formOpen ? <>
@@ -179,13 +186,25 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
 }
 
 /** Outstanding first, then a bar for how the total splits, then the numbers behind it. */
-export function BalanceSummary({ balance, totalCents, money }: { balance: Ledger["balance"]; totalCents: number; money: Money }) {
+export function BalanceSummary({ balance, totalCents, money, status }: { balance: Ledger["balance"]; totalCents: number; money: Money; status?: string }) {
   const parts = balanceSegments(balance, totalCents);
   const pct = (share: number) => `${Math.round(share * 1000) / 10}%`;
+  // Nothing is owed on an invoice that has not been issued, or that was voided.
+  if (status === "draft" || status === "void") {
+    return (
+      <div className="payments-balance">
+        <span className="eyebrow">{status === "draft" ? "Invoice total" : "Balance"}</span>
+        <div className="payments-balance-figure mono">{status === "draft" ? <Figure text={money(totalCents)} /> : "Void"}</div>
+        <p className="payments-balance-note">
+          {status === "draft" ? "Not owed yet. Issue the invoice to start tracking payment." : "This invoice was voided and is no longer owed."}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className={parts.settled ? "payments-balance payments-balance--settled" : "payments-balance"}>
       <span className="eyebrow">{parts.settled ? "Balance" : "Outstanding"}</span>
-      <div className="payments-balance-figure mono">{parts.settled ? "Settled" : money(balance.remainingCents)}</div>
+      <div className="payments-balance-figure mono">{parts.settled ? "Settled" : <Figure text={money(balance.remainingCents)} />}</div>
       <div className="payments-balance-bar" aria-hidden="true">
         <span className="is-cash" style={{ width: pct(parts.cash) }} />
         <span className="is-withheld" style={{ width: pct(parts.withheld) }} />

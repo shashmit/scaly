@@ -11,7 +11,7 @@ test("renders customer actions with the customer table and no search field", () 
 
   const tabsIndex = html.indexOf('role="tablist"');
   const connectIndex = html.indexOf("Connect with code");
-  const addCustomerIndex = html.indexOf("Add Customer");
+  const addCustomerIndex = html.indexOf("Add customer");
 
   expect(html).not.toContain("Search customers...");
   expect(html).toContain(

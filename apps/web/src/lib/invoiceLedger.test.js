@@ -57,7 +57,7 @@ describe("ledgerCells", () => {
     expect(ledgerCells(sent, invoice, fmt).map((cell) => cell.text)).toEqual([
       "INV-014",
       "Meridian",
-      "2026-01-02",
+      "Jan 2, 2026",
       "USD 120.00",
       "Overdue",
     ]);
@@ -67,8 +67,8 @@ describe("ledgerCells", () => {
     expect(ledgerCells(received, invoice, fmt).map((cell) => cell.text)).toEqual([
       "Kettle Works",
       "INV-014",
-      "2026-01-02",
-      "2026-02-01",
+      "Jan 2, 2026",
+      "Feb 1, 2026",
       "USD 120.00",
       "Overdue",
     ]);
@@ -164,7 +164,7 @@ describe("clientCells", () => {
 
   test("renders the client rollup in the declared column order", () => {
     expect(clientCells(group, "USD", fmt).map(cell => cell.text)).toEqual([
-      "Acme", "4 invoices", "2026-02-01", "USD 1250.00", "",
+      "Acme", "4 invoices", "Feb 1, 2026", "USD 1250.00", "",
     ]);
   });
 

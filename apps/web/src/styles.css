@@ -110,7 +110,9 @@
 
   --font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: 'Fraunces', Georgia, serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* Monospace is for real code only (connect codes, code in chat replies).
+     Figures in the interface use the body face with tabular numerals. */
+  --font-code: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   font-family: var(--font-body);
   color: var(--text-main);
@@ -210,16 +212,13 @@ h2 {
 h3 { font-size: 1rem; font-weight: 600; }
 
 .mono {
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum";
 }
-/* Small uppercase mono label — the landing's card label, reused. */
+/* Quiet sentence-case label above a card heading. */
 .eyebrow {
   display: block;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--text-secondary);
 }
 
@@ -346,11 +345,8 @@ table {
 th { 
   text-align: left; 
   padding: 0.9rem 1.5rem; 
-  font-family: var(--font-mono);
-  font-size: 0.66rem; 
+  font-size: 0.8rem; 
   color: var(--text-secondary); 
-  text-transform: uppercase; 
-  letter-spacing: 0.1em; 
   font-weight: 500;
   background: transparent;
   border-bottom: 1px solid var(--border-color);
@@ -840,18 +836,16 @@ svg text {
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
+/* Headlines are one face and one colour; the words carry the emphasis. */
 .header-title em {
-  font-style: italic;
-  font-weight: 600;
-  color: var(--terracotta);
+  font-style: normal;
+  font-weight: inherit;
+  color: inherit;
 }
 
-/* Mono eyebrow above the title: the date, the section, the count. */
+/* Context line above the title: the section, the count. */
 .header-subtitle {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   margin: 0 0 0.6rem 0;
 }
@@ -1192,10 +1186,7 @@ svg text {
   gap: 0.75rem;
 }
 .kpi-label {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   margin: 0;
   padding-top: 0.35rem;
@@ -1234,7 +1225,7 @@ svg text {
   color: var(--text-secondary);
 }
 .kpi-delta-pill {
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   font-weight: 500;
   padding: 2px 7px;
@@ -1414,10 +1405,7 @@ svg text {
 .activity { display: flex; flex-direction: column; gap: 0.5rem; }
 .activity > h4 {
   margin: 0;
-  font-size: 0.68rem;
-  font-family: var(--font-mono);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   font-weight: 500;
 }
@@ -1460,7 +1448,7 @@ svg text {
   font-size: 0.75rem;
   color: var(--text-secondary);
 }
-.activity-row-meta time { font-family: var(--font-mono); font-feature-settings: "tnum"; }
+.activity-row-meta time { font-family: var(--font-body); font-feature-settings: "tnum"; }
 .activity-row-review {
   grid-column: 1 / -1;
   display: flex;
@@ -1546,7 +1534,7 @@ svg text {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 1rem;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
 }
 .inbox-report-actions { display: flex; gap: 0.5rem; flex-shrink: 0; }
@@ -1879,11 +1867,8 @@ svg text {
   align-items: center;
   padding: 0.25rem 0.65rem;
   border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .status-pill.paid {
@@ -2406,10 +2391,7 @@ svg text {
   overflow: hidden;
 }
 .chat-convo-item-meta {
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
   color: var(--text-tertiary);
 }
 
@@ -2436,9 +2418,7 @@ svg text {
 }
 
 .chat-side-label {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   font-weight: 600;
 }
@@ -2834,16 +2814,13 @@ table {
 th {
   text-align: left;
   padding: 0.8rem 1rem;
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-secondary);
   border-bottom: 1px solid var(--border-color);
 }
-/* Money and identifiers line up in mono. */
-td.num, .td-num { font-family: var(--font-mono); font-feature-settings: "tnum"; }
+/* Money and identifiers line up on tabular figures. */
+td.num, .td-num { font-family: var(--font-body); font-feature-settings: "tnum"; }
 
 td {
   padding: 1rem;
@@ -3190,11 +3167,8 @@ tbody tr:last-child td {
 .items-head {
   padding-bottom: 0.5rem;
   border-bottom: 1px solid var(--border-color);
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--text-tertiary);
 }
 
@@ -3209,12 +3183,9 @@ tbody tr:last-child td {
 .item-field-label {
   display: none;
   margin-bottom: 0.375rem;
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  letter-spacing: 0.08em;
   line-height: 1.2;
-  text-transform: uppercase;
   color: var(--text-tertiary);
 }
 
@@ -3439,7 +3410,7 @@ tbody tr:last-child td {
   border-color: transparent;
 }
 .code-chip {
-  font-family: var(--font-mono);
+  font-family: var(--font-code);
   font-size: 0.78rem;
   letter-spacing: 0.06em;
   padding: 0.25rem 0.55rem;
@@ -3451,7 +3422,7 @@ tbody tr:last-child td {
 .sent-line { font-size: 0.75rem; color: var(--text-success); padding: 0.45rem 0.7rem; border-radius: 999px; background: var(--bg-success); }
 .nav-count {
   margin-left: auto;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 0.66rem;
   min-width: 20px;
   height: 20px;
@@ -3665,7 +3636,7 @@ tbody tr:last-child td {
   align-items: center;
   justify-content: center;
   font-size: 0.7rem;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   background: var(--bg-subtle);
 }
 .onboarding-step.active .onboarding-step-index {
@@ -3769,7 +3740,7 @@ tbody tr:last-child td {
   text-underline-offset: 2px;
 }
 .chat-markdown code {
-  font-family: var(--font-mono);
+  font-family: var(--font-code);
   font-size: 0.82em;
   padding: 0.1em 0.35em;
   border-radius: 6px;
@@ -3832,10 +3803,7 @@ tbody tr:last-child td {
 .settings-status {
   flex: none;
   align-self: center;
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
   padding: 0.3rem 0.6rem;
   border-radius: 999px;
   background: var(--bg-warning);
@@ -3998,10 +3966,7 @@ tbody tr:last-child td {
   [data-theme="dark"] .mobile-topbar { background: #0b0e2c; }
   .mobile-topbar .logo-container { flex: 1; min-width: 0; }
   .mobile-topbar-view {
-    font-family: var(--font-mono);
-    font-size: 0.66rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    font-size: 0.8rem;
     color: #fff3d8;
     white-space: nowrap;
   }
@@ -4118,7 +4083,7 @@ tbody tr:last-child td {
   .mobile-tab.active .nav-count { background: var(--terracotta); color: #fff; }
   .mobile-tab-avatar {
     width: 26px;
-    font: 600 0.72rem/1 var(--font-mono);
+    font: 600 0.75rem/1 var(--font-body);
     background: rgba(18, 23, 63, 0.06);
     box-shadow: inset 0 0 0 1.5px rgba(18, 23, 63, 0.22);
   }
@@ -4204,10 +4169,7 @@ tbody tr:last-child td {
     margin-bottom: 0.25rem;
   }
   .mobile-sheet-eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.6rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: 0.8rem;
     color: rgba(18, 23, 63, 0.6);
   }
   .mobile-sheet-name {
@@ -4416,7 +4378,7 @@ tbody tr:last-child td {
 .hero-chat-heading { text-align: center; margin-bottom: 1.8rem; }
 .hero-greeting { margin: 0 0 1.05rem; font-size: 0.78rem; font-weight: 500; color: var(--text-secondary); }
 .hero-chat .header-title { font-size: clamp(2.1rem, 3.6vw, 3.4rem); line-height: 1.12; font-weight: 450; letter-spacing: -0.045em; text-wrap: balance; }
-.hero-chat .header-title em { color: var(--terracotta); font-weight: 450; }
+.hero-chat .header-title em { color: inherit; font-weight: inherit; }
 .hero-description { margin: 1rem auto 0; color: var(--text-secondary); font-size: 0.875rem; line-height: 1.8; text-wrap: pretty; }
 .chat-composer--document { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; padding: 0.65rem 0.75rem; gap: 0.5rem; transition: background 180ms ease; }
 .chat-composer--dragging { background: var(--bg-subtle); outline: 2px dashed var(--terracotta); outline-offset: -5px; }
@@ -4662,9 +4624,7 @@ tbody tr:last-child td {
   min-height: 30px;
   padding: 0.35rem 0.7rem;
   border-radius: 999px;
-  font: 600 0.68rem/1 var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 0.75rem/1 var(--font-body);
   white-space: nowrap;
 }
 .flow-badge--received { background: var(--bg-success); color: var(--text-success); }
@@ -4686,7 +4646,7 @@ tbody tr:last-child td {
 .legend-line { width: 18px; border-top: 2px dashed var(--text-secondary); }
 .analytics-chart-scroll { width: 100%; overflow-x: auto; }
 .analytics-chart-scroll svg { min-width: 720px; display: block; }
-.analytics-axis-label { font: 500 11px var(--font-mono); fill: var(--text-secondary); }
+.analytics-axis-label { font: 500 11px var(--font-body); fill: var(--text-secondary); }
 .analytics-axis { stroke: var(--border-color); stroke-dasharray: 4 4; opacity: 0.8; }
 .analytics-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .analytics-line--received { stroke: var(--forest); }
@@ -4715,7 +4675,7 @@ tbody tr:last-child td {
 }
 .widget-picker-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
 .widget-picker-heading h4 { margin: 0; font-size: 0.9rem; }
-.widget-picker-heading span { color: var(--text-tertiary); font: 500 0.65rem/1 var(--font-mono); white-space: nowrap; }
+.widget-picker-heading span { color: var(--text-tertiary); font: 500 0.75rem/1 var(--font-body); white-space: nowrap; }
 .widget-picker .widget-toggle-group { display: grid; gap: 0.45rem; padding: 0; }
 .widget-picker .widget-toggle {
   width: 100%;
@@ -4733,7 +4693,7 @@ tbody tr:last-child td {
 .widget-picker .widget-toggle:active { transform: scale(0.96); }
 .widget-picker .widget-toggle:focus-visible { outline: 2px solid var(--terracotta); outline-offset: 2px; }
 .widget-picker .widget-toggle.active { background: var(--bg-info); color: var(--text-info); border-color: transparent; box-shadow: none; }
-.widget-toggle-state { width: 1.25rem; text-align: center; font-family: var(--font-mono); }
+.widget-toggle-state { width: 1.25rem; text-align: center; font-family: var(--font-body); }
 
 @media (max-width: 1080px) {
   .analytics-kpi-grid, .analytics-kpi-grid--paid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -4792,4 +4752,640 @@ tbody tr:last-child td {
     border-radius: 0;
     box-shadow: none;
   }
+}
+
+/* ---------------------------------------------------------------------------
+   SHARED INTERFACE RULES
+
+   One set of rules for the things every screen has: surfaces, labels, figures,
+   inline messages, small toggles. These sit last so they win over the older,
+   per-screen declarations above without each of those being rewritten.
+   --------------------------------------------------------------------------- */
+
+/* Surfaces are separated by tone and a hairline. Shadows are kept for what
+   actually floats above the page: menus, dialogs, toasts. */
+.card,
+.editor-card:hover,
+.secondaryButton,
+.secondaryButton:hover { box-shadow: none; }
+.clickable:hover { transform: none; box-shadow: none; border-color: var(--border-strong); }
+.clickable:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+
+.card-header h2,
+.card-header h3 { margin: 0; }
+
+/* Status reads as a word, not a stamp. */
+.status-pill { text-transform: capitalize; white-space: nowrap; line-height: 1.3; }
+
+/* Figures share the body face and line up on tabular numerals. */
+td.num, .td-num, .mono, .kpi-value { font-variant-numeric: tabular-nums; }
+th.td-end, td.td-end { text-align: right; }
+
+/* A row that opens something says so on hover, wherever the table lives. */
+.history-row:hover td,
+.recurring-row:hover td { background: var(--bg-hover); }
+.row-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.row-link:hover { color: var(--cobalt); text-decoration: underline; text-underline-offset: 3px; }
+.row-link:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.ghostButton.row-action { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+
+/* Inline messages: load failures, warnings, notes. */
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.notice--warning { background: var(--bg-warning); color: var(--text-warning); }
+.notice--error { background: var(--bg-error); color: var(--text-error); }
+.notice-body { min-width: 0; flex: 1 1 16rem; }
+.notice-title { display: block; font-weight: 600; }
+.notice-text p { margin: 0.15rem 0 0; }
+.notice-text a { color: inherit; font-weight: 600; text-underline-offset: 3px; }
+.notice-action { flex: none; }
+.table-state { padding: 1rem; }
+.table-state .notice { margin: 0; }
+
+/* Small pressed/unpressed choices: payment terms, list filters. */
+.term-chips,
+.filter-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+.term-chips { margin-top: 0.75rem; }
+.filter-chips { margin: 0 0 1rem; }
+.term-chips-label { font-size: 0.8rem; color: var(--text-secondary); margin-right: 0.25rem; }
+.term-chip {
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 0.3rem 0.75rem;
+  font: 500 0.8rem/1.3 var(--font-body);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.term-chip:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text-main); }
+.term-chip:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.term-chip:disabled { opacity: 0.5; cursor: default; }
+.term-chip.is-active {
+  background: var(--button-primary-bg);
+  border-color: var(--button-primary-border);
+  color: var(--button-primary-fg);
+}
+
+/* Dashboard: KPI tiles share a row that always fills the width. */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.5rem;
+}
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: 100%;
+}
+.kpi-label { padding-top: 0; font-size: 0.875rem; }
+.kpi-value { margin: 0.25rem 0 0.25rem; }
+.kpi-card--danger .kpi-value { color: var(--text-error); }
+.kpi-delta { margin-top: auto; font-size: 0.8rem; }
+.kpi-delta-pill { font-size: 0.75rem; }
+.main-content--chat-dashboard .widgets-section-head .widgets-section-title { margin: 0; }
+.main-content--chat-dashboard .widgets-section-head button { font-size: 0.8rem; }
+.recent-invoices-card { display: flex; flex-direction: column; }
+.recent-invoices-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.dashboard-location { font-size: 0.8rem; }
+.hero-footnote { font-size: 0.75rem; }
+
+/* Invoice editor: amounts beside the fields that produce them. */
+.items-head,
+.item-row { grid-template-columns: minmax(0, 1fr) 4.25rem 6rem 6.5rem 2.25rem; }
+.items-head-num { text-align: right; }
+.item-number-input { text-align: right; }
+.item-amount { min-width: 0; text-align: right; }
+.item-amount-value {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item-remove { display: grid; place-items: center; width: 36px; height: 36px; }
+.item-remove:disabled { opacity: 0.35; cursor: default; }
+.item-row-error { grid-column: 1 / -1; margin-top: -0.25rem; }
+.add-item-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; }
+
+@container (max-width: 700px) {
+  .item-row {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr) 2.25rem;
+    align-items: end;
+  }
+  .item-amount { text-align: left; }
+  .item-amount-value { padding: 0.5rem 0; }
+}
+/* Narrow phones: quantity and price share a line, the amount sits under them. */
+@container (max-width: 360px) {
+  .item-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.25rem; }
+  .item-row .item-field { grid-column: auto; }
+  .item-row .item-field + .item-field { grid-column: 2 / -1; }
+  .item-amount { grid-column: 1 / 3; display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+  .item-amount .item-field-label { margin: 0; }
+  .item-amount-value { padding: 0; }
+}
+
+.editor-totals {
+  margin: 1rem 0 0;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border-color);
+  display: grid;
+  gap: 0.375rem;
+}
+.editor-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+.editor-totals dt, .editor-totals dd { margin: 0; }
+.editor-totals dd { font-variant-numeric: tabular-nums; color: var(--text-main); }
+.editor-totals .editor-totals-total {
+  margin-top: 0.25rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.editor-hint { margin: 0.625rem 0 0; font-size: 0.8125rem; color: var(--text-secondary); }
+.editor-toggle-body { margin-top: 0.875rem; }
+.editor-checkbox { width: 1rem; height: 1rem; accent-color: var(--ink); }
+[data-theme="dark"] .editor-checkbox { accent-color: var(--cobalt); }
+.field-input[aria-invalid="true"] { border-color: var(--text-error); }
+
+/* Open invoice: the number is a heading, not code. */
+.invoice-view-number { font-family: var(--font-display); letter-spacing: -0.01em; }
+.sent-line { font-size: 0.8rem; }
+.payments-balance-note { margin: 0.5rem 0 0; font-size: 0.8125rem; color: var(--text-secondary); }
+.page-footnote { margin: 0.875rem 0 0; font-size: 0.8125rem; color: var(--text-secondary); }
+.row-link { white-space: nowrap; }
+.recent-invoices-card .td-num { white-space: nowrap; }
+
+/* Full-screen states outside the workspace: a crashed screen, a missing page,
+   a route still downloading. */
+.error-screen {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: clamp(2rem, 8vw, 5rem) 1.5rem;
+  text-align: left;
+}
+.error-screen--page { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; }
+.error-screen-title { margin: 0; font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.1; }
+.error-screen-body { margin: 0.875rem 0 0; color: var(--text-secondary); font-size: 1rem; line-height: 1.6; }
+.error-screen-actions { display: flex; gap: 0.75rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.error-screen-actions a { text-decoration: none; }
+.route-loading { min-height: 100vh; min-height: 100svh; background: var(--bg-page); }
+
+/* ---------------------------------------------------------------------------
+   INVOICE WORKSPACE
+
+   The editor is one sheet read top to bottom (parties, line items, settings,
+   message) with a summary rail beside it: the running total, the dates and the
+   one primary action. The printed template is a preview, not a second column.
+
+   Its own visual language, used only here and on the open invoice: one sans
+   face throughout, small letter-spaced section labels, hairline-divided
+   sections on a single surface, quiet filled secondary buttons and one strong
+   action. Colours still come from the app's tokens, so both themes work.
+   --------------------------------------------------------------------------- */
+.inv-page {
+  --inv-rule: var(--border-color);
+  --inv-quiet: var(--bg-subtle);
+  --inv-cta-bg: var(--accent-blue);
+  --inv-cta-fg: #ffffff;
+  max-width: 1320px;
+  margin: 0 auto;
+  width: 100%;
+  container-type: inline-size;
+}
+[data-theme="dark"] .inv-page { --inv-cta-fg: #0f1333; }
+
+.inv-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+.inv-breadcrumb button {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.inv-breadcrumb button:hover { color: var(--text-main); }
+.inv-breadcrumb button:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.inv-breadcrumb [aria-current] { color: var(--text-main); }
+
+.inv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0 1.25rem;
+}
+.inv-title-row { display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex-wrap: wrap; }
+.inv-title {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: clamp(1.5rem, 2.2vw, 1.75rem);
+  font-weight: 500;
+  font-variation-settings: normal;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.inv-chip {
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  background: var(--inv-quiet);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-transform: capitalize;
+}
+.inv-chip.sent { background: var(--bg-info); color: var(--text-info); }
+.inv-chip.paid { background: var(--bg-success); color: var(--text-success); }
+.inv-chip.overdue { background: var(--bg-error); color: var(--text-error); }
+.inv-header-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Secondary actions: filled, borderless, quiet. */
+.inv-quiet-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0 0.85rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--inv-quiet);
+  color: var(--text-main);
+  font: 500 0.875rem/1 var(--font-body);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+.inv-quiet-button:hover:not(:disabled) { background: var(--button-secondary-hover); }
+.inv-quiet-button:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.inv-quiet-button:disabled { opacity: 0.55; cursor: default; }
+.inv-quiet-button--icon { width: 2.5rem; padding: 0; }
+.inv-quiet-button--small { min-height: 2.125rem; padding: 0 0.7rem; background: transparent; }
+.inv-quiet-button--small:hover:not(:disabled) { background: var(--inv-quiet); }
+
+.inv-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-main);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  border-radius: 3px;
+}
+.inv-link:hover:not(:disabled) { text-decoration-color: currentColor; }
+.inv-link:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.inv-link:disabled { color: var(--text-tertiary); cursor: default; text-decoration: none; }
+
+.inv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21.5rem;
+  gap: 2.5rem;
+  align-items: start;
+}
+
+/* The sheet. */
+.inv-sheet {
+  min-width: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--inv-rule);
+  border-radius: 12px;
+  container-type: inline-size;
+}
+.inv-sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1rem 1.5rem;
+}
+.inv-party { display: flex; align-items: baseline; gap: 0.6rem; min-width: 0; flex-wrap: wrap; color: var(--text-secondary); font-size: 0.875rem; }
+.inv-party svg { align-self: center; flex: none; color: var(--text-secondary); }
+.inv-party strong { font-size: 1.05rem; font-weight: 500; color: var(--text-main); }
+.inv-party strong.is-empty { color: var(--text-secondary); }
+.inv-party-error { color: var(--text-error); font-weight: 500; }
+.inv-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  padding: 0.35rem 0.25rem;
+  background: none;
+  font: 500 0.9rem/1.2 var(--font-body);
+  color: var(--text-main);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.inv-disclosure:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.inv-disclosure svg,
+.inv-option-toggle svg { transition: transform 0.18s ease; }
+.inv-disclosure[aria-expanded="true"] svg,
+.inv-option-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.inv-section { padding: 1.5rem; border-top: 1px solid var(--inv-rule); }
+.inv-section[hidden] { display: none; }
+.inv-section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+.inv-section-head .inv-label { margin: 0; }
+
+/* Section and column labels. */
+.inv-label,
+.inv-items-head {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 500;
+  font-variation-settings: normal;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.inv-label { margin: 0 0 1rem; line-height: 1.3; }
+
+.inv-parties { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.inv-field { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
+.inv-field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.inv-field-label { font-size: 0.875rem; color: var(--text-secondary); }
+.inv-help { font-size: 0.8125rem; color: var(--text-secondary); margin: 0; }
+.inv-party-detail { margin: 0.15rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--text-secondary); white-space: pre-line; overflow-wrap: anywhere; }
+
+.inv-input,
+select.inv-input {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border-hover);
+  border-radius: 8px;
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  font: 400 0.9rem/1.4 var(--font-body);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+select.inv-input { padding-right: 2.25rem; }
+textarea.inv-input { min-height: 5.5rem; resize: vertical; }
+.inv-input:focus { outline: none; }
+.inv-input::placeholder { color: var(--text-tertiary); }
+.inv-input.is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.inv-input[aria-invalid="true"] { border-color: var(--text-error); }
+.inv-input--inline { width: auto; min-width: 10rem; }
+.inv-sheet .party-select-trigger { border-color: var(--border-hover); border-radius: 8px; min-height: 2.5rem; }
+
+/* A field with its unit attached: 10 | %, 50.00 | Remove. */
+.inv-input-group { display: flex; min-width: 0; }
+.inv-input-group .inv-input { flex: 1 1 0; width: auto; border-top-right-radius: 0; border-bottom-right-radius: 0; min-width: 0; }
+.inv-input-unit,
+select.inv-input-unit {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 2.5rem;
+  margin-left: -1px;
+  padding: 0 1.9rem 0 0.65rem;
+  border: 1px solid var(--border-hover);
+  border-radius: 0 8px 8px 0;
+  background-color: var(--inv-quiet);
+  background-position: right 0.5rem center;
+  color: var(--text-secondary);
+  font: 500 0.85rem/1 var(--font-body);
+}
+.inv-input-unit--button { padding: 0 0.75rem; cursor: pointer; }
+.inv-input-unit--button:hover { color: var(--text-main); }
+
+/* Line items. */
+.inv-items-head,
+.inv-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5rem 5.5rem 8.5rem 4.25rem;
+  gap: 0.75rem;
+  align-items: center;
+}
+.inv-items-head { padding: 0.5rem 0 0.75rem; border-bottom: 1px solid var(--inv-rule); }
+.inv-items-head .is-num { text-align: right; }
+.inv-item-row { padding: 0.75rem 0; }
+.inv-item-row + .inv-item-row { border-top: 1px solid var(--inv-rule); }
+.inv-item-cell { min-width: 0; }
+.inv-item-label { display: none; margin-bottom: 0.35rem; font-size: 0.8rem; color: var(--text-secondary); }
+.inv-item-total { text-align: right; font-size: 0.9rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inv-item-remove { justify-self: end; }
+.inv-item-error { grid-column: 1 / -1; margin-top: -0.35rem; }
+
+.inv-settings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.inv-settings--secondary { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--inv-rule); }
+.inv-settings .inv-quiet-button { justify-content: flex-start; align-self: flex-start; }
+.inv-due-line { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin: 1rem 0 0; font-size: 0.875rem; color: var(--text-secondary); }
+.inv-due-line strong { font-weight: 500; color: var(--text-main); }
+
+.inv-option-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; min-height: 2.5rem; }
+.inv-option-row + .inv-help { margin-top: 0.6rem; }
+.inv-check { display: inline-flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; font-weight: 500; cursor: pointer; }
+.inv-check input { width: 1rem; height: 1rem; accent-color: var(--ink); }
+[data-theme="dark"] .inv-check input { accent-color: var(--cobalt); }
+
+.inv-option { padding: 0.85rem 0; border-bottom: 1px solid var(--inv-rule); }
+.inv-label + .inv-option { padding-top: 0; }
+.inv-option:last-child { border-bottom: 0; padding-bottom: 0; }
+.inv-option--row { display: grid; grid-template-columns: 10rem minmax(0, 1fr) auto; gap: 1rem; align-items: baseline; }
+.inv-option-toggle {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.inv-option-toggle:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.inv-option-toggle[aria-expanded="true"] { grid-template-columns: minmax(0, 1fr) auto; }
+.inv-option-title { font-size: 0.9rem; font-weight: 500; }
+.inv-option-preview { font-size: 0.875rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#invoice-note-panel { margin-top: 0.75rem; }
+
+/* The summary rail. */
+.inv-rail { position: sticky; top: 1.5rem; min-width: 0; padding-top: 0.25rem; }
+.inv-rail-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.85rem; border-bottom: 1px solid var(--inv-rule); font-size: 0.8125rem; color: var(--text-secondary); }
+.inv-rail-head .inv-label { margin: 0; }
+.inv-rows { margin: 0; padding: 0.5rem 0; border-bottom: 1px solid var(--inv-rule); }
+.inv-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.55rem 0; font-size: 0.875rem; }
+.inv-rows dt { min-width: 0; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-rows dt.is-empty { color: var(--text-tertiary); }
+.inv-rows dt small { display: block; margin-top: 0.3rem; font-size: 0.8rem; white-space: normal; }
+.inv-rows dd { margin: 0; flex: none; color: var(--text-main); font-variant-numeric: tabular-nums; }
+
+.inv-due { padding: 1.5rem 0 1.25rem; border-bottom: 1px solid var(--inv-rule); }
+.inv-due-label, .inv-due-note { display: block; font-size: 0.875rem; color: var(--text-secondary); }
+.inv-due-figure {
+  margin: 0.2rem 0 0.35rem;
+  font-family: var(--font-body);
+  font-size: 2.35rem;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+/* The cents sit back: the eye should land on the whole amount. */
+.inv-due-figure span, .money-cents { color: var(--text-tertiary); }
+
+.inv-billto { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 1.5rem 0; font-size: 0.875rem; color: var(--text-secondary); }
+.inv-billto .inv-label { margin-bottom: 0.6rem; }
+.inv-billto strong { font-size: 1rem; font-weight: 500; color: var(--text-main); }
+.inv-billto-from { margin-top: 0.35rem; }
+
+.inv-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.875rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--inv-cta-bg);
+  color: var(--inv-cta-fg);
+  font: 500 0.95rem/1 var(--font-body);
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+.inv-cta:hover:not(:disabled) { filter: brightness(1.1); }
+.inv-cta:active:not(:disabled) { transform: scale(0.99); }
+.inv-cta:focus-visible { outline: none; box-shadow: var(--ring-shadow); }
+.inv-cta:disabled { opacity: 0.6; cursor: default; }
+.inv-cta-note { margin: 0.75rem 0 0; text-align: center; font-size: 0.8125rem; color: var(--text-secondary); }
+.inv-cta-note[role="alert"] { color: var(--text-error); }
+
+/* Preview: the customer's copy, in the chosen template. */
+.inv-preview-dialog {
+  display: block;
+  width: min(60rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--inv-rule);
+  border-radius: 12px;
+  background: var(--bg-page);
+  color: var(--text-main);
+}
+.inv-preview-dialog > button { border: 0; background: none; color: var(--text-secondary); cursor: pointer; padding: 0.35rem; }
+.inv-preview-title { margin: 0 0 0.25rem; font-family: var(--font-body); font-size: 1.15rem; font-weight: 500; letter-spacing: -0.01em; }
+.inv-preview-dialog .inv-help { margin-bottom: 1.25rem; }
+.inv-preview-frame { margin-top: 1.25rem; }
+
+@container (max-width: 1040px) {
+  .inv-layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .inv-rail { position: static; }
+}
+@container (max-width: 760px) {
+  .inv-settings, .inv-settings--secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 620px) {
+  .inv-parties { grid-template-columns: minmax(0, 1fr); }
+  .inv-items-head { display: none; }
+  .inv-item-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; padding: 1rem 0; }
+  .inv-item-cell--description { grid-column: 1 / -1; }
+  .inv-item-label { display: block; }
+  .inv-item-total { text-align: left; }
+  .inv-item-total output { display: block; padding: 0.6rem 0; }
+  .inv-item-remove { align-self: center; }
+  .inv-option--row, .inv-option-toggle { grid-template-columns: minmax(0, 1fr) auto; }
+  .inv-option-toggle .inv-option-preview, .inv-option--row .inv-option-preview { grid-column: 1; grid-row: 2; }
+}
+@media (max-width: 560px) {
+  .inv-section, .inv-sheet-bar { padding-inline: 1rem; }
+  .inv-header-actions { width: 100%; }
+  .inv-header-actions .inv-quiet-button:not(.inv-quiet-button--icon) { flex: 1 1 auto; }
+}
+
+/* The open invoice shares the workspace: same header, document on the left,
+   and the payments panel drawn as the summary rail rather than a second card. */
+.inv-title-note { font-size: 0.875rem; color: var(--text-secondary); }
+.inv-cta--inline { width: auto; min-height: 2.5rem; padding: 0 1rem; font-size: 0.875rem; }
+.inv-page .invoice-detail-columns { grid-template-columns: minmax(0, 1fr) 21.5rem; gap: 2.5rem; }
+.inv-page .invoice-detail-aside { top: 1.5rem; }
+.inv-page .invoice-preview { border: 1px solid var(--inv-rule); border-radius: 12px; box-shadow: none; overflow: hidden; }
+.inv-page .card.invoice-payments { padding: 0.25rem 0 0; border: 0; border-radius: 0; background: none; gap: 0; }
+.inv-page .invoice-payments > h3,
+.inv-page .activity > h4 {
+  margin: 0;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--inv-rule);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+.inv-page .invoice-payments-notice { margin-top: 1rem; }
+.inv-page .payments-balance { padding: 1.25rem 0; border-bottom: 1px solid var(--inv-rule); gap: 0.5rem; }
+.inv-page .payments-balance .eyebrow { font-size: 0.875rem; }
+.inv-page .payments-balance-figure { font-size: 2.35rem; font-weight: 500; letter-spacing: -0.035em; }
+.inv-page .payments-action { padding: 1.25rem 0; }
+.inv-page .payments-action > .primaryButton {
+  width: 100%;
+  min-height: 2.875rem;
+  border: 0;
+  border-radius: 8px;
+  background: var(--inv-cta-bg);
+  color: var(--inv-cta-fg);
+  font-weight: 500;
+  font-size: 0.95rem;
+}
+.inv-page .payments-action > .primaryButton:hover { filter: brightness(1.1); }
+.inv-page .activity { padding-top: 0.75rem; }
+.inv-page .activity > h4 { border-bottom: 0; padding-bottom: 0.25rem; }
+@container (max-width: 1040px) {
+  .inv-page .invoice-detail-columns { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 }

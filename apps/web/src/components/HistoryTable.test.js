@@ -43,7 +43,7 @@ test("the received side heads its list with the sender and the due date", () => 
   expect(html).toContain("<th>From</th>");
   expect(html).toContain("<th>Due</th>");
   expect(html).toContain("Kettle Works");
-  expect(html).toContain("2026-02-01");
+  expect(html).toContain("Feb 1, 2026");
   expect(html).not.toContain("<th>Client</th>");
 });
 

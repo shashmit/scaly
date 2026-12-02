@@ -3,11 +3,14 @@ import { dashboardApi } from "./lib/api";
 import { Loader } from "./components/Loader";
 import { KPIWidget } from "./DashboardWidgets";
 import { EmptyState } from "./components/EmptyState";
+import { Notice } from "./components/Notice";
+import { formatMoney } from "./lib/format";
 
 export interface RevenueMonth {
   month: string;
   revenue: number;
-  count: number;
+  /** Payments in the month. Forecast points are projections and carry none. */
+  count?: number;
   isForecast?: boolean;
 }
 
@@ -42,7 +45,7 @@ const ANALYTICS_PAGE_CLASS = "page page-padded page-content-wide analytics-page"
 
 /** The API includes zero-filled calendar buckets for chart continuity. */
 export const recordedRevenueMonths = (months: RevenueMonth[]) =>
-  months.filter((month) => month.count > 0);
+  months.filter((month): month is RevenueMonth & { count: number } => (month.count ?? 0) > 0);
 
 export function AnalyticsTabs({ active, onChange }: { active: AnalyticsMode; onChange: (mode: AnalyticsMode) => void }) {
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
@@ -75,10 +78,6 @@ export function AnalyticsTabs({ active, onChange }: { active: AnalyticsMode; onC
   );
 }
 
-const formatMoney = (cents: number, currency: string) => new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency,
-}).format(cents / 100);
 
 const formatMonth = (monthValue: string) => {
   const [year, month] = monthValue.split("-");
@@ -150,10 +149,9 @@ export function AnalyticsLedgerView({ mode, ledger, currency }: { mode: Analytic
       </div>
 
       {!!ledger.reportingWarnings?.length && (
-        <div className="analytics-warning" role="status">
-          <strong>This view is incomplete</strong>
+        <Notice tone="warning" title="This view is incomplete">
           {ledger.reportingWarnings.map((warning) => <p key={warning}>{warning}</p>)}
-        </div>
+        </Notice>
       )}
 
       <div className={`dashboard-grid analytics-kpi-grid analytics-kpi-grid--${mode}`}>
@@ -164,7 +162,7 @@ export function AnalyticsLedgerView({ mode, ledger, currency }: { mode: Analytic
 
       <div className="card analytics-chart-card">
         <div className="analytics-chart-head">
-          <div><span className="eyebrow">Last 12 months</span><h2>{isReceived ? "Collection trend" : "Payment trend"}</h2></div>
+          <h2>{isReceived ? "Collection trend" : "Payment trend"}</h2>
           {hasActivity && (
             <div className="analytics-legend" aria-label="Chart legend">
               <span><i className={`legend-dot legend-dot--${mode}`} />{isReceived ? "Received" : "Paid"}</span>
@@ -184,10 +182,9 @@ export function AnalyticsLedgerView({ mode, ledger, currency }: { mode: Analytic
         ) : (
           <div className="analytics-chart-scroll">
             <svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label={`${isReceived ? "Received" : "Paid"} payments over the last 12 months`}>
-              <defs><linearGradient id={`analytics-gradient-${mode}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={isReceived ? "var(--forest)" : "var(--terracotta)"} stopOpacity="0.2" /><stop offset="100%" stopColor={isReceived ? "var(--forest)" : "var(--terracotta)"} stopOpacity="0" /></linearGradient></defs>
               {timeline.map((month, index) => <text key={month.month} x={x(index)} y={chartHeight - 20} textAnchor="middle" className="analytics-axis-label">{formatMonth(month.month)}</text>)}
               <line x1={padding} y1={chartHeight - padding} x2={chartWidth - padding} y2={chartHeight - padding} className="analytics-axis" />
-              {area && <path d={area} fill={`url(#analytics-gradient-${mode})`} />}
+              {area && <path d={area} fill={isReceived ? "var(--forest)" : "var(--terracotta)"} fillOpacity="0.1" />}
               {line && <path d={line} className={`analytics-line analytics-line--${mode}`} />}
               {forecastLine && <path d={forecastLine} className="analytics-line analytics-line--forecast" />}
               {points.map((point, index) => <circle key={chartData[index].month} cx={point.x} cy={point.y} r="4" className={`analytics-point analytics-point--${mode}`} />)}
@@ -198,11 +195,11 @@ export function AnalyticsLedgerView({ mode, ledger, currency }: { mode: Analytic
 
       {hasActivity && (
         <div className="card analytics-breakdown-card">
-          <div className="card-header"><div><span className="eyebrow">By month</span><h2>Breakdown</h2></div></div>
+          <div className="card-header"><h2>Month by month</h2></div>
           <div className="table-container">
             <table>
-              <thead><tr><th>Month</th><th>{isReceived ? "Amount received" : "Amount paid"}</th><th>Payments</th><th>Average</th></tr></thead>
-              <tbody>{months.map((month) => <tr key={month.month}><td className="mono">{formatMonth(month.month)}</td><td className={`td-num analytics-amount analytics-amount--${mode}`}>{formatMoney(month.revenue, currency)}</td><td className="td-num">{month.count}</td><td className="td-num">{formatMoney(month.revenue / month.count, currency)}</td></tr>)}</tbody>
+              <thead><tr><th>Month</th><th className="td-end">{isReceived ? "Amount received" : "Amount paid"}</th><th className="td-end">Payments</th><th className="td-end">Average</th></tr></thead>
+              <tbody>{months.map((month) => <tr key={month.month}><td className="mono">{formatMonth(month.month)}</td><td className={`td-num td-end analytics-amount analytics-amount--${mode}`}>{formatMoney(month.revenue, currency)}</td><td className="td-num td-end">{month.count}</td><td className="td-num td-end">{formatMoney(month.revenue / month.count, currency)}</td></tr>)}</tbody>
             </table>
           </div>
         </div>
@@ -240,12 +237,12 @@ export function RevenueAnalytics({ currency, initialMode = "received" }: Revenue
   useEffect(() => { void loadAnalytics(); }, []);
 
   if (loading) return <div className={ANALYTICS_PAGE_CLASS}><Loader label="Loading analytics..." /></div>;
-  if (error || !response) return <div className={ANALYTICS_PAGE_CLASS}><div className="analytics-error" role="alert"><p>{error || "Analytics are unavailable."}</p><button className="primaryButton" onClick={() => void loadAnalytics()}>Retry</button></div></div>;
+  if (error || !response) return <div className={ANALYTICS_PAGE_CLASS}><Notice tone="error" title="Analytics could not be loaded" action={<button className="secondaryButton" onClick={() => void loadAnalytics()}>Retry</button>}>{error || "Analytics are unavailable."}</Notice></div>;
 
   return (
     <div className={ANALYTICS_PAGE_CLASS}>
       <header className="header analytics-header">
-        <div><p className="header-subtitle">Analytics · last 12 months</p><h1 className="header-title">Money in, money out</h1><p className="header-lede">A clear view of what your business received and paid.</p></div>
+        <div><h1 className="header-title">Analytics</h1><p className="header-lede">What your business received and paid over the last 12 months.</p></div>
         <AnalyticsTabs active={active} onChange={setActive} />
       </header>
       <AnalyticsLedgerView key={active} mode={active} ledger={response[active]} currency={currency} />

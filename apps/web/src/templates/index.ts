@@ -1,4 +1,7 @@
 import type { ReactElement } from "react";
+// Loaded with the templates rather than at the app entry, so the stylesheet
+// travels with the code that needs it.
+import "./invoice-templates.css";
 import type { InvoiceView } from "../lib/invoiceView";
 import { ClassicTemplate } from "./ClassicTemplate";
 import { ModernTemplate } from "./ModernTemplate";
@@ -38,13 +41,13 @@ export interface InvoiceTemplateEntry {
 }
 
 export const INVOICE_TEMPLATES: readonly InvoiceTemplateEntry[] = [
-  { id: "classic", name: "Classic", description: "The original Scaly layout. Quiet and familiar.", component: ClassicTemplate },
-  { id: "modern", name: "Modern", description: "Ink header band, filled table header. Corporate.", component: ModernTemplate },
-  { id: "minimal", name: "Minimal", description: "Whitespace, one hairline, a very large total.", component: MinimalTemplate },
-  { id: "bold", name: "Bold", description: "Oversized wordmark with a terracotta total.", component: BoldTemplate },
-  { id: "ledger", name: "Ledger", description: "Dense bordered grid. Fits long item lists.", component: LedgerTemplate },
-  { id: "editorial", name: "Editorial", description: "Centered serif header on cream paper.", component: EditorialTemplate },
-  { id: "kami", name: "Kami", description: "Warm parchment, ink-blue details, and serif-led hierarchy.", component: KamiTemplate },
+  { id: "classic", name: "Classic", description: "A careful business document. The amount and due date lead.", component: ClassicTemplate },
+  { id: "modern", name: "Modern", description: "Ink header band with the amount due. Corporate.", component: ModernTemplate },
+  { id: "minimal", name: "Minimal", description: "Whitespace and one very large, light figure.", component: MinimalTemplate },
+  { id: "bold", name: "Bold", description: "Oversized wordmark and a terracotta amount block.", component: BoldTemplate },
+  { id: "ledger", name: "Ledger", description: "A ruled, numbered form. Fits long item lists.", component: LedgerTemplate },
+  { id: "editorial", name: "Editorial", description: "Centred serif letterhead on cream paper.", component: EditorialTemplate },
+  { id: "kami", name: "Kami", description: "Warm parchment, ink-blue rules, serif hierarchy.", component: KamiTemplate },
 ];
 
 export function resolveTemplateId(id: unknown): InvoiceTemplateId {

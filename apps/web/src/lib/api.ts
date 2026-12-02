@@ -1,4 +1,6 @@
 import type { ClientGroup } from "./invoiceGroups";
+import { configureErrorReporting } from "./errorReporting";
+import type { Business, Customer, DashboardKpis, Invoice, InvoiceEvent, InvoiceRow, Payment, PaymentReport, RecurringSchedule, RevenueAnalytics, User } from "./types";
 
 export const resolveApiBaseUrl = (
   configuredUrl: string | undefined,
@@ -17,6 +19,8 @@ export const configureAuth = (
   tokenGetter: () => Promise<string | null>
 ) => {
   getAuthToken = tokenGetter;
+  // Browser errors are reported with the same identity as API calls.
+  configureErrorReporting(tokenGetter);
 };
 
 interface ApiResponse<T> {
@@ -89,7 +93,7 @@ const createQueryString = (params?: Record<string, string | number | boolean | n
 // Customer API
 export const businessesApi = {
   list: () =>
-    apiRequest<{ businesses: any[]; defaultBusinessId: string | null }>(
+    apiRequest<{ businesses: Business[]; defaultBusinessId: string | null }>(
       "/api/businesses"
     ),
   create: (data: any) =>
@@ -116,8 +120,8 @@ export const businessesApi = {
 };
 
 export const customersApi = {
-  list: (search?: string) => apiRequest<{ customers: any[] }>(`/api/customers${search ? `?search=${encodeURIComponent(search)}` : ""}`),
-  get: (id: string) => apiRequest<{ customer: any }>(`/api/customers/${id}`),
+  list: (search?: string) => apiRequest<{ customers: Customer[] }>(`/api/customers${search ? `?search=${encodeURIComponent(search)}` : ""}`),
+  get: (id: string) => apiRequest<{ customer: Customer }>(`/api/customers/${id}`),
   create: (data: any) => apiRequest("/api/customers", {
     method: "POST",
     body: JSON.stringify(data),
@@ -135,15 +139,15 @@ export const customersApi = {
 export const invoicesApi = {
   list: (params?: { status?: string; customerId?: string }) => {
     const query = createQueryString(params);
-    return apiRequest<{ invoices: any[] }>(`/api/invoices${query}`);
+    return apiRequest<{ invoices: InvoiceRow[] }>(`/api/invoices${query}`);
   },
   listHistory: (params?: { status?: string; customerId?: string; cursor?: string | null; limit?: number }) => {
     const query = createQueryString(params as Record<string, string | number | null | undefined>);
-    return apiRequest<{ invoices: any[]; cursor?: string; isDone: boolean }>(`/api/invoices/history${query}`);
+    return apiRequest<{ invoices: InvoiceRow[]; cursor?: string; isDone: boolean }>(`/api/invoices/history${query}`);
   },
   listCustomerTotals: () =>
     apiRequest<{ currency: string; customers: ClientGroup[]; warnings: string[] }>("/api/invoices/history/customers"),
-  get: (id: string) => apiRequest<{ invoice: any }>(`/api/invoices/${id}`),
+  get: (id: string) => apiRequest<{ invoice: Invoice }>(`/api/invoices/${id}`),
   revise: (id: string) => apiRequest<{ invoiceId: string }>(`/api/invoices/${id}/revise`, { method: "POST" }),
   create: (data: any) => apiRequest("/api/invoices", {
     method: "POST",
@@ -157,10 +161,10 @@ export const invoicesApi = {
     apiRequest<{ sentAt: string; recipientBusinessName: string }>(`/api/invoices/${id}/send`, { method: "POST" }),
   inbox: (params?: { cursor?: string | null; limit?: number }) => {
     const query = createQueryString(params as Record<string, string | number | null | undefined>);
-    return apiRequest<{ invoices: any[]; cursor?: string; isDone: boolean }>(`/api/invoices/inbox${query}`);
+    return apiRequest<{ invoices: InvoiceRow[]; cursor?: string; isDone: boolean }>(`/api/invoices/inbox${query}`);
   },
   inboxCount: () => apiRequest<{ count: number }>("/api/invoices/inbox/count"),
-  getReceived: (id: string) => apiRequest<{ invoice: any }>(`/api/invoices/inbox/${id}`),
+  getReceived: (id: string) => apiRequest<{ invoice: Invoice }>(`/api/invoices/inbox/${id}`),
   updateStatus: (id: string, status: string) => apiRequest(`/api/invoices/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
@@ -172,7 +176,7 @@ export const invoicesApi = {
 
 // Recurring Invoice API
 export const recurringApi = {
-  list: () => apiRequest<{ recurring: any[] }>("/api/recurring"),
+  list: () => apiRequest<{ recurring: RecurringSchedule[] }>("/api/recurring"),
   create: (data: any) => apiRequest("/api/recurring", {
     method: "POST",
     body: JSON.stringify(data),
@@ -192,7 +196,7 @@ export const recurringApi = {
 // Payment API
 export const paymentsApi = {
   listByInvoice: (invoiceId: string) => 
-    apiRequest<{ payments: any[]; reports: any[]; balance: { cashCents: number; withheldCents: number; remainingCents: number; unverifiedCents?: number }; events: any[] }>(`/api/payments/invoice/${invoiceId}`),
+    apiRequest<{ payments: Payment[]; reports: PaymentReport[]; balance: { cashCents: number; withheldCents: number; remainingCents: number; unverifiedCents?: number }; events: InvoiceEvent[] }>(`/api/payments/invoice/${invoiceId}`),
   record: (data: any) => apiRequest("/api/payments", {
     method: "POST",
     body: JSON.stringify(data),
@@ -227,8 +231,8 @@ export const connectionsApi = {
 
 // Dashboard API
 export const dashboardApi = {
-  getMetrics: () => apiRequest<{ kpisByType: Record<string, any>; totals: any; currency: string }>("/api/dashboard/metrics"),
-  getAnalytics: () => apiRequest<{ analytics: any[]; chartData: any[]; forecastData: any[]; allChartData: any[]; maxChartRevenue: number; analyticsKpisByType: Record<string, any>; paidKpisByType: Record<string, any>; dashboardKpisByType: Record<string, any>; reportingWarnings?: string[]; received?: any; paid?: any }>("/api/dashboard/analytics"),
+  getMetrics: () => apiRequest<DashboardKpis>("/api/dashboard/metrics"),
+  getAnalytics: () => apiRequest<RevenueAnalytics>("/api/dashboard/analytics"),
 };
 
 // Users API
@@ -242,7 +246,7 @@ export const usersApi = {
   syncProfile: () => apiRequest<{ user: UserProfile }>("/api/users/me/profile/sync", { method: "POST", body: "{}" }),
   updateProfile: (changes: { firstName: string; lastName: string }) => apiRequest<{ user: UserProfile }>("/api/users/me/profile", { method: "PATCH", body: JSON.stringify(changes) }),
   deleteAccount: (confirmation: string) => apiRequest<{ deletedAt: string }>("/api/users/me", { method: "DELETE", body: JSON.stringify({ confirmation }) }),
-  getMe: () => apiRequest<{ user: any }>("/api/users/me"),
+  getMe: () => apiRequest<{ user: User }>("/api/users/me"),
   updateSettings: (data: any) => apiRequest("/api/users/me/settings", {
     method: "PATCH",
     body: JSON.stringify(data),

@@ -6,7 +6,7 @@
     <title>Scaly — AI Invoicing for Freelancers & Small Teams</title>
     <meta
       name="description"
-      content="Draft invoices from a sentence, send them, and watch them get paid. Scaly keeps clients, recurring billing, reminders, and payments in one place."
+      content="Draft invoices from a sentence, download a polished PDF, and track what has been paid. Scaly keeps clients, recurring billing, and payments in one place."
     />
     <link rel="canonical" href="https://www.scaly.site/" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
@@ -18,7 +18,7 @@
     <meta property="og:title" content="Scaly — AI Invoicing for Freelancers & Small Teams" />
     <meta
       property="og:description"
-      content="Draft invoices from a sentence, send them, and watch them get paid. Scaly keeps clients, recurring billing, reminders, and payments in one place."
+      content="Draft invoices from a sentence, download a polished PDF, and track what has been paid. Scaly keeps clients, recurring billing, and payments in one place."
     />
     <meta property="og:url" content="https://www.scaly.site/" />
     <meta property="og:image" content="https://www.scaly.site/og.png" />
@@ -30,16 +30,15 @@
     <meta name="twitter:title" content="Scaly — AI Invoicing for Freelancers & Small Teams" />
     <meta
       name="twitter:description"
-      content="Draft invoices from a sentence, send them, and watch them get paid. Scaly keeps clients, recurring billing, reminders, and payments in one place."
+      content="Draft invoices from a sentence, download a polished PDF, and track what has been paid. Scaly keeps clients, recurring billing, and payments in one place."
     />
     <meta name="twitter:image" content="https://www.scaly.site/og.png" />
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Fonts are self-hosted (src/fonts.css). The two faces every page
+         paints with first are fetched alongside the stylesheet. -->
+    <link rel="preload" href="/fonts/inter-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/fraunces-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!--route-head-->
 
     <script type="application/ld+json">
       {
@@ -52,13 +51,13 @@
             "url": "https://www.scaly.site/",
             "applicationCategory": "BusinessApplication",
             "operatingSystem": "Web",
-            "description": "AI-assisted invoicing for freelancers and small teams. Draft invoices from a sentence, send them, track payments, and automate reminders and recurring billing.",
+            "description": "AI-assisted invoicing for freelancers and small teams. Draft invoices from a sentence, export them as PDF, track payments, and schedule recurring billing.",
             "image": "https://www.scaly.site/og.png",
             "featureList": [
               "AI invoice drafting",
               "Customer records",
               "Recurring invoices",
-              "Payment reminders",
+              "Payment tracking",
               "Cash-flow dashboard",
               "PDF export",
               "Business-to-business invoice inbox"
@@ -86,10 +85,10 @@
     <div id="root">
       <noscript>
         <main>
-          <h1>Scaly — send the invoice, watch it come back paid</h1>
+          <h1>Scaly — AI invoicing for freelancers and small teams</h1>
           <p>
             Scaly is AI-assisted invoicing for freelancers and small teams. Draft invoices from a sentence, keep every
-            client and payment in one place, set up recurring billing, and let reminders run on their own.
+            client and payment in one place, and set up recurring billing that prepares each draft for you.
           </p>
           <p>Scaly needs JavaScript to run. Please enable it, or read the <a href="/document">product guide</a>.</p>
         </main>

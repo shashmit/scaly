@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./components/ui/dialog";
 import { useController, useForm, useFieldArray } from "react-hook-form";
-import * as Tabs from "@radix-ui/react-tabs";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { customersApi, invoicesApi, usersApi, recurringApi } from "./lib/api";
-import { calculateInvoiceForm, hasAdjustments, ADJUSTMENTS_HINT } from "./lib/invoiceForm";
+import { calculateInvoiceForm, ADJUSTMENTS_HINT, DUE_TERMS, addDays, draftTotals, inferTaxRate, taxFromRate, termFor, termLabel } from "./lib/invoiceForm";
+import { formatAmount, formatDate, formatMoney, splitMoney } from "./lib/format";
+import { EmptyState } from "./components/EmptyState";
 import { CURRENCIES, currencySymbol } from "./lib/constants";
 import { AddCustomerModal } from "./AddCustomerModal";
 import { BusinessModal } from "./BusinessModal";
@@ -13,10 +15,10 @@ import { generateInvoicePDF } from "./lib/pdf";
 import { InvoicePreview } from "./InvoicePreview";
 import { TemplatePicker } from "./components/TemplatePicker";
 import { InvoicePartySelect } from "./components/InvoicePartySelect";
-import { INVOICE_TEMPLATE_IDS, DEFAULT_TEMPLATE_ID, resolveTemplateId } from "./templates";
+import { INVOICE_TEMPLATE_IDS, DEFAULT_TEMPLATE_ID, resolveTemplate, resolveTemplateId } from "./templates";
 import { Loader } from "./components/Loader";
 import { useFeedback } from "./components/Feedback";
-import { Download, MoreHorizontal, Sparkles, Trash2 } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Download, Eye, MoreVertical, Plus, Sparkles, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,14 +40,18 @@ const invoiceSchema = z.object({
   currency: z.string().min(1, "Currency is required"),
   lineItems: z.array(z.object({
     description: z.string().min(1, "Description is required"),
-    quantity: z.number().positive("Quantity must be greater than zero"),
-    unitPrice: z.number().min(0, "Price cannot be negative"),
+    quantity: z.number({ error: "Enter a quantity" }).positive("Quantity must be greater than zero"),
+    unitPrice: z.number({ error: "Enter a price" }).min(0, "Price cannot be negative"),
   })).min(1, "At least one line item is required"),
   note: z.string().optional(),
   // Both sit behind the "Add tax or discount" toggle; absent means zero.
   tax: z.number().min(0, "Tax cannot be negative").optional(),
   discount: z.number().min(0, "Discount cannot be negative").optional(),
   template: z.enum(INVOICE_TEMPLATE_IDS),
+}).refine(data => !data.issueDate || !data.dueDate || data.dueDate >= data.issueDate, {
+  // The server rejects this too; saying so beside the field beats a failed save.
+  path: ["dueDate"],
+  message: "Due date cannot be before the issue date",
 });
 
 type InvoiceFormValues = z.infer<typeof invoiceSchema>;
@@ -71,7 +77,9 @@ interface CreateInvoiceProps {
   /** Set when the assistant drafted this invoice from a chat message. */
   prefill?: InvoicePrefill;
   onCancel: () => void;
+  /** A schedule was saved without an invoice to open. */
   onSuccess: () => void;
+  /** An invoice was saved (or should be opened): go to it. */
   onView: (id: string) => void;
   onDeleteSuccess?: () => void;
   onOpenAssistant?: () => void;
@@ -91,21 +99,26 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   const [showAddCustomerModal, setShowAddCustomerModal] = useState(false);
   const [businesses, setBusinesses] = useState<(Business & { _id: string })[]>([]);
   const [showBusinessModal, setShowBusinessModal] = useState(false);
-  // Which side of the invoice the parties card is showing.
-  const [partyTab, setPartyTab] = useState<"from" | "to">("from");
-  const [createdInvoiceId, setCreatedInvoiceId] = useState<string | null>(null);
-  const [createdInvoiceData, setCreatedInvoiceData] = useState<any>(null);
+  // The From / Bill to pickers sit behind a disclosure in the sheet's top bar.
+  // It starts open on a blank invoice, where choosing them is the first job.
+  const [partiesOpen, setPartiesOpen] = useState(!invoiceId && !prefill?.customerId);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  // Payment terms drive the due date; "custom" means the date was set by hand.
+  const [term, setTerm] = useState("30");
   const [isRecurring, setIsRecurring] = useState(!invoiceId && !!prefill?.recurring);
   const [recurringInterval, setRecurringInterval] = useState("monthly");
   // Template is frozen once an invoice is issued; the picker locks then.
   const [editingStatus, setEditingStatus] = useState<string>("draft");
-  // Sender-side tax and discount are opt-in. Turning the toggle off clears both
-  // so a hidden value can never change the total.
-  const [showAdjustments, setShowAdjustments] = useState(false);
+  // Tax is stored as an amount. It can be typed as one, or as a percentage of
+  // the subtotal that is kept in step as lines change.
+  const [taxMode, setTaxMode] = useState<"percent" | "amount">("percent");
+  const [taxRate, setTaxRate] = useState("");
+  const [showDiscount, setShowDiscount] = useState(false);
   const templateLocked = Boolean(invoiceId) && editingStatus !== "draft";
   const { showConfirm, showLoading, updateToast, showAlert, showToast } = useFeedback();
 
-  const { register, control, handleSubmit, watch, formState: { errors }, setValue, reset } = useForm<InvoiceFormValues>({
+  const { register, control, handleSubmit, watch, formState: { errors, isDirty }, setValue, reset } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceSchema),
     defaultValues: {
       businessId: "",
@@ -140,7 +153,33 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
 
   let previewTotals: ReturnType<typeof calculateInvoiceForm> | undefined;
   try { previewTotals = calculateInvoiceForm({ lineItems, tax: watch("tax"), discount: watch("discount") }); } catch { /* Form may be temporarily incomplete. */ }
-  const totalAmount = (previewTotals?.totalCents ?? 0) / 100;
+  // What the editor shows while typing; previewTotals above is the strict
+  // version used for saving and is undefined until every line is complete.
+  const totals = draftTotals({ lineItems: lineItems ?? [], tax: watch("tax"), discount: watch("discount") });
+  const issueDate = watch("issueDate");
+  const dueDate = watch("dueDate");
+
+  /** Shows a saved or drafted tax amount the way it was most likely entered. */
+  function restoreAdjustments(subtotalCents: number, taxCents: number, discountCents: number) {
+    const rate = inferTaxRate(subtotalCents, taxCents);
+    if (rate !== null) { setTaxMode("percent"); setTaxRate(String(rate)); }
+    else if (taxCents > 0) { setTaxMode("amount"); setTaxRate(""); }
+    setShowDiscount(discountCents > 0);
+  }
+
+  // A percentage tax follows the subtotal as lines are added or repriced.
+  useEffect(() => {
+    if (taxMode !== "percent") return;
+    const cents = taxFromRate(totals.subtotalCents, Number(taxRate));
+    if (Math.round((watch("tax") ?? 0) * 100) !== cents) setValue("tax", cents / 100);
+  }, [taxMode, taxRate, totals.subtotalCents]);
+
+  // A standard term keeps the due date in step with the invoice date.
+  useEffect(() => {
+    if (term === "custom" || !issueDate) return;
+    const next = addDays(issueDate, Number(term));
+    if (next !== dueDate) setValue("dueDate", next, { shouldValidate: Boolean(errors.dueDate) });
+  }, [term, issueDate]);
 
   useEffect(() => {
     loadData();
@@ -163,7 +202,9 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
         const inv = invoiceRes.invoice;
         if (inv) {
           setEditingStatus(inv.status ?? "draft");
-          setShowAdjustments(hasAdjustments(inv));
+          restoreAdjustments(inv.subtotalCents ?? 0, inv.taxCents ?? 0, inv.discountCents ?? 0);
+          setTerm(termFor(inv.issueDate, inv.dueDate));
+          setNoteOpen(Boolean(inv.note));
           reset({
             customerId: inv.customerId,
             // The invoice's own sender, not the current default — editing must not
@@ -203,7 +244,10 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
           if (prefill.note) setValue("note", prefill.note);
           if (prefill.taxCents != null) setValue("tax", prefill.taxCents / 100);
           if (prefill.discountCents != null) setValue("discount", prefill.discountCents / 100);
-          if (hasAdjustments(prefill)) setShowAdjustments(true);
+          const prefillSubtotal = draftTotals({ lineItems: (prefill.lineItems ?? []).map(item => ({ quantity: item.quantity, unitPrice: item.unitPriceCents / 100 })) }).subtotalCents;
+          restoreAdjustments(prefillSubtotal, prefill.taxCents ?? 0, prefill.discountCents ?? 0);
+          if (prefill.issueDate || prefill.dueDate) setTerm(termFor(prefill.issueDate ?? getLocalDateStr(), prefill.dueDate));
+          if (prefill.note) setNoteOpen(true);
           if (prefill.template) setValue("template", resolveTemplateId(prefill.template));
           if (prefill.lineItems?.length) {
             // Minor units on the wire, major units in the form.
@@ -216,9 +260,8 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
               }))
             );
           }
-          // Land on the side most likely to need a look: a customer the
-          // assistant could not match is the one thing left to pick.
-          setPartyTab(prefill.customerId ? "from" : "to");
+          // A customer the assistant could not match is the one thing left to pick.
+          setPartiesOpen(!prefill.customerId);
         }
 
         // Set default currency if not already modified
@@ -273,18 +316,19 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
     }
   };
 
-  const handleDownloadCreatedPDF = async () => {
-    try {
-      await generateInvoicePDF(createdInvoiceData);
-    } catch (err) {
-      console.error("Failed to generate PDF", err);
-      showToast({
-        variant: "error",
-        title: "PDF generation failed",
-        message: "Unable to generate the PDF. Please try again.",
-        duration: 4500,
+  /** Leaving with typed or assistant-drafted content asks first. */
+  const handleLeave = async () => {
+    if (isDirty || (!invoiceId && Boolean(prefill?.lineItems?.length))) {
+      const confirmed = await showConfirm({
+        title: invoiceId ? "Discard your changes?" : "Discard this invoice?",
+        message: invoiceId ? "The invoice keeps the details it was last saved with." : "Nothing has been saved yet.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+        variant: "warning",
       });
+      if (!confirmed) return;
     }
+    onCancel();
   };
 
   const handleDelete = async () => {
@@ -362,27 +406,17 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
         };
 
         const res: any = await recurringApi.create(recurringPayload);
-        const recurringId = res.recurringId;
-        const generatedInvoiceId = res.invoiceId;
-        
-        const customer = customers.find(c => c._id === data.customerId);
-        setCreatedInvoiceData({
-            invoiceNumber: "RECURRING", 
-            isRecurring: true,
-            recurringInterval,
-            customerName: customer?.name,
-            _id: recurringId,
-            generatedInvoiceId,
-        });
-        setCreatedInvoiceId(recurringId);
-        onSuccess();
         updateToast(toastId, {
           variant: "success",
-          title: "Recurring schedule set",
-          message: "Recurring invoices are scheduled.",
-          duration: 3000,
+          title: "Schedule created",
+          message: res.invoiceId ? "The first invoice is ready as a draft." : "Drafts will be prepared on each run.",
+          duration: 3500,
           persist: false,
         });
+        // The first occurrence is generated straight away; open it so it can
+        // be reviewed and issued. Without one, show the schedule list.
+        if (res.invoiceId) onView(res.invoiceId);
+        else onSuccess();
         return;
       }
 
@@ -405,39 +439,24 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       };
 
       let resultId = invoiceId;
-
       if (invoiceId) {
         await invoicesApi.update(invoiceId, payload);
-        setCreatedInvoiceData({ ...payload, _id: invoiceId, status: "draft" }); 
       } else {
         const res: any = await invoicesApi.create(payload);
         resultId = res.invoiceId;
-        const customer = customers.find(c => c._id === data.customerId);
-        setCreatedInvoiceData({ 
-            ...payload, 
-            _id: resultId, 
-            customerName: customer?.name,
-            customerEmail: customer?.email,
-            customerPhone: customer?.phone,
-            customerAddress: customer?.billingAddress,
-            shippingAddress: customer?.shippingAddress,
-            showBillingAddress: customer?.showBillingAddress ?? true,
-            showShippingAddress: customer?.showShippingAddress ?? true,
-            customerMessage: customer?.message,
-            status: "draft"
-        });
       }
 
-      setCreatedInvoiceId(resultId || null);
-      onSuccess();
       updateToast(toastId, {
         variant: "success",
-        title: invoiceId ? "Invoice updated" : "Invoice saved",
-        message: "Your invoice is ready.",
-        duration: 3000,
+        title: invoiceId ? "Changes saved" : "Draft saved",
+        message: "Review it, then issue or send it.",
+        duration: 3500,
         persist: false,
       });
-      
+      // Saving lands on the invoice itself, where it can be issued, sent or
+      // downloaded. It used to drop back to the dashboard with only a toast.
+      if (resultId) onView(resultId);
+      else onSuccess();
     } catch (err) {
       const reason = err instanceof Error ? err.message : "Unable to save the invoice.";
       updateToast(toastId, {
@@ -464,68 +483,27 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   }
 
   if (invoiceId && editingStatus !== "draft") {
-    return <div className="page page-padded"><p>Issued invoices cannot be edited. Open the invoice to create a revision.</p><button className="secondaryButton" onClick={() => onView(invoiceId)}>View invoice</button></div>;
-  }
-
-  if (createdInvoiceId && createdInvoiceData) {
     return (
-      <div className="page">
-        <div className="card" style={{ maxWidth: '600px', margin: 'clamp(1.5rem, 6vw, 4rem) auto', textAlign: 'center', padding: 'clamp(1.25rem, 6vw, 3rem)' }}>
-          <div className="empty-state-art" style={{ margin: '0 auto 1rem', background: 'var(--bg-success)', color: 'var(--text-success)' }}>
-            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="20" cy="20" r="13" /><path d="M14 20.5l4 4 8-9" /></svg>
-          </div>
-          <h2 style={{ fontSize: '1.6rem', marginBottom: '1rem' }}>
-            {createdInvoiceData?.isRecurring ? 'Schedule set' : (invoiceId ? 'Invoice updated' : 'Invoice created')}
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
-            {createdInvoiceData?.isRecurring 
-              ? (
-                <>
-                  <span>The recurring invoice will run <strong>{createdInvoiceData.recurringInterval}</strong> starting from <strong>Today</strong>.</span>
-                  {createdInvoiceData.generatedInvoiceId && (
-                    <div style={{ marginTop: '0.5rem', color: 'var(--text-success)' }}>
-                      ✨ First invoice has been generated immediately!
-                    </div>
-                  )}
-                </>
-              )
-              : <span>Invoice <strong>{createdInvoiceData.invoiceNumber}</strong> has been saved.</span>
-            }
-          </p>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '300px', margin: '0 auto' }}>
-             {(!createdInvoiceData?.isRecurring || createdInvoiceData?.generatedInvoiceId) && (
-             <button 
-              className="primaryButton"
-              onClick={() => onView(createdInvoiceData?.generatedInvoiceId || createdInvoiceId)}
-            >
-              View Invoice
-            </button>
-            )}
-            
-            {!createdInvoiceData?.isRecurring && (
-            <button 
-              className="secondaryButton"
-              onClick={() => void handleDownloadCreatedPDF()}
-            >
-              Download PDF
-            </button>
-            )}
-
-            <button 
-              className="ghostButton"
-              onClick={onCancel}
-            >
-              Back to List
-            </button>
-          </div>
-        </div>
+      <div className="page page-padded page-content">
+        <EmptyState
+          icon="ticket"
+          title="This invoice has been issued"
+          body="An issued invoice cannot be edited. Open it and choose Revise to void it and start a corrected draft."
+          action={<button className="primaryButton" onClick={() => onView(invoiceId)}>Open invoice</button>}
+        />
       </div>
     );
   }
 
+  const templateName = resolveTemplate(allValues.template).name;
+  const [dueWhole, dueCents] = splitMoney(formatMoney(totals.totalCents, selectedCurrency));
+  const money = (cents: number) => formatMoney(cents, selectedCurrency);
+  const filledLines = (lineItems ?? []).map((item, index) => ({ description: (item.description ?? "").trim(), cents: totals.lineCents[index] ?? 0 })).filter(line => line.description || line.cents > 0);
+  const hasErrors = Object.keys(errors).length > 0;
+  const title = invoiceId ? `Invoice ${allValues.invoiceNumber || ""}`.trim() : isRecurring ? "New recurring invoice" : "New invoice";
+
   return (
-      <div className="page page-padded page-content-wide invoice-page-shell" style={{ display: 'block' }}>
+    <div className="page page-padded inv-page">
       {showBusinessModal && (
         <BusinessModal
           onClose={() => setShowBusinessModal(false)}
@@ -540,7 +518,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       )}
 
       {showAddCustomerModal && (
-        <AddCustomerModal 
+        <AddCustomerModal
           onClose={() => setShowAddCustomerModal(false)}
           onSuccess={(newCustomer) => {
             setCustomers([...customers, newCustomer]);
@@ -549,333 +527,437 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
           }}
         />
       )}
-      
-      <header className="header invoice-editor-header">
-        <div className="invoice-page-title">
-          <button type="button" onClick={onCancel} className="icon-button" aria-label="Back">
-            ←
-          </button>
-          <div>
-            <p className="header-subtitle" style={{ marginBottom: '0.25rem' }}>{invoiceId ? 'Editing' : 'Drafting'}</p>
-            <h1 className="header-title" style={{ fontSize: '1.75rem' }}>{invoiceId ? 'Edit invoice' : 'New invoice'}</h1>
-          </div>
+
+      <nav className="inv-breadcrumb" aria-label="Breadcrumb">
+        <button type="button" onClick={() => void handleLeave()}>Invoices</button>
+        <ChevronRight aria-hidden="true" size={14} />
+        <span aria-current="page">{invoiceId ? allValues.invoiceNumber || "Draft" : "New"}</span>
+      </nav>
+
+      <header className="inv-header">
+        <div className="inv-title-row">
+          <h1 className="inv-title">{title}</h1>
+          <span className="inv-chip">Draft</span>
         </div>
-        <div className="invoice-editor-actions" aria-label="Invoice actions">
-          <button 
-            type="submit"
-            form="invoice-form"
-            className="primaryButton invoice-primary-action"
-            disabled={loading}
-          >
-            {loading ? "Saving..." : (invoiceId ? "Save changes" : "Create invoice")}
+        <div className="inv-header-actions" aria-label="Invoice actions">
+          <button type="button" className="inv-quiet-button" onClick={() => setPreviewOpen(true)}>
+            <Eye aria-hidden="true" size={16} />
+            Preview invoice
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className="invoice-more-trigger" aria-label="More invoice actions">
-                <MoreHorizontal aria-hidden="true" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
-              {onOpenAssistant && (
-                <DropdownMenuItem className="invoice-action-menu-item" onSelect={onOpenAssistant}>
-                  <Sparkles aria-hidden="true" />
-                  Ask Scaly
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem className="invoice-action-menu-item" onSelect={() => void handleDownloadPDF()}>
-                <Download aria-hidden="true" />
-                Download PDF
-              </DropdownMenuItem>
-              {invoiceId && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem className="invoice-action-menu-item invoice-action-menu-danger" onSelect={() => void handleDelete()}>
-                    <Trash2 aria-hidden="true" />
-                    Delete invoice
+          <button type="button" className="inv-quiet-button" onClick={() => void handleDownloadPDF()}>
+            <Download aria-hidden="true" size={16} />
+            Download PDF
+          </button>
+          {(onOpenAssistant || invoiceId) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="inv-quiet-button inv-quiet-button--icon" aria-label="More invoice actions">
+                  <MoreVertical aria-hidden="true" size={16} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
+                {onOpenAssistant && (
+                  <DropdownMenuItem className="invoice-action-menu-item" onSelect={onOpenAssistant}>
+                    <Sparkles aria-hidden="true" />
+                    Ask Scaly
                   </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                )}
+                {invoiceId && (
+                  <>
+                    {onOpenAssistant && <DropdownMenuSeparator />}
+                    <DropdownMenuItem className="invoice-action-menu-item invoice-action-menu-danger" onSelect={() => void handleDelete()}>
+                      <Trash2 aria-hidden="true" />
+                      Delete invoice
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </header>
 
-      <div className="editor-grid">
-        {/* LEFT COLUMN: EDITOR FORM */}
-        <div className="form-section">
-          <form onSubmit={handleSubmit(onSubmit, invalid => {
-            if (invalid.businessId) setPartyTab("from");
-            else if (invalid.customerId) setPartyTab("to");
-          })} id="invoice-form">
-            
-            {/* Each block keeps its own card — the sections are genuinely separate
-                concerns from the From/To pair. The saving is in the rhythm: tighter
-                padding and a 1rem gap instead of 2rem, not in merging them. */}
-              {/* Parties — From / Bill To as tabs, since an invoice has exactly
-                  two sides and stacking them doubled the height. */}
-              <Tabs.Root className="card editor-card" value={partyTab} onValueChange={value => setPartyTab(value as "from" | "to")}>
-                <div className="party-editor-head">
-                  <Tabs.List className="party-tabs" aria-label="Invoice parties">
-                    <Tabs.Trigger
-                      type="button"
-                      value="from"
-                      className="party-tab"
-                    >
-                      <span className="party-tab-label">From</span>
-                      {errors.businessId && <span className="party-tab-error" aria-label="Sender required">•</span>}
-                    </Tabs.Trigger>
-                    <Tabs.Trigger
-                      type="button"
-                      value="to"
-                      className="party-tab"
-                    >
-                      <span className="party-tab-label">Bill to</span>
-                      {errors.customerId && <span className="party-tab-error" aria-label="Customer required">•</span>}
-                    </Tabs.Trigger>
-                  </Tabs.List>
+      <div className="inv-layout">
+        {/* The invoice itself: one sheet, read top to bottom in the order the
+            document is put together. */}
+        <form
+          id="invoice-form"
+          className="inv-sheet"
+          // Validation is the schema's, shown beside each field. The browser's
+          // own bubbles would otherwise block a save without saying why.
+          noValidate
+          onSubmit={handleSubmit(onSubmit, invalid => {
+            if (invalid.businessId || invalid.customerId) setPartiesOpen(true);
+          })}
+        >
+          <div className="inv-sheet-bar">
+            <div className="inv-party">
+              <Building2 aria-hidden="true" size={18} />
+              <strong className={selectedCustomer ? undefined : "is-empty"}>{selectedCustomer?.name ?? "Choose who to bill"}</strong>
+              {selectedCustomer?.billingAddress && <span>{selectedCustomer.billingAddress.split("\n")[0]}</span>}
+              {(errors.customerId || errors.businessId) && <span className="inv-party-error">Required</span>}
+            </div>
+            <button
+              type="button"
+              className="inv-disclosure"
+              aria-expanded={partiesOpen}
+              aria-controls="invoice-parties"
+              onClick={() => setPartiesOpen(open => !open)}
+            >
+              Parties and billing details
+              <ChevronDown aria-hidden="true" size={16} />
+            </button>
+          </div>
+
+          {/* Kept mounted while collapsed so both selects stay registered. */}
+          <div id="invoice-parties" className="inv-section inv-parties" hidden={!partiesOpen}>
+            <div className="inv-field">
+              <div className="inv-field-head">
+                <span className="inv-field-label">From</span>
+                <button type="button" className="inv-link" onClick={() => setShowBusinessModal(true)}>New business</button>
+              </div>
+              <InvoicePartySelect {...businessField.field} onValueChange={businessField.field.onChange} label="Business" placeholder="Select a business…" options={businesses} error={errors.businessId?.message} />
+              {errors.businessId && <span id="businessId-error" className="field-error">{errors.businessId.message}</span>}
+              {businesses.length === 0 && <span className="inv-help">No business yet. Add one to invoice as.</span>}
+              {selectedBusiness && (selectedBusiness.address || selectedBusiness.email) && (
+                <p className="inv-party-detail">{[selectedBusiness.address, selectedBusiness.email].filter(Boolean).join("\n")}</p>
+              )}
+            </div>
+            <div className="inv-field">
+              <div className="inv-field-head">
+                <span className="inv-field-label">Bill to</span>
+                <button type="button" className="inv-link" onClick={() => setShowAddCustomerModal(true)}>New customer</button>
+              </div>
+              <InvoicePartySelect {...customerField.field} onValueChange={customerField.field.onChange} label="Customer" placeholder="Select a customer…" options={customers} error={errors.customerId?.message} />
+              {errors.customerId && <span id="customerId-error" className="field-error">{errors.customerId.message}</span>}
+              {selectedCustomer && (selectedCustomer.billingAddress || selectedCustomer.email) && (
+                <p className="inv-party-detail">{[selectedCustomer.billingAddress, selectedCustomer.email].filter(Boolean).join("\n")}</p>
+              )}
+            </div>
+          </div>
+
+          <section className="inv-section" aria-labelledby="inv-items-label">
+            <div className="inv-section-head">
+              <h2 id="inv-items-label" className="inv-label">Line items</h2>
+              <button type="button" className="inv-quiet-button inv-quiet-button--small" onClick={() => append({ description: "", quantity: 1, unitPrice: 0 })}>
+                <Plus aria-hidden="true" size={15} />
+                Add item
+              </button>
+            </div>
+
+            <div className="inv-items-head" aria-hidden="true">
+              <span>Item</span>
+              <span className="is-num">Unit price</span>
+              <span className="is-num">Qty</span>
+              <span className="is-num">Line total</span>
+              <span />
+            </div>
+
+            {fields.map((field, index) => {
+              const lineError = errors.lineItems?.[index];
+              const message = lineError?.description?.message || lineError?.quantity?.message || lineError?.unitPrice?.message;
+              return (
+                <div key={field.id} className="inv-item-row">
+                  <div className="inv-item-cell inv-item-cell--description">
+                    <label className="inv-item-label" htmlFor={`line-item-${field.id}-description`}>Item</label>
+                    <input
+                      id={`line-item-${field.id}-description`}
+                      {...register(`lineItems.${index}.description`)}
+                      placeholder="What you are billing for"
+                      className="inv-input"
+                      aria-invalid={lineError?.description ? true : undefined}
+                    />
+                  </div>
+                  <div className="inv-item-cell">
+                    <label className="inv-item-label" htmlFor={`line-item-${field.id}-price`}>Unit price</label>
+                    <input
+                      id={`line-item-${field.id}-price`}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      {...register(`lineItems.${index}.unitPrice`, { valueAsNumber: true })}
+                      className="inv-input is-num"
+                      aria-invalid={lineError?.unitPrice ? true : undefined}
+                    />
+                  </div>
+                  <div className="inv-item-cell">
+                    <label className="inv-item-label" htmlFor={`line-item-${field.id}-quantity`}>Qty</label>
+                    <input
+                      id={`line-item-${field.id}-quantity`}
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      {...register(`lineItems.${index}.quantity`, { valueAsNumber: true })}
+                      className="inv-input is-num"
+                      aria-invalid={lineError?.quantity ? true : undefined}
+                    />
+                  </div>
+                  <div className="inv-item-cell inv-item-total">
+                    <span className="inv-item-label">Line total</span>
+                    <output>{symbol} {formatAmount(totals.lineCents[index] ?? 0)}</output>
+                  </div>
                   <button
                     type="button"
-                    className="editor-link party-add-action"
-                    onClick={() => partyTab === "from" ? setShowBusinessModal(true) : setShowAddCustomerModal(true)}
+                    className="inv-link inv-item-remove"
+                    aria-label={`Remove item ${index + 1}`}
+                    onClick={() => remove(index)}
+                    disabled={fields.length === 1}
                   >
-                    {partyTab === "from" ? "+ New business" : "+ New customer"}
+                    Remove
                   </button>
+                  {message && <span className="field-error inv-item-error">{message}</span>}
                 </div>
+              );
+            })}
+          </section>
 
-                {/* Keep both form controls registered when switching parties. */}
-                <Tabs.Content
-                  value="from"
-                  forceMount
-                  className="party-panel"
-                  hidden={partyTab !== "from"}
-                >
-                  <InvoicePartySelect {...businessField.field} onValueChange={businessField.field.onChange} label="Business" placeholder="Select a business…" options={businesses} error={errors.businessId?.message} />
-                  {errors.businessId && <span id="businessId-error" className="field-error">{errors.businessId.message}</span>}
-                  {businesses.length === 0 && (
-                    <span className="field-error" style={{ color: 'var(--text-secondary)' }}>
-                      No business yet — add one to invoice as.
-                    </span>
-                  )}
-                  {selectedBusiness && (selectedBusiness.address || selectedBusiness.email) && (
-                    <div className="party-summary">
-                      {[selectedBusiness.address, selectedBusiness.email].filter(Boolean).join("\n")}
-                    </div>
-                  )}
-                </Tabs.Content>
-
-                <Tabs.Content
-                  value="to"
-                  forceMount
-                  className="party-panel"
-                  hidden={partyTab !== "to"}
-                >
-                  <InvoicePartySelect {...customerField.field} onValueChange={customerField.field.onChange} label="Customer" placeholder="Select a customer…" options={customers} error={errors.customerId?.message} />
-                  {errors.customerId && <span id="customerId-error" className="field-error">{errors.customerId.message}</span>}
-                  {selectedCustomer && (selectedCustomer.billingAddress || selectedCustomer.email) && (
-                    <div className="party-summary">
-                      {[selectedCustomer.billingAddress, selectedCustomer.email].filter(Boolean).join("\n")}
-                    </div>
-                  )}
-                </Tabs.Content>
-              </Tabs.Root>
-
-              {/* Invoice meta — four fields in one row instead of a 2x2 grid in
-                  its own card. */}
-              <div className="card editor-card">
-                <div className="field-row-4">
-                  <div>
-                    <label className="field-label">Invoice No.</label>
-                    <input {...register("invoiceNumber")} className="field-input" placeholder={invoiceId ? "" : "On save"} />
-                    {errors.invoiceNumber && <span className="field-error">{errors.invoiceNumber.message}</span>}
-                  </div>
-                  <div>
-                    <label className="field-label">Currency</label>
-                    <select {...register("currency")} className="field-input">
-                      {CURRENCIES.map(c => (
-                        <option key={c.code} value={c.code}>{c.code}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="field-label">Issue Date</label>
-                    <input type="date" {...register("issueDate")} className="field-input" />
+          <section className="inv-section" aria-labelledby="inv-settings-label">
+            <h2 id="inv-settings-label" className="inv-label">Invoice settings</h2>
+            <div className="inv-settings">
+              {!isRecurring && (
+                <>
+                  <div className="inv-field">
+                    <label className="inv-field-label" htmlFor="invoice-issue-date">Invoice date</label>
+                    <input id="invoice-issue-date" type="date" {...register("issueDate")} className="inv-input" />
                     {errors.issueDate && <span className="field-error">{errors.issueDate.message}</span>}
                   </div>
-                  <div>
-                    <label className="field-label">Due Date</label>
-                    <input type="date" {...register("dueDate")} className="field-input" />
-                    {errors.dueDate && <span className="field-error">{errors.dueDate.message}</span>}
+                  <div className="inv-field">
+                    <label className="inv-field-label" htmlFor="invoice-terms">Payment terms</label>
+                    <select id="invoice-terms" className="inv-input" value={term} onChange={event => setTerm(event.target.value)}>
+                      {DUE_TERMS.map(option => <option key={option.days} value={String(option.days)}>{option.label}</option>)}
+                      <option value="custom">Custom date</option>
+                    </select>
                   </div>
-                </div>
-              </div>
-
-              {/* Line items as a table: one header row, not a label trio per line. */}
-              <div className="card editor-card">
-                <div className="editor-section-head">
-                  <h3 className="editor-section-title">Items</h3>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
-                    {symbol} {totalAmount.toFixed(2)}
-                  </span>
-                </div>
-
-                <div className="items-head">
-                  <span>Description</span>
-                  <span style={{ textAlign: 'right' }}>Qty</span>
-                  <span style={{ textAlign: 'right' }}>Price</span>
-                  <span />
-                </div>
-
-                {fields.map((field, index) => (
-                  <div key={field.id} className="item-row">
-                    <div className="item-description-field">
-                      <label className="item-field-label" htmlFor={`line-item-${field.id}-description`}>Description</label>
-                      <input
-                        id={`line-item-${field.id}-description`}
-                        {...register(`lineItems.${index}.description`)}
-                        placeholder="Item name"
-                        className="field-input"
-                      />
-                      {errors.lineItems?.[index]?.description && <span className="field-error">Required</span>}
-                    </div>
-                    <div className="item-field">
-                      <label className="item-field-label" htmlFor={`line-item-${field.id}-quantity`}>Quantity</label>
-                      <input
-                        id={`line-item-${field.id}-quantity`}
-                        type="number"
-                        min="0"
-                        step="any"
-                        {...register(`lineItems.${index}.quantity`, { valueAsNumber: true })}
-                        className="field-input"
-                        style={{ textAlign: 'right' }}
-                      />
-                    </div>
-                    <div className="item-field">
-                      <label className="item-field-label" htmlFor={`line-item-${field.id}-price`}>Price</label>
-                      <input
-                        id={`line-item-${field.id}-price`}
-                        type="number"
-                        step="0.01"
-                        {...register(`lineItems.${index}.unitPrice`, { valueAsNumber: true })}
-                        className="field-input"
-                        style={{ textAlign: 'right' }}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className="item-remove"
-                      aria-label="Remove item"
-                      onClick={() => remove(index)}
-                      disabled={fields.length === 1}
-                      style={{ opacity: fields.length === 1 ? 0.35 : 1 }}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-
-                <button
-                  type="button"
-                  className="add-item-btn"
-                  onClick={() => append({ description: "", quantity: 1, unitPrice: 0 })}
-                >
-                  + Add item
-                </button>
-              </div>
-
-              {/* Tax and discount: opt-in, like the recurring toggle below. */}
-              <div className="card editor-card">
-                <div className="editor-toggle">
-                  <h3 className="editor-section-title">Tax and discount</h3>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <input
-                      type="checkbox"
-                      id="showAdjustments"
-                      checked={showAdjustments}
-                      onChange={(e) => {
-                        setShowAdjustments(e.target.checked);
-                        if (!e.target.checked) { setValue("tax", 0); setValue("discount", 0); }
-                      }}
-                      style={{ width: '1rem', height: '1rem' }}
-                    />
-                    <label htmlFor="showAdjustments">Add tax or discount</label>
-                  </div>
-                </div>
-                {showAdjustments && (
-                  <div style={{ marginTop: '0.875rem' }}>
-                    <label className="field-label">Tax ({selectedCurrency})<input className="field-input" type="number" min="0" step="0.01" {...register("tax", { valueAsNumber: true })} /></label>
-                    {errors.tax && <span className="field-error">{errors.tax.message}</span>}
-                    <label className="field-label">Discount ({selectedCurrency})<input className="field-input" type="number" min="0" step="0.01" {...register("discount", { valueAsNumber: true })} /></label>
-                    {errors.discount && <span className="field-error">{errors.discount.message}</span>}
-                    {!previewTotals && <p role="status">{ADJUSTMENTS_HINT}</p>}
-                  </div>
-                )}
-              </div>
-              {!invoiceId && (
-                <div className="card editor-card">
-                  <div className="editor-toggle">
-                    <h3 className="editor-section-title">Recurring schedule</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <input
-                        type="checkbox"
-                        id="isRecurring"
-                        checked={isRecurring}
-                        onChange={(e) => setIsRecurring(e.target.checked)}
-                        style={{ width: '1rem', height: '1rem' }}
-                      />
-                      <label htmlFor="isRecurring">Repeat this invoice</label>
-                    </div>
-                  </div>
-
-                  {isRecurring && (
-                    <div style={{ marginTop: '0.875rem' }}>
-                      <label className="field-label">Interval</label>
-                      <select
-                        value={recurringInterval}
-                        onChange={(e) => setRecurringInterval(e.target.value)}
-                        className="field-input"
-                      >
-                        <option value="weekly">Weekly</option>
-                        <option value="monthly">Monthly</option>
-                        <option value="quarterly">Every 3 months</option>
-                        <option value="biannually">Every 6 months</option>
-                        <option value="yearly">Yearly</option>
-                      </select>
-                    </div>
+                </>
+              )}
+              <div className="inv-field">
+                <label className="inv-field-label" htmlFor={taxMode === "percent" ? "invoice-tax-rate" : "invoice-tax"}>Tax</label>
+                <div className="inv-input-group">
+                  {taxMode === "percent" ? (
+                    <input key="tax-rate" id="invoice-tax-rate" className="inv-input is-num" type="number" min="0" max="100" step="any" inputMode="decimal" placeholder="0" value={taxRate} onChange={event => setTaxRate(event.target.value)} />
+                  ) : (
+                    <input key="tax-amount" id="invoice-tax" className="inv-input is-num" type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" {...register("tax", { setValueAs: value => (value === "" || value == null ? 0 : Number(value)) })} />
                   )}
+                  <select
+                    className="inv-input-unit"
+                    aria-label="Tax entered as"
+                    value={taxMode}
+                    onChange={event => {
+                      const next = event.target.value as "percent" | "amount";
+                      // Carry the figure across: the same tax, shown the other way.
+                      if (next === "percent") setTaxRate(String(inferTaxRate(totals.subtotalCents, totals.taxCents) ?? ""));
+                      setTaxMode(next);
+                    }}
+                  >
+                    <option value="percent">%</option>
+                    <option value="amount">{selectedCurrency}</option>
+                  </select>
+                </div>
+                {errors.tax && <span className="field-error">{errors.tax.message}</span>}
+              </div>
+              <div className="inv-field">
+                <label className="inv-field-label" htmlFor="invoice-discount">Discount</label>
+                {showDiscount ? (
+                  <div className="inv-input-group">
+                    <input id="invoice-discount" className="inv-input is-num" type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" {...register("discount", { setValueAs: value => (value === "" || value == null ? 0 : Number(value)) })} />
+                    <button type="button" className="inv-input-unit inv-input-unit--button" onClick={() => { setValue("discount", 0, { shouldDirty: true }); setShowDiscount(false); }}>Remove</button>
+                  </div>
+                ) : (
+                  <button type="button" className="inv-quiet-button" onClick={() => setShowDiscount(true)}>
+                    <Plus aria-hidden="true" size={15} />
+                    Add discount
+                  </button>
+                )}
+                {errors.discount && <span className="field-error">{errors.discount.message}</span>}
+              </div>
+            </div>
+
+            {!isRecurring && (
+              <p className="inv-due-line">
+                <span>Due date</span>
+                {term === "custom" ? (
+                  <input type="date" {...register("dueDate")} className="inv-input inv-input--inline" aria-label="Due date" aria-invalid={errors.dueDate ? true : undefined} />
+                ) : (
+                  <>
+                    <strong>{formatDate(dueDate) || "Not set"}</strong>
+                    <button type="button" className="inv-link" onClick={() => setTerm("custom")}>Edit</button>
+                  </>
+                )}
+                {errors.dueDate && <span className="field-error">{errors.dueDate.message}</span>}
+              </p>
+            )}
+            {totals.totalCents < 0 && <p className="field-error" role="status">{ADJUSTMENTS_HINT}</p>}
+
+            <div className="inv-settings inv-settings--secondary">
+              {!isRecurring && (
+                <div className="inv-field">
+                  <label className="inv-field-label" htmlFor="invoice-number">Invoice number</label>
+                  <input id="invoice-number" {...register("invoiceNumber")} className="inv-input" placeholder={invoiceId ? "" : "Assigned on save"} />
+                  {errors.invoiceNumber && <span className="field-error">{errors.invoiceNumber.message}</span>}
                 </div>
               )}
-
-              <div className="card editor-card">
-                <label className="field-label">Notes / Terms <span className="field-optional">(optional)</span></label>
-                <textarea
-                  {...register("note")}
-                  rows={3}
-                  placeholder="Payment terms, thank you message..."
-                  className="field-input"
-                  style={{ resize: 'vertical' }}
-                />
+              <div className="inv-field">
+                <label className="inv-field-label" htmlFor="invoice-currency">Currency</label>
+                <select id="invoice-currency" {...register("currency")} className="inv-input">
+                  {CURRENCIES.map(c => (
+                    <option key={c.code} value={c.code}>{c.code} · {c.name}</option>
+                  ))}
+                </select>
               </div>
+            </div>
+          </section>
 
-          </form>
-        </div>
+          {!invoiceId && (
+            <section className="inv-section" aria-labelledby="inv-schedule-label">
+              <h2 id="inv-schedule-label" className="inv-label">Schedule</h2>
+              <div className="inv-option-row">
+                <label className="inv-check" htmlFor="isRecurring">
+                  <input type="checkbox" id="isRecurring" checked={isRecurring} onChange={(e) => setIsRecurring(e.target.checked)} />
+                  Repeat this invoice
+                </label>
+                {isRecurring ? (
+                  <select aria-label="Repeats" value={recurringInterval} onChange={(e) => setRecurringInterval(e.target.value)} className="inv-input inv-input--inline">
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="quarterly">Every 3 months</option>
+                    <option value="biannually">Every 6 months</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                ) : (
+                  <span className="inv-help">One-off invoice</span>
+                )}
+              </div>
+              {isRecurring && <p className="inv-help">The first invoice is created today as a draft, then one each period. Each gets its own number and dates.</p>}
+            </section>
+          )}
 
-        {/* RIGHT COLUMN: PREVIEW */}
-        <div className="preview-section preview-panel">
-           <TemplatePicker
-              value={watch("template")}
-              onChange={(id) => setValue("template", id, { shouldDirty: true })}
-              disabled={templateLocked}
-              disabledHint="Template is locked once an invoice is issued"
-           />
-           <InvoicePreview
+          <section className="inv-section" aria-labelledby="inv-message-label">
+            <h2 id="inv-message-label" className="inv-label">Message and options</h2>
+            <div className="inv-option">
+              <button type="button" className="inv-option-toggle" aria-expanded={noteOpen} aria-controls="invoice-note-panel" onClick={() => setNoteOpen(open => !open)}>
+                <span className="inv-option-title">Note to customer</span>
+                {!noteOpen && <span className="inv-option-preview">{(allValues.note ?? "").trim() || "None added"}</span>}
+                <ChevronDown aria-hidden="true" size={16} />
+              </button>
+              {noteOpen && (
+                <div id="invoice-note-panel">
+                  <textarea
+                    id="invoice-note"
+                    aria-label="Note to customer"
+                    {...register("note")}
+                    rows={3}
+                    placeholder="Payment terms, bank details, a thank-you…"
+                    className="inv-input"
+                  />
+                </div>
+              )}
+            </div>
+            <div className="inv-option inv-option--row">
+              <span className="inv-option-title">Template</span>
+              <span className="inv-option-preview">{templateName}</span>
+              <button type="button" className="inv-link" onClick={() => setPreviewOpen(true)}>{templateLocked ? "View" : "Change"}</button>
+            </div>
+          </section>
+        </form>
+
+        {/* The running total and the one action, always beside the sheet. */}
+        <aside className="inv-rail" aria-label="Invoice summary">
+          <div className="inv-rail-head">
+            <h2 className="inv-label">Invoice summary</h2>
+            <span>Amounts in {selectedCurrency}</span>
+          </div>
+
+          <dl className="inv-rows">
+            {filledLines.length === 0 && <div><dt className="is-empty">No items yet</dt><dd>{money(0)}</dd></div>}
+            {filledLines.slice(0, 4).map((line, index) => (
+              <div key={index}><dt>{line.description || "Untitled item"}</dt><dd>{money(line.cents)}</dd></div>
+            ))}
+            {filledLines.length > 4 && (
+              <div><dt>{filledLines.length - 4} more {filledLines.length - 4 === 1 ? "item" : "items"}</dt><dd>{money(filledLines.slice(4).reduce((sum, line) => sum + line.cents, 0))}</dd></div>
+            )}
+          </dl>
+          <dl className="inv-rows">
+            <div><dt>Subtotal</dt><dd>{money(totals.subtotalCents)}</dd></div>
+            {totals.taxCents > 0 && (
+              <div>
+                <dt>
+                  Tax{taxMode === "percent" && Number(taxRate) > 0 ? ` · ${Number(taxRate)}%` : ""}
+                  {taxMode === "percent" && <small>Applied to {money(totals.subtotalCents)}</small>}
+                </dt>
+                <dd>{money(totals.taxCents)}</dd>
+              </div>
+            )}
+            {totals.discountCents > 0 && <div><dt>Discount</dt><dd>−{money(totals.discountCents)}</dd></div>}
+          </dl>
+
+          <div className="inv-due">
+            <span className="inv-due-label">{isRecurring ? "Each invoice" : "Amount due"}</span>
+            <div className="inv-due-figure">{dueWhole}<span>{dueCents}</span></div>
+            <span className="inv-due-note">{invoiceId ? "Draft · not issued yet" : "Not saved yet"}</span>
+          </div>
+
+          <dl className="inv-rows">
+            {isRecurring ? (
+              <>
+                <div><dt>Repeats</dt><dd>{({ weekly: "Weekly", monthly: "Monthly", quarterly: "Every 3 months", biannually: "Every 6 months", yearly: "Yearly" } as Record<string, string>)[recurringInterval]}</dd></div>
+                <div><dt>First invoice</dt><dd>Today</dd></div>
+              </>
+            ) : (
+              <>
+                <div><dt>Invoice date</dt><dd>{formatDate(issueDate) || "Not set"}</dd></div>
+                <div><dt>Due date</dt><dd>{formatDate(dueDate) || "Not set"}</dd></div>
+                <div><dt>Payment terms</dt><dd>{termLabel(issueDate, dueDate)}</dd></div>
+              </>
+            )}
+          </dl>
+
+          <div className="inv-billto">
+            <h2 className="inv-label">Bill to</h2>
+            {selectedCustomer ? (
+              <>
+                <strong>{selectedCustomer.name}</strong>
+                {selectedCustomer.email && <span>{selectedCustomer.email}</span>}
+              </>
+            ) : (
+              <button type="button" className="inv-link" onClick={() => setPartiesOpen(true)}>Choose a customer</button>
+            )}
+            {selectedBusiness?.name && <span className="inv-billto-from">From {selectedBusiness.name}</span>}
+          </div>
+
+          <button type="submit" form="invoice-form" className="inv-cta" disabled={loading}>
+            {loading ? "Saving…" : invoiceId ? "Save changes" : isRecurring ? "Create schedule" : "Save draft"}
+          </button>
+          <p className="inv-cta-note" role={hasErrors ? "alert" : undefined}>
+            {hasErrors ? "Some details need attention before this can be saved." : "Saving opens the invoice, where you can issue, send or download it."}
+          </p>
+        </aside>
+      </div>
+
+      {/* The customer's copy, in the chosen template. Picking a different
+          template here changes the invoice. */}
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="inv-preview-dialog">
+          <DialogTitle className="inv-preview-title">Preview invoice</DialogTitle>
+          <DialogDescription className="inv-help">This is what your customer receives. Choose the template it is printed in.</DialogDescription>
+          <TemplatePicker
+            value={allValues.template}
+            onChange={(id) => setValue("template", id, { shouldDirty: true })}
+            disabled={templateLocked}
+            disabledHint="Template is locked once an invoice is issued"
+          />
+          <div className="inv-preview-frame">
+            <InvoicePreview
               data={{ ...allValues, ...previewTotals }}
               customer={selectedCustomer}
               business={selectedBusiness}
               currencySymbol={symbol}
               template={allValues.template}
-           />
-        </div>
-      </div>
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

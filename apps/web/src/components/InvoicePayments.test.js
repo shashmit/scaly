@@ -15,7 +15,8 @@ test("the balance leads with what is outstanding and shows the split beneath", (
     }),
   );
   expect(html).toContain("Outstanding");
-  expect(html).toContain("$30.00");
+  // The headline figure sets its cents quieter than the whole amount.
+  expect(html).toContain('$30<span class="money-cents">.00</span>');
   expect(html).toContain("$60.00");
   expect(html).toContain("$10.00");
   expect(html).toContain("width:60%");

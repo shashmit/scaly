@@ -1,4 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { Plus } from "lucide-react";
+import { Notice } from "./components/Notice";
+import { INVOICE_STATUS_FILTERS, parseStatusFilter, type InvoiceStatusFilter } from "./lib/dashboardNavigation";
 import { invoicesApi, paymentsApi } from "./lib/api";
 import { createOperationIdentity } from "./lib/paymentForm";
 import { Loader } from "./components/Loader";
@@ -16,6 +20,7 @@ import {
   pagerHasPages,
   pagerLoaded,
   groupingModeFor,
+  STATUS_FILTER_LABELS,
   type LedgerTab,
   type PagerState,
 } from "./lib/invoiceLedger";
@@ -42,11 +47,13 @@ const GROUP_PAGE_SIZE = 50;
  * no server-side aggregate of what you owe each sender, and you do not raise
  * the invoices that land in the received side.
  */
-export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSelectedInvoiceId, onSelectTab, onNewInvoice, onOpenInvoice, onEdit, onChanged }: {
+export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSelectedInvoiceId, onSelectTab, onSelectStatus, onNewInvoice, onOpenInvoice, onEdit, onChanged }: {
   tab: LedgerTab;
   selectedInvoiceId?: string | null;
   onSelect: (id: string | null) => void;
   onSelectTab: (tab: LedgerTab) => void;
+  /** Narrows the raised side to one status; the choice lives in the URL. */
+  onSelectStatus?: (status: InvoiceStatusFilter | null) => void;
   onNewInvoice?: () => void;
   /** Opens one of my own invoices (owner view), e.g. from a payment report. */
   onOpenInvoice?: (id: string) => void;
@@ -59,6 +66,15 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
   const [error, setError] = useState<string | null>(null);
   const [pager, setPager] = useState<PagerState>(firstPage);
   const pageSize = PAGE_SIZE;
+
+  // ?status= narrows the raised side. An open invoice has its own URL without
+  // the query, so the last list filter is held while one is open and the list
+  // is not refetched twice on the way back.
+  const { search } = useLocation();
+  const urlStatus = parseStatusFilter(search);
+  const heldStatus = useRef(urlStatus);
+  if (!selectedInvoiceId) heldStatus.current = urlStatus;
+  const status = tab.id === "sent" ? heldStatus.current : null;
 
   const [reports, setReports] = useState<PendingPaymentReport[]>([]);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -80,14 +96,14 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
     setPager(firstPage);
     loadPage(firstPage);
     if (tab.showPaymentReports) loadReports();
-  }, [tab.id]);
+  }, [tab.id, status]);
 
   const loadPage = async (state: PagerState) => {
     try {
       setLoading(true);
       setError(null);
       const cursor = pagerCursor(state);
-      const res = await tab.fetchPage({ cursor: cursor ?? undefined, limit: pageSize });
+      const res = await tab.fetchPage({ cursor: cursor ?? undefined, limit: pageSize, status: status ?? undefined });
       setInvoices(res.invoices || []);
       setPager(pagerLoaded(state, res));
     } catch (err: any) {
@@ -193,14 +209,35 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
   const subtitle = tab.id === "received"
     ? [`Received · ${unpaid} unpaid`, reports.length ? `${reports.length} payment${reports.length === 1 ? "" : "s"} to confirm` : null]
         .filter(Boolean).join(" · ")
-    : mode.subtitle(pager.index + 1);
+    // Page one of the full list needs no caption; a later page does.
+    : grouping === "flat" && pager.index === 0 ? "" : mode.subtitle(pager.index + 1);
 
-  const emptyState = <EmptyState icon={tab.empty.icon as any} title={tab.empty.title} body={tab.empty.body} />;
+  const emptyState = status
+    ? <EmptyState
+        icon="ticket"
+        title={`No ${STATUS_FILTER_LABELS[status].toLowerCase()} invoices`}
+        body="Nothing you have raised is in this state right now."
+        action={<button type="button" className="secondaryButton" onClick={() => onSelectStatus?.(null)}>Show all invoices</button>}
+      />
+    : <EmptyState
+        icon={tab.empty.icon as any}
+        title={tab.empty.title}
+        body={tab.empty.body}
+        action={tab.id === "sent" && onNewInvoice ? <button type="button" className="primaryButton" onClick={onNewInvoice}>Create your first invoice</button> : undefined}
+      />;
   const clientsEmptyState = <EmptyState icon="tram" title="No clients yet" body="Invoice a client and they will appear here with their running total." />;
 
   const renderBody = () => {
     if (loading) return <Loader label="Loading invoices..." />;
-    if (error) return <div style={{ padding: "2rem", color: "red" }}>Error: {error}</div>;
+    if (error) {
+      return (
+        <div className="table-state">
+          <Notice tone="error" title="Invoices could not be loaded" action={<button type="button" className="secondaryButton" onClick={() => loadPage(pager)}>Retry</button>}>
+            {error}
+          </Notice>
+        </div>
+      );
+    }
     if (grouping === "flat") {
       return (
         <HistoryTable
@@ -215,9 +252,10 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
     if (clientsLoading && clients === null) return <Loader label="Totalling clients..." />;
     if (clientsError) {
       return (
-        <div className="group-status-row" style={{ padding: "1.5rem" }}>
-          <span style={{ color: "var(--danger, red)" }}>{clientsError}</span>{" "}
-          <button type="button" className="ghostButton" onClick={loadClients}>Retry</button>
+        <div className="table-state">
+          <Notice tone="error" title="Client totals could not be loaded" action={<button type="button" className="secondaryButton" onClick={loadClients}>Retry</button>}>
+            {clientsError}
+          </Notice>
         </div>
       );
     }
@@ -245,7 +283,7 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
 
   const reportsSection = tab.showPaymentReports ? (
     <>
-      {reviewError && <p role="alert" style={{ color: "var(--text-error)" }}>{reviewError}</p>}
+      {reviewError && <Notice tone="error">{reviewError}</Notice>}
       <PendingPaymentReports
         reports={reports}
         busy={reviewBusy}
@@ -284,7 +322,7 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
     <div className="page page-padded page-content history-page">
       <header className="header history-header">
         <div>
-          <p className="header-subtitle">{subtitle}</p>
+          {subtitle && <p className="header-subtitle">{subtitle}</p>}
           <h1 className="header-title">Invoices</h1>
           <p className="header-lede">
             {mode.lede ?? tab.lede}
@@ -303,10 +341,7 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
           )}
           {tab.id === "sent" && onNewInvoice && (
             <button className="primaryButton" onClick={onNewInvoice}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
+              <Plus aria-hidden="true" size={16} />
               New invoice
             </button>
           )}
@@ -320,6 +355,19 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
         <LedgerToggle active={tab} onSelect={onSelectTab} unpaidCount={tab.id === "received" ? unpaid : 0} />
         {tab.id === "sent" && viewToggle}
       </div>
+
+      {/* Status only narrows the flat list: the client rollup is a
+          server-side total over every invoice. */}
+      {tab.id === "sent" && grouping === "flat" && onSelectStatus && (
+        <div className="filter-chips" role="group" aria-label="Filter by status">
+          <button type="button" className={`term-chip${status === null ? " is-active" : ""}`} aria-pressed={status === null} onClick={() => onSelectStatus(null)}>All</button>
+          {INVOICE_STATUS_FILTERS.map(option => (
+            <button key={option} type="button" className={`term-chip${status === option ? " is-active" : ""}`} aria-pressed={status === option} onClick={() => onSelectStatus(option)}>
+              {STATUS_FILTER_LABELS[option]}
+            </button>
+          ))}
+        </div>
+      )}
 
       {grouping === "clients" && clientWarnings.map(warning => (
         <p key={warning} className="history-warning">{warning}</p>

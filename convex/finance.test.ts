@@ -336,3 +336,26 @@ test("issuer inbox lists pending payment reports with the payer and TDS, and cou
   expect(await f.owner.query(api.payments.pendingReportsForIssuer, {})).toEqual([]);
   expect((await f.owner.query(api.invoices.receivedUnpaidCount, {})).count).toBe(0);
 });
+
+test("dashboard figures stay correct when read from bounded ranges", async () => {
+  const f = await fixture();
+  // Years-old history: a settled invoice, and a part payment on the invoice that is still open.
+  await f.t.run(async ctx => {
+    const settledId = await ctx.db.insert("invoices", { userId: f.userId, customerId: f.customerId, businessId: f.businessId, fromName: "Example issuer", invoiceNumber: "INV-OLD", currency: "USD", subtotalCents: 50000, taxCents: 0, discountCents: 0, totalCents: 50000, status: "paid", issueDate: "2020-03-01", dueDate: "2020-04-01" });
+    await ctx.db.insert("payments", { userId: f.userId, invoiceId: settledId, amountCents: 50000, paidAt: "2020-03-15", currency: "USD" });
+    await ctx.db.insert("payments", { userId: f.userId, invoiceId: f.invoiceId, amountCents: 25000, paidAt: "2020-01-20", currency: "USD" });
+  });
+
+  const kpis = await f.owner.query(api.invoices.getDashboardKpis, {});
+  // The old part payment still reduces what is owed on the open invoice...
+  expect(kpis.totals.outstandingAmount).toBe(75000);
+  expect(kpis.kpisByType.kpi_overdue.valueCents).toBe(75000);
+  // ...while neither old payment is mistaken for this month's cash.
+  expect(kpis.kpisByType.kpi_paid.valueCents).toBe(0);
+  expect("totalRevenue" in kpis.totals).toBe(false);
+
+  // The all-time figure is its own query and still counts everything.
+  const allTime = await f.owner.query(api.invoices.getAllTimeCash, {});
+  expect(allTime).toEqual({ currency: "USD", totalCents: 75000, reportingWarnings: [] });
+  await expect(f.t.query(api.invoices.getAllTimeCash, {})).rejects.toThrow();
+});

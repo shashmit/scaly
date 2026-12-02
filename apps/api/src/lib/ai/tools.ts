@@ -59,7 +59,15 @@ export function createInvoiceTools(ctx: ToolContext) {
         "Get the user's current receivables: outstanding, overdue, due soon, and paid this month. Use this for ANY question about how much money is owed, late, or collected. Never guess these numbers.",
       inputSchema: z.object({}),
       execute: async () => {
-        const kpis = await ctx.convex.query(api.invoices.getDashboardKpis, {});
+        // The all-time figure is a separate, heavier read than the dashboard's.
+        // The API and the Convex functions deploy separately. Until the backend
+        // has `getAllTimeCash`, fall back to the figure the older KPI query
+        // still returns, rather than failing the whole summary.
+        const [kpis, allTime] = await Promise.all([
+          ctx.convex.query(api.invoices.getDashboardKpis, {}),
+          ctx.convex.query(api.invoices.getAllTimeCash, {}).catch(() => null),
+        ]);
+        const legacyAllTime = (kpis.totals as { totalRevenue?: number }).totalRevenue;
         return {
           currency: kpis.currency,
           outstanding: toMajor(kpis.totals.outstandingAmount),
@@ -68,8 +76,8 @@ export function createInvoiceTools(ctx: ToolContext) {
           paidThisMonth: toMajor(
             kpis.kpisByType.kpi_paid?.valueCents ?? 0
           ),
-          totalRevenueAllTime: toMajor(kpis.totals.totalRevenue),
-          reportingWarnings: kpis.reportingWarnings,
+          totalRevenueAllTime: allTime ? toMajor(allTime.totalCents) : legacyAllTime !== undefined ? toMajor(legacyAllTime) : null,
+          reportingWarnings: [...new Set([...kpis.reportingWarnings, ...(allTime?.reportingWarnings ?? [])])],
         };
       },
     }),

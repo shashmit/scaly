@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { sliceIntoPages } from "./pdf";
+import { parseRgb, sliceIntoPages } from "./pdf";
 
 describe("sliceIntoPages", () => {
   test("short content is one page", () => {
@@ -37,5 +37,40 @@ describe("sliceIntoPages", () => {
     const rows = [{ top: 1400, bottom: 2600 }];
     const cuts = sliceIntoPages(3000, 1000, rows);
     for (let i = 1; i < cuts.length; i++) expect(cuts[i]).toBeGreaterThan(cuts[i - 1]);
+  });
+});
+
+describe("page margins", () => {
+  const margins = { top: 48, bottom: 40 };
+
+  test("a single page is untouched: the template carries its own padding", () => {
+    expect(sliceIntoPages(1000, 1000, [], margins)).toEqual([0]);
+  });
+
+  test("every page but the last stops short of the bottom edge", () => {
+    // Page one holds 1000 - 40; page two starts 48 down, so it holds 952 if last.
+    expect(sliceIntoPages(1500, 1000, [], margins)).toEqual([0, 960]);
+  });
+
+  test("continuation pages hold less, so a long document gets the pages it needs", () => {
+    const cuts = sliceIntoPages(3000, 1000, [], margins);
+    expect(cuts).toEqual([0, 960, 1872, 2784]);
+    // No page is asked to show more than fits beneath its top margin.
+    for (let i = 1; i < cuts.length; i++) {
+      const end = i + 1 < cuts.length ? cuts[i + 1] : 3000;
+      expect(end - cuts[i]).toBeLessThanOrEqual(1000 - margins.top);
+    }
+  });
+
+  test("rows are still kept whole", () => {
+    expect(sliceIntoPages(1500, 1000, [{ top: 930, bottom: 990 }], margins)).toEqual([0, 930]);
+  });
+});
+
+describe("parseRgb", () => {
+  test("reads the computed paper colour, and falls back to white", () => {
+    expect(parseRgb("rgb(245, 242, 233)")).toEqual([245, 242, 233]);
+    expect(parseRgb("rgba(250, 246, 236, 1)")).toEqual([250, 246, 236]);
+    expect(parseRgb("")).toEqual([255, 255, 255]);
   });
 });

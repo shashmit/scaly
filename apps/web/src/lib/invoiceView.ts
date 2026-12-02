@@ -1,5 +1,7 @@
 import { businessLines, senderFor, type Business } from "./business";
 import { roundedProduct } from "../../../../convex/lib/finance";
+import { groupedAmount, joinMoney } from "../../../../shared/money";
+import { formatDate } from "./format";
 
 export interface InvoiceViewParty {
   heading: string;
@@ -29,6 +31,11 @@ export interface InvoiceView {
   invoiceNumber: string;
   issueDate: string;
   dueDate: string;
+  /** The same dates as a reader expects them: "Nov 11, 2026". Empty when unset. */
+  issued: string;
+  due: string;
+  /** "Net 14", "Due on receipt", or empty when either date is missing. */
+  terms: string;
   from: InvoiceViewParty;
   hasSender: boolean;
   /** null: no customer picked yet. */
@@ -39,6 +46,8 @@ export interface InvoiceView {
   subtotal: string;
   tax: string;
   discount: string;
+  /** A zero tax line says nothing; templates leave it out. */
+  showTax: boolean;
   showDiscount: boolean;
   total: string;
   note: string;
@@ -57,8 +66,19 @@ export interface BuildInvoiceViewInput {
 
 export const LINE_PLACEHOLDER = "Item description...";
 
+/** Printed money: "$8,640.00"; a currency code is spaced, "CHF 1,200.00". The PDF matches. */
 export function formatMoney(cents: number, symbol: string): string {
-  return `${symbol} ${(cents / 100).toFixed(2)}`;
+  return joinMoney(symbol, groupedAmount(cents));
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Payment terms implied by the two dates, in the words an invoice uses. */
+export function paymentTerms(issueDate?: string, dueDate?: string): string {
+  if (!issueDate || !dueDate || !DATE_ONLY.test(issueDate) || !DATE_ONLY.test(dueDate)) return "";
+  const days = Math.round((Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${issueDate}T00:00:00Z`)) / 86400000);
+  if (!Number.isFinite(days) || days < 0) return "";
+  return days === 0 ? "Due on receipt" : `Net ${days}`;
 }
 
 /** Cents for one line, whichever shape it arrived in. */
@@ -151,6 +171,9 @@ export function buildInvoiceView(input: BuildInvoiceViewInput): InvoiceView {
     invoiceNumber: invoice?.invoiceNumber || "INV-0000",
     issueDate: invoice?.issueDate ?? "",
     dueDate: invoice?.dueDate ?? "",
+    issued: formatDate(invoice?.issueDate),
+    due: formatDate(invoice?.dueDate),
+    terms: paymentTerms(invoice?.issueDate, invoice?.dueDate),
     from,
     hasSender,
     billTo,
@@ -159,6 +182,7 @@ export function buildInvoiceView(input: BuildInvoiceViewInput): InvoiceView {
     subtotal: money(subtotalCents),
     tax: money(taxCents),
     discount: money(discountCents),
+    showTax: taxCents > 0,
     showDiscount: discountCents > 0,
     total: money(totalCents),
     note: invoice?.note ?? "",

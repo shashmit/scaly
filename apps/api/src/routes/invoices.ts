@@ -4,50 +4,13 @@ import { ApiError } from "../middleware/errorHandler";
 import { UserRequest } from "../middleware/validateUserContext";
 import { api } from "../../../../convex/_generated/api";
 import { INVOICE_TEMPLATE_IDS } from "../../../../convex/lib/invoiceTemplate";
+import { withStatusMeta } from "../../../../shared/invoiceStatus";
 
 const router = Router();
 
 router.post("/:id/revise", async (req: UserRequest, res, next) => {
   try { res.json(await req.convex!.mutation(api.invoices.revise, { invoiceId: req.params.id as any })); }
   catch (error) { next(error); }
-});
-
-/**
- * Presentation for every status the schema allows — explicitly, with no
- * fallthrough.
- *
- * Both of these functions used to end in a bare `return "Due"`, and `draft` fell
- * into it. That put a "Due" pill on every draft invoice in the UI while the KPI
- * queries excluded drafts from `outstandingStatuses`, so the same invoices were
- * shown as due and reported as zero outstanding at the same time.
- */
-const STATUS_PRESENTATION: Record<string, { label: string; className: string }> = {
-  draft: { label: "Draft", className: "draft" },
-  sent: { label: "Sent", className: "sent" },
-  overdue: { label: "Overdue", className: "overdue" },
-  paid: { label: "Paid", className: "paid" },
-  void: { label: "Void", className: "cancelled" },
-  // Legacy values, retained only so historical rows render sensibly if any
-  // survive. migrations.ts:collapseInvoiceStatuses remaps them to `sent`.
-  due: { label: "Sent", className: "sent" },
-  unpaid: { label: "Sent", className: "sent" },
-};
-
-// An unrecognised status is a bug, not a due invoice — surface it rather than
-// disguising it.
-const UNKNOWN_STATUS = { label: "Unknown", className: "draft" };
-
-const getStatusLabel = (status?: string) =>
-  (status ? STATUS_PRESENTATION[status] : undefined)?.label ?? UNKNOWN_STATUS.label;
-
-const getStatusClass = (status?: string) =>
-  (status ? STATUS_PRESENTATION[status] : undefined)?.className ??
-  UNKNOWN_STATUS.className;
-
-const withStatusMeta = (invoice: any) => ({
-  ...invoice,
-  statusLabel: getStatusLabel(invoice.status),
-  statusClass: getStatusClass(invoice.status),
 });
 
 const createInvoiceSchema = z.object({

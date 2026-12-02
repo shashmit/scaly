@@ -7,6 +7,8 @@ import { calculateInvoice, type LineInput } from "../../../convex/lib/finance";
 import { Eye, MoreHorizontal, Pause, Pencil, Play, Plus, Square, Trash2, X, Zap } from "lucide-react";
 import { CURRENCIES } from "./lib/constants";
 import { useBusinesses } from "./lib/business";
+import { formatDate, formatMoney } from "./lib/format";
+import { Notice } from "./components/Notice";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,17 +68,9 @@ export function scheduleFormToPayload(form: ScheduleForm) {
 
 const RECURRING_PAGE_CLASS = "page page-padded page-content-wide recurring-page";
 
-const formatMoney = (cents: number, currency: string) => {
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
-  } catch {
-    return `${currency} ${(cents / 100).toFixed(2)}`;
-  }
-};
-
 export function formatRecurringAmount(item: { currency: string; lineItems: LineInput[]; taxCents?: number; discountCents?: number }) {
   try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency: item.currency }).format(calculateInvoice(item).totalCents / 100);
+    return formatMoney(calculateInvoice(item).totalCents, item.currency);
   } catch {
     return "Needs review";
   }
@@ -215,7 +209,7 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
       dismissToast(toastId);
       const view = await showConfirm({
         title: "Invoice generated",
-        message: `A draft dated ${issueDate} is ready for review. This schedule's next invoice moved forward one period.`,
+        message: `A draft dated ${formatDate(issueDate)} is ready for review. This schedule's next invoice moved forward one period.`,
         confirmLabel: "View invoice",
         cancelLabel: "Stay here",
         variant: "success",
@@ -236,8 +230,8 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
 
   const deleteRecurring = async (id: string) => {
     const confirmed = await showConfirm({
-      title: "Delete recurring invoice?",
-      message: "This action cannot be undone.",
+      title: "Delete this schedule?",
+      message: "No more invoices will be generated. Invoices it already created are kept. This cannot be undone.",
       confirmLabel: "Delete",
       cancelLabel: "Cancel",
       variant: "error",
@@ -306,7 +300,9 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
   if (error && !recurring.length) {
     return (
       <div className={RECURRING_PAGE_CLASS}>
-        <div style={{ padding: '2rem', color: 'var(--text-error)' }}>Error: {error}</div>
+        <Notice tone="error" title="Schedules could not be loaded" action={<button type="button" className="secondaryButton" onClick={() => void loadData()}>Retry</button>}>
+          {error}
+        </Notice>
       </div>
     );
   }
@@ -315,24 +311,19 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
     <div className={RECURRING_PAGE_CLASS}>
       <header className="header">
         <div>
-          <p className="header-subtitle">Schedules · {recurring.length} {recurring.length === 1 ? "retainer" : "retainers"}</p>
           <h1 className="header-title">Recurring</h1>
           <p className="header-lede">Draft invoices created on a schedule, ready for your review.</p>
-          <p className="text-muted text-sm">Dates use UTC. Overdue schedules catch up one occurrence per daily run.</p>
         </div>
         {onCreate && (
           <div className="header-actions">
             <button className="primaryButton" onClick={onCreate}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              New recurring
+              <Plus aria-hidden="true" size={16} />
+              New recurring invoice
             </button>
           </div>
         )}
       </header>
-      {error && <p role="alert" style={{ color: "var(--text-error)" }}>Could not refresh schedules: {error}</p>}
+      {error && <Notice tone="error" title="Schedules could not be refreshed">{error}</Notice>}
 
       {recurring.length === 0 ? (
         <div className="card" style={{ padding: 0 }}>
@@ -340,7 +331,7 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
             icon="clock"
             title="Nothing repeats yet"
             body='Set up a schedule and Scaly will prepare a draft for each occurrence.'
-            action={onCreate && <button className="primaryButton" onClick={onCreate}>New recurring</button>}
+            action={onCreate && <button className="primaryButton" onClick={onCreate}>New recurring invoice</button>}
           />
         </div>
       ) : (
@@ -351,10 +342,10 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
                 <tr>
                   <th>Customer</th>
                   <th>Amount</th>
-                  <th>Interval</th>
-                  <th>Next run</th>
+                  <th>Repeats</th>
+                  <th>Next invoice</th>
                   <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -363,17 +354,16 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
                     key={item._id}
                     className="recurring-row"
                     onClick={() => openSchedule(item._id)}
-                    style={{ borderBottom: '1px solid var(--border-color)' }}
                   >
                     <td>
                       <div style={{ fontWeight: 500 }}>{getCustomerName(item.customerId)}</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{item.lineItems.length} items</div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{item.lineItems.length} {item.lineItems.length === 1 ? "item" : "items"}</div>
                     </td>
                     <td className="td-num" style={{ fontWeight: 500 }}>
                       {formatRecurringAmount(item)}
                     </td>
                     <td>{INTERVAL_LABELS[item.interval] ?? item.interval}</td>
-                    <td><span className="mono">{item.nextRunDate}</span></td>
+                    <td className="td-num">{item.status === "cancelled" ? "—" : formatDate(item.nextRunDate)}</td>
                     <td>
                       <RecurringScheduleStatus status={item.status} lastError={item.lastError} />
                     </td>
@@ -430,6 +420,10 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
         </div>
       )}
 
+      {recurring.length > 0 && (
+        <p className="page-footnote">Schedule dates use UTC. A schedule that falls behind catches up one invoice per daily run.</p>
+      )}
+
       {openItem && (
         <RecurringScheduleModal
           key={openItem._id}
@@ -480,7 +474,7 @@ function RecurringScheduleModal({ item, customers, businesses, editing, generati
       <form className="card modal-card recurring-modal" onClick={e => e.stopPropagation()} onSubmit={submit}>
         <div className="recurring-modal-head">
           <div>
-            <span className="eyebrow">{editing ? "Edit schedule" : "Recurring schedule"}</span>
+            <span className="eyebrow">{editing ? "Editing schedule for" : "Recurring invoice for"}</span>
             <h2 id="recurring-modal-title">{customerName}</h2>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -567,8 +561,8 @@ function RecurringScheduleModal({ item, customers, businesses, editing, generati
             <dl className="recurring-modal-details">
               <div><dt>From</dt><dd>{businessName}</dd></div>
               <div><dt>Repeats</dt><dd>{INTERVAL_LABELS[item.interval] ?? item.interval}</dd></div>
-              <div><dt>Next invoice</dt><dd className="mono">{item.nextRunDate}</dd></div>
-              <div><dt>Last generated</dt><dd className="mono">{item.lastRunDate ?? "Not yet"}</dd></div>
+              <div><dt>Next invoice</dt><dd className="mono">{item.status === "cancelled" ? "Stopped" : formatDate(item.nextRunDate)}</dd></div>
+              <div><dt>Last generated</dt><dd className="mono">{item.lastRunDate ? formatDate(item.lastRunDate) : "Not yet"}</dd></div>
             </dl>
             <table className="table recurring-modal-lines">
               <thead><tr><th>Item</th><th className="td-num">Qty</th><th className="td-num">Price</th><th className="td-num">Amount</th></tr></thead>

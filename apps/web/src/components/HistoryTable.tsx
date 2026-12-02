@@ -17,7 +17,7 @@ function InvoiceCells({ invoice, tab, showParty }: { invoice: any; tab: LedgerTa
       {ledgerCells(tab, invoice, formatCents).map(cell => (
         <td
           key={cell.key}
-          className={cell.numeric ? "td-num" : undefined}
+          className={[cell.numeric ? "td-num" : "", cell.key === "total" ? "td-end" : ""].filter(Boolean).join(" ") || undefined}
           style={{
             fontWeight: cell.strong ? 500 : undefined,
             color: cell.muted ? "var(--text-secondary)" : undefined,
@@ -69,7 +69,7 @@ export function HistoryTable({ tab, invoices, selectedInvoiceId, onSelect, empty
       <thead>
         <tr>
           {tab.columns.map(column => (
-            <th key={column.key}>{column.label}</th>
+            <th key={column.key} className={column.key === "total" ? "td-end" : undefined}>{column.label}</th>
           ))}
         </tr>
       </thead>
@@ -117,7 +117,7 @@ function ClientRows({ group, state, expanded, currency, selectedInvoiceId, onTog
         {clientCells(group, currency, formatCents).map(cell => (
           <td
             key={cell.key}
-            className={[cell.numeric ? "td-num" : "", cell.key === "total" ? "group-total" : ""].filter(Boolean).join(" ") || undefined}
+            className={[cell.numeric ? "td-num" : "", cell.key === "total" ? "group-total td-end" : ""].filter(Boolean).join(" ") || undefined}
             style={{
               fontWeight: cell.strong ? 600 : undefined,
               color: cell.muted ? "var(--text-secondary)" : undefined,
@@ -148,7 +148,7 @@ function ClientRows({ group, state, expanded, currency, selectedInvoiceId, onTog
       {expanded && state.error && (
         <tr className="group-status-row">
           <td colSpan={HISTORY_COLUMNS}>
-            <span style={{ color: "var(--danger, red)" }}>{state.error}</span>{" "}
+            <span style={{ color: "var(--text-error)" }}>{state.error}</span>{" "}
             <button type="button" className="ghostButton" onClick={() => onLoadMore(group)}>Retry</button>
           </td>
         </tr>
@@ -184,7 +184,7 @@ export function ClientGroupTable({ groups, states, expanded, currency, selectedI
       <thead>
         <tr>
           {clientColumns.map(column => (
-            <th key={column.key}>{column.label}</th>
+            <th key={column.key} className={column.key === "total" ? "td-end" : undefined}>{column.label}</th>
           ))}
         </tr>
       </thead>

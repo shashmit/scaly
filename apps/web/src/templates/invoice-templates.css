@@ -1,63 +1,79 @@
 /* apps/web/src/templates/invoice-templates.css */
 
-/* Fixed palette. Templates never read the app theme, so a template looks the
-   same in light mode, dark mode and inside the off-screen PDF capture. */
+/* ---------------------------------------------------------------------------
+   FOUNDATION
+
+   Every template is built from the same parts (parts.tsx) and dressed by a
+   handful of variables plus its own header. Palettes are fixed: a template
+   never reads the app theme, so it looks the same in light mode, dark mode
+   and inside the off-screen PDF capture.
+
+   The PDF is a picture of this markup taken by html2canvas, which paints with
+   canvas. Keep to plain colours (hex / rgba), borders, flex and grid. No
+   blend modes, filters, gradients on text or modern colour functions.
+   --------------------------------------------------------------------------- */
 .invoice-tpl {
-  --tpl-ink: #12173f;
-  --tpl-muted: #61657f;
-  --tpl-faint: #8b8ea3;
-  --tpl-rule: #e3ddd1;
-  --tpl-rule-strong: #b8b0a0;
-  --tpl-paper: #fffdf8;
-  --tpl-cream: #f6e4be;
-  --tpl-terracotta: #d4581c;
-  --tpl-forest: #1b5233;
+  --tpl-ink: #15171c;
+  --tpl-muted: #666b76;
+  --tpl-faint: #9499a3;
+  --tpl-rule: #e5e6ea;
+  --tpl-rule-strong: #15171c;
+  --tpl-paper: #ffffff;
+  --tpl-tint: #f5f5f7;
+  --tpl-accent: #15171c;
   --tpl-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --tpl-serif: 'Fraunces', Georgia, serif;
-  --tpl-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --tpl-display: var(--tpl-sans);
 
   /* Padding is driven by two variables, never set directly on a template, so
      the panel and responsive overrides below win over per-template values
-     regardless of source order. Modern is the one exception and says why. */
-  --tpl-block: 2.5rem;
-  --tpl-inline: 2.5rem;
+     regardless of source order. */
+  --tpl-block: 3.25rem;
+  --tpl-inline: 3.25rem;
 
   color: var(--tpl-ink);
   background: var(--tpl-paper);
   font-family: var(--tpl-sans);
-  font-size: 0.9rem;
-  line-height: 1.5;
+  font-size: 0.84rem;
+  line-height: 1.55;
   padding: var(--tpl-block) var(--tpl-inline);
   width: 100%;
   min-height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
 }
 
-.invoice-tpl p { margin: 0; }
+.invoice-tpl p,
+.invoice-tpl dl,
+.invoice-tpl dd { margin: 0; }
 .invoice-tpl table { width: 100%; border-collapse: collapse; }
 
 /* styles.css styles bare h1-h6, th, td and tr:hover td with the live theme
-   tokens (--text-main, --text-secondary, --border-color, --bg-hover). Those
-   element rules reach inside the template, so in dark mode any cell or heading
-   without its own color rule rendered cream-on-paper. Reset them here so the
-   fixed palette above actually holds. `:where()` keeps specificity at or below
-   (0,1,1), so every per-template rule further down this file still wins. */
-.invoice-tpl :where(h1, h2, h3, h4, h5, h6) { color: inherit; }
-.invoice-tpl :where(th, td) { color: inherit; border-color: var(--tpl-rule); }
+   tokens. Those element rules reach inside the template, so in dark mode any
+   cell or heading without its own colour rendered cream-on-paper. Reset them
+   here so the fixed palette holds. `:where()` keeps specificity low enough
+   that every template rule below still wins. */
+.invoice-tpl :where(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  color: inherit;
+  font-family: var(--tpl-display);
+  font-variation-settings: normal;
+  letter-spacing: normal;
+}
+.invoice-tpl :where(th, td) { color: inherit; border-color: var(--tpl-rule); font-family: inherit; text-transform: none; letter-spacing: normal; background: transparent; }
 .invoice-tpl :where(tr:hover) td { background-color: transparent; }
 
-/* The side panel already sits inside the History workspace; print gutters
-   there were the source of the inflated whitespace. These moved out of
-   styles.css so the whole padding cascade lives in one file. */
-.invoice-page-shell--panel .invoice-tpl { --tpl-block: 1.5rem; --tpl-inline: 1.5rem; }
+/* An open invoice sits in the app's own page padding; a full print gutter
+   there only inflated the whitespace. */
+.invoice-page-shell--panel .invoice-tpl { --tpl-block: 2.5rem; --tpl-inline: 2.5rem; }
 
 @container (max-width: 720px) {
-  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1.25rem; --tpl-inline: 1.25rem; }
+  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1.5rem; --tpl-inline: 1.5rem; }
 }
 @container (max-width: 390px) {
-  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1rem; --tpl-inline: 1rem; font-size: 0.82rem; }
+  .invoice-page-shell--panel .invoice-tpl { --tpl-block: 1rem; --tpl-inline: 1rem; font-size: 0.8rem; }
 }
 
 /* Off-screen PDF stage: absolute, not fixed — html2canvas mis-places fixed
@@ -81,539 +97,379 @@
 .invoice-tpl__row,
 .invoice-tpl__keep { break-inside: avoid; }
 
-/* ---------- Classic ----------
-   Moved here from styles.css, where these rules were scoped to the on-screen
-   `.invoice-preview` wrapper. `apps/web/src/lib/pdf.ts` renders this same
-   template inside `.invoice-tpl-print-stage`, which never carries that
-   wrapper class, so `.invoice-preview`-scoped rules silently dropped out of
-   every downloaded PDF (most visibly the footer: no centering, no
-   margin-top: auto bottom anchor, no hairline). Re-scoped to
-   `.invoice-tpl--classic`, which the template's own root div always carries
-   in every context (preview, viewer, Inbox, PDF stage), so the rule now
-   travels with the template instead of with one particular frame. */
-.invoice-tpl--classic .invoice-preview-top {
+/* ---------------------------------------------------------------------------
+   SHARED PARTS
+   --------------------------------------------------------------------------- */
+.invoice-tpl .tpl-label {
+  margin-bottom: 0.45rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--tpl-muted);
+}
+.invoice-tpl .tpl-name { font-weight: 600; color: var(--tpl-ink); }
+.invoice-tpl .tpl-pre { white-space: pre-line; }
+/* Long unbroken strings (a reference, an email, an IBAN) wrap instead of
+   pushing the page wider than A4. */
+.invoice-tpl .tpl-break { overflow-wrap: anywhere; min-width: 0; }
+.invoice-tpl .tpl-aside { margin-top: 0.35rem; font-size: 0.78rem; color: var(--tpl-muted); }
+.invoice-tpl .tpl-placeholder { color: var(--tpl-faint); font-style: italic; font-weight: 400; }
+
+.invoice-tpl .tpl-parties {
   display: flex;
-  justify-content: space-between;
-  gap: 3rem;
-  margin-bottom: 3rem;
+  flex-wrap: wrap;
+  gap: 1.5rem 3rem;
+  margin-bottom: 2.25rem;
 }
+.invoice-tpl .tpl-party { flex: 1 1 11rem; min-width: 0; }
 
-.invoice-tpl--classic .invoice-preview-date-column {
-  flex-shrink: 0;
-  text-align: right;
-}
+.invoice-tpl .tpl-facts { display: grid; gap: 0.3rem; }
+.invoice-tpl .tpl-facts > div { display: flex; justify-content: space-between; gap: 1.25rem; }
+.invoice-tpl .tpl-facts dt { color: var(--tpl-muted); white-space: nowrap; }
+.invoice-tpl .tpl-facts dd { font-weight: 500; text-align: right; }
 
-.invoice-tpl--classic .invoice-preview-dates {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 0.4rem 1rem;
-  text-align: right;
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-
-.invoice-tpl--classic .invoice-preview-addresses {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 3rem;
-  margin-bottom: 3rem;
-  padding-bottom: 2rem;
-  border-bottom: 1px solid var(--tpl-rule);
-}
-
-.invoice-tpl--classic .invoice-preview-addresses--shipping {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.invoice-tpl--classic .invoice-preview-items {
-  width: 100%;
-  margin-bottom: 2rem;
-  border-collapse: collapse;
-}
-
-.invoice-tpl--classic .invoice-preview-totals {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 2rem;
-}
-
-.invoice-tpl--classic .invoice-preview-notes {
-  margin-top: 4rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--tpl-rule);
-}
-
-.invoice-tpl--classic .preview-footer {
-  margin-top: auto;
-  padding-top: 2rem;
-  text-align: center;
-}
-
-.invoice-tpl--classic .preview-footer::before {
-  content: "";
-  display: block;
-  border-top: 1px solid var(--tpl-rule);
-  margin-bottom: 1.5rem;
-}
-
-/* Panel variants: the side panel already sits inside the History workspace,
-   so print-sized gutters there were the source of the inflated whitespace.
-   Each selector below adds one class over its unscoped counterpart above
-   (.invoice-page-shell--panel + .invoice-tpl--classic + the target class),
-   so it wins on specificity regardless of source order. */
-.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-top {
-  gap: 1.5rem;
-  margin-bottom: 2rem;
-}
-
-.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-addresses {
-  gap: 2rem;
-  margin-bottom: 2rem;
-  padding-bottom: 1.5rem;
-}
-
-.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-items {
-  margin-bottom: 1.25rem;
-}
-
-.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-totals {
-  margin-top: 1.25rem;
-}
-
-.invoice-page-shell--panel .invoice-tpl--classic .invoice-preview-notes {
-  margin-top: 2rem;
-  padding-top: 1.25rem;
-}
-
-/* This one was previously dead: styles.css declared it at (0,2,0) specificity
-   (`.invoice-page-shell--panel .preview-footer`) and a same-specificity,
-   later-declared rule (`.invoice-preview .preview-footer { margin-top: auto }`)
-   always won regardless of container width, so the panel never actually got
-   a compact footer margin. Re-scoping adds a class over the unscoped footer
-   rule above, so this is now live. Deliberately kept: it matches every other
-   panel override in this section (all of them trade the full-page's generous
-   spacing for a compact one), and a bottom-anchored `margin-top: auto` footer
-   is exactly the kind of print-sized gutter the surrounding comments already
-   call out as wrong for the History side panel.
-   Specificity: old .invoice-page-shell--panel .preview-footer = (0,2,0);
-   new .invoice-page-shell--panel .invoice-tpl--classic .preview-footer =
-   (0,3,0), which now legitimately beats the (0,2,0) unscoped footer rule
-   above regardless of order. */
-.invoice-page-shell--panel .invoice-tpl--classic .preview-footer {
-  margin-top: 2rem;
-}
-
-/* Narrow-container collapse. These share selectors with rules declared
-   unconditionally above; @container adds no specificity, so the override
-   only wins here because it is ordered after the base declaration in this
-   file (the reverse of the old styles.css layout, where the container query
-   physically preceded the rule it was meant to override and therefore lost
-   the tie on `gap`/`text-align`/`grid-template-columns` whenever the
-   container query actually matched). */
-@container (max-width: 520px) {
-  .invoice-tpl--classic .invoice-preview-top {
-    flex-direction: column;
-    gap: 1.25rem;
-  }
-
-  .invoice-tpl--classic .invoice-preview-date-column {
-    width: 100%;
-    text-align: left;
-  }
-
-  .invoice-tpl--classic .invoice-preview-dates {
-    grid-template-columns: minmax(0, 1fr) auto;
-    width: 100%;
-    text-align: left;
-  }
-
-  .invoice-tpl--classic .invoice-preview-dates > :nth-child(even) {
-    text-align: right;
-  }
-
-  .invoice-tpl--classic .invoice-preview-addresses--shipping {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
-  }
-}
-
-@container (max-width: 390px) {
-  .invoice-tpl--classic .invoice-preview-items {
-    min-width: 440px;
-  }
-}
-
-/* ---------- Modern ---------- */
-/* The one template that sets `padding` directly. It must stay edge-to-edge in
-   every context, and the panel/responsive rules only set variables, so nothing
-   competes with this declaration except the `.invoice-tpl` base rule, which
-   appears earlier in the file. Children inset themselves by --tpl-inline, so
-   they still narrow with the panel. */
-.invoice-tpl--modern { padding: 0; }
-.invoice-tpl--modern > * { padding-left: var(--tpl-inline); padding-right: var(--tpl-inline); }
-
-.modern-band {
-  background: var(--tpl-ink);
-  color: var(--tpl-cream);
-  padding-top: 2.25rem;
-  padding-bottom: 2.25rem;
-  display: flex;
-  justify-content: space-between;
-  gap: 2rem;
-}
-.modern-band__name { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.35rem; }
-.modern-band__line { font-size: 0.82rem; opacity: 0.85; white-space: pre-line; }
-.modern-band__meta { text-align: right; flex-shrink: 0; }
-.modern-band__label { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
-.modern-band__number { font-size: 1.6rem; font-weight: 700; font-family: var(--tpl-mono); margin: 0.1rem 0 0.75rem; }
-.modern-band__dates { display: grid; grid-template-columns: auto auto; gap: 0.25rem 1rem; font-size: 0.82rem; margin: 0; }
-.modern-band__dates dt { opacity: 0.7; text-align: left; }
-.modern-band__dates dd { margin: 0; font-weight: 500; }
-
-.modern-parties { display: grid; grid-template-columns: 1fr; gap: 2rem; padding-top: 2.25rem; padding-bottom: 2rem; }
-.modern-parties--two { grid-template-columns: 1fr 1fr; }
-.modern-parties__wide { grid-column: 1 / -1; }
-.modern-label { font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tpl-muted); margin-bottom: 0.5rem; }
-.modern-strong { font-weight: 600; color: var(--tpl-ink); }
-.modern-pre { white-space: pre-line; }
-.modern-note { font-size: 0.8rem; color: var(--tpl-muted); margin-top: 0.4rem; }
-.modern-placeholder { color: var(--tpl-faint); font-style: italic; }
-
-.modern-table th {
-  background: var(--tpl-ink);
-  color: var(--tpl-cream);
-  font-size: 0.7rem;
+.invoice-tpl .tpl-table th {
+  padding: 0 0 0.6rem;
+  border-bottom: 1.5px solid var(--tpl-rule-strong);
+  font-size: 0.66rem;
+  font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   text-align: left;
-  padding: 0.7rem 0.75rem;
+  color: var(--tpl-muted);
+  white-space: nowrap;
 }
-.modern-table td { padding: 0.9rem 0.75rem; border-bottom: 1px solid var(--tpl-rule); vertical-align: top; }
-.modern-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.modern-table th:nth-child(2) { width: 10%; }
-.modern-table th:nth-child(3), .modern-table th:nth-child(4) { width: 20%; }
+.invoice-tpl .tpl-table td {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--tpl-rule);
+  font-size: inherit;
+  vertical-align: top;
+}
+.invoice-tpl .tpl-table .num { text-align: right; white-space: nowrap; padding-left: 1.25rem; font-variant-numeric: tabular-nums; }
+.invoice-tpl .tpl-table .tpl-amount { font-weight: 500; }
+.invoice-tpl .tpl-table .tpl-index { width: 2rem; color: var(--tpl-faint); font-variant-numeric: tabular-nums; }
 
-.modern-totals { display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; padding-top: 1.5rem; }
-.modern-totals__row { display: flex; justify-content: space-between; width: 280px; color: var(--tpl-muted); }
-.modern-totals__row span:last-child { color: var(--tpl-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-.modern-totals__total {
-  display: flex; justify-content: space-between; width: 280px;
-  margin-top: 0.5rem; padding: 0.85rem 0.9rem;
-  background: var(--tpl-ink); color: var(--tpl-cream);
-  font-weight: 700; font-size: 1.05rem;
+/* Notes on the left, the sum on the right. With no note the sum keeps its
+   place at the right edge. */
+.invoice-tpl .tpl-close {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1.75rem 3rem;
+  margin-top: 1.75rem;
+}
+.invoice-tpl .tpl-notes { flex: 1 1 14rem; max-width: 24rem; color: var(--tpl-muted); font-size: 0.8rem; }
+.invoice-tpl .tpl-notes .tpl-pre { color: var(--tpl-ink); }
+.invoice-tpl .tpl-totals { flex: 0 1 17rem; margin-left: auto; min-width: 13rem; }
+.invoice-tpl .tpl-totals__row,
+.invoice-tpl .tpl-totals__total { display: flex; justify-content: space-between; gap: 1.5rem; font-variant-numeric: tabular-nums; }
+.invoice-tpl .tpl-totals__row { padding: 0.3rem 0; color: var(--tpl-muted); }
+.invoice-tpl .tpl-totals__row span:last-child { color: var(--tpl-ink); }
+.invoice-tpl .tpl-totals__total {
+  margin-top: 0.6rem;
+  padding-top: 0.8rem;
+  border-top: 1.5px solid var(--tpl-rule-strong);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
-.modern-notes { padding-top: 2.5rem; }
-.modern-footer {
+.invoice-tpl .tpl-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2rem;
   margin-top: auto;
-  padding-top: 2rem; padding-bottom: 2rem;
-  font-size: 0.75rem; color: var(--tpl-faint); text-align: center;
+  padding-top: 1rem;
+  border-top: 1px solid var(--tpl-rule);
+  font-size: 0.74rem;
+  color: var(--tpl-muted);
+}
+.invoice-tpl .tpl-footer span:last-child { flex: none; max-width: 40%; text-align: right; }
+/* Space above the footer rule, so it never touches the closing block. */
+.invoice-tpl .tpl-footer::before { content: none; }
+.invoice-tpl > .tpl-close,
+.invoice-tpl > .tpl-notes,
+.invoice-tpl > .bold-due,
+.invoice-tpl > .ledger-close { margin-bottom: 2.5rem; }
+
+/* ---------------------------------------------------------------------------
+   CLASSIC
+   --------------------------------------------------------------------------- */
+.invoice-tpl--classic .classic-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2rem;
+  margin-bottom: 2.25rem;
+}
+.invoice-tpl--classic .classic-sender { color: var(--tpl-muted); font-size: 0.8rem; }
+.invoice-tpl--classic .classic-sender .tpl-name { margin-bottom: 0.3rem; font-size: 1.2rem; letter-spacing: -0.015em; line-height: 1.25; }
+.invoice-tpl--classic .classic-title { flex: none; max-width: 50%; text-align: right; }
+.invoice-tpl--classic .classic-title h1 { font-size: 1.9rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+.invoice-tpl--classic .classic-title p { margin-top: 0.3rem; color: var(--tpl-muted); font-size: 0.9rem; }
+
+/* How much, by when: the strip a payer reads first. */
+.invoice-tpl--classic .classic-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem 2rem;
+  margin-bottom: 2.25rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: 8px;
+  background: var(--tpl-tint);
+}
+.invoice-tpl--classic .classic-strip .tpl-facts { display: flex; flex-wrap: wrap; gap: 0.75rem 2.5rem; }
+.invoice-tpl--classic .classic-strip .tpl-facts > div { display: block; }
+.invoice-tpl--classic .classic-strip .tpl-facts dt { margin-bottom: 0.15rem; font-size: 0.66rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.invoice-tpl--classic .classic-strip .tpl-facts dd { text-align: left; font-size: 0.92rem; }
+.invoice-tpl--classic .classic-strip__due { margin-left: auto; text-align: right; }
+.invoice-tpl--classic .classic-strip__due span { display: block; margin-bottom: 0.1rem; font-size: 0.66rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tpl-muted); }
+.invoice-tpl--classic .classic-strip__due strong { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.1; white-space: nowrap; }
+
+/* ---------------------------------------------------------------------------
+   MODERN
+   --------------------------------------------------------------------------- */
+.invoice-tpl--modern {
+  --tpl-ink: #12173f;
+  --tpl-muted: #5d6280;
+  --tpl-faint: #8f93ab;
+  --tpl-rule: #e3e5f0;
+  --tpl-rule-strong: #12173f;
+  --tpl-tint: #eef0fa;
+  --tpl-accent: #1a2fb8;
+}
+/* The band bleeds to the paper's edge: it cancels the page padding on three
+   sides and puts the same padding back inside itself. */
+.invoice-tpl--modern .modern-band {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 2rem;
+  margin: calc(var(--tpl-block) * -1) calc(var(--tpl-inline) * -1) 2.25rem;
+  padding: var(--tpl-block) var(--tpl-inline) 2rem;
+  background: #12173f;
+  color: #ffffff;
+}
+.invoice-tpl--modern .modern-band__kicker { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: #aab3ee; }
+.invoice-tpl--modern .modern-band h1 { margin-top: 0.3rem; font-size: 2rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; }
+.invoice-tpl--modern .modern-band__from { margin-top: 0.5rem; color: #c9cdea; }
+.invoice-tpl--modern .modern-band__due { flex: none; text-align: right; }
+.invoice-tpl--modern .modern-band__due span { display: block; font-size: 0.74rem; color: #c9cdea; }
+.invoice-tpl--modern .modern-band__due strong { display: block; margin: 0.1rem 0; font-size: 1.9rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; white-space: nowrap; }
+
+.invoice-tpl--modern .modern-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1.5rem 2.25rem; margin-bottom: 2.25rem; }
+.invoice-tpl--modern .tpl-label { color: var(--tpl-accent); }
+
+.invoice-tpl--modern .tpl-table th { padding: 0.6rem 0.75rem; border-bottom: 0; background: var(--tpl-tint); color: var(--tpl-ink); }
+.invoice-tpl--modern .tpl-table td { padding-left: 0.75rem; padding-right: 0.75rem; }
+.invoice-tpl--modern .tpl-table .num { padding-left: 1.25rem; }
+.invoice-tpl--modern .tpl-totals { padding-right: 0; }
+.invoice-tpl--modern .tpl-totals__row { padding-left: 0.9rem; padding-right: 0.9rem; }
+.invoice-tpl--modern .tpl-totals__total {
+  padding: 0.8rem 0.9rem;
+  border-top: 0;
+  border-radius: 6px;
+  background: #12173f;
+  color: #ffffff;
 }
 
-/* ---------- Minimal ---------- */
-.invoice-tpl--minimal { --tpl-block: 3.5rem; --tpl-inline: 3rem; font-size: 0.85rem; }
-
-.minimal-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 3.5rem; }
-.minimal-number { font-family: var(--tpl-mono); font-size: 0.95rem; letter-spacing: 0.08em; color: var(--tpl-muted); }
-.minimal-dates { text-align: right; font-family: var(--tpl-mono); font-size: 0.78rem; }
-.minimal-dates span { color: var(--tpl-faint); margin-right: 0.75rem; }
-
-.minimal-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; margin-bottom: 3.5rem; }
-.minimal-parties--three { grid-template-columns: 1fr 1fr 1fr; }
-.minimal-label { font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tpl-faint); margin-bottom: 0.6rem; }
-.minimal-strong { font-weight: 600; }
-.minimal-pre { white-space: pre-line; }
-.minimal-note { font-size: 0.78rem; color: var(--tpl-muted); margin-top: 0.4rem; }
-.minimal-placeholder { color: var(--tpl-faint); font-style: italic; }
-
-.minimal-table th {
-  font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tpl-faint);
-  font-weight: 500; text-align: left; padding: 0 0 0.75rem;
+/* ---------------------------------------------------------------------------
+   MINIMAL
+   --------------------------------------------------------------------------- */
+.invoice-tpl--minimal {
+  --tpl-ink: #1b1b1b;
+  --tpl-muted: #8a8a8a;
+  --tpl-faint: #b3b3b3;
+  --tpl-rule: #ededed;
+  --tpl-rule-strong: #dcdcdc;
+  --tpl-block: 3.75rem;
+  --tpl-inline: 3.75rem;
 }
-.minimal-table td { padding: 0.8rem 0; vertical-align: top; }
-.minimal-table .num { text-align: right; font-family: var(--tpl-mono); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
-.minimal-table th:nth-child(2) { width: 10%; }
-.minimal-table th:nth-child(3), .minimal-table th:nth-child(4) { width: 20%; }
+.invoice-tpl--minimal .minimal-head { display: flex; justify-content: space-between; gap: 2rem; margin-bottom: 3.25rem; font-size: 0.8rem; color: var(--tpl-muted); }
+.invoice-tpl--minimal .minimal-head span:first-child { color: var(--tpl-ink); font-weight: 500; }
+.invoice-tpl--minimal .minimal-hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1.5rem 3rem; margin-bottom: 3.25rem; }
+.invoice-tpl--minimal .minimal-hero__amount { font-size: 3.1rem; font-weight: 300; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+.invoice-tpl--minimal .minimal-hero .tpl-facts { min-width: 12rem; }
+.invoice-tpl--minimal .tpl-label { font-weight: 500; letter-spacing: 0.1em; }
+.invoice-tpl--minimal .tpl-name { font-weight: 500; }
+.invoice-tpl--minimal .minimal-parties { margin-bottom: 3rem; font-size: 0.8rem; }
+.invoice-tpl--minimal .tpl-table th { border-bottom-width: 1px; font-weight: 500; letter-spacing: 0.1em; }
+.invoice-tpl--minimal .tpl-table td { padding: 0.9rem 0; }
+.invoice-tpl--minimal .tpl-table .tpl-amount { font-weight: 400; }
+.invoice-tpl--minimal .tpl-totals__total { border-top-width: 1px; font-size: 1rem; font-weight: 500; }
+.invoice-tpl--minimal .tpl-footer { border-top: 0; }
 
-.minimal-totals { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--tpl-rule-strong); }
-.minimal-totals__small p { font-family: var(--tpl-mono); font-size: 0.78rem; color: var(--tpl-muted); margin-bottom: 0.3rem; }
-.minimal-totals__small span { display: inline-block; width: 6rem; color: var(--tpl-faint); }
-.minimal-totals__big { text-align: right; }
-.minimal-total { font-size: 2.4rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+/* ---------------------------------------------------------------------------
+   BOLD
+   --------------------------------------------------------------------------- */
+.invoice-tpl--bold {
+  --tpl-ink: #111111;
+  --tpl-muted: #5f5f5f;
+  --tpl-faint: #9a9a9a;
+  --tpl-rule: #e4e4e4;
+  --tpl-rule-strong: #111111;
+  --tpl-accent: #d4581c;
+}
+.invoice-tpl--bold .bold-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 2rem;
+  margin-bottom: 2.25rem;
+  padding-bottom: 1.1rem;
+  border-bottom: 5px solid var(--tpl-ink);
+}
+.invoice-tpl--bold .bold-head h1 { font-size: 4.4rem; font-weight: 800; letter-spacing: -0.06em; line-height: 0.86; text-transform: uppercase; }
+.invoice-tpl--bold .bold-head__meta { flex: none; max-width: 45%; text-align: right; color: var(--tpl-muted); }
+.invoice-tpl--bold .bold-head__number { font-size: 1.15rem; font-weight: 700; letter-spacing: -0.01em; color: var(--tpl-accent); }
+.invoice-tpl--bold .tpl-label { color: var(--tpl-accent); font-weight: 700; }
+.invoice-tpl--bold .tpl-name { font-weight: 700; }
+.invoice-tpl--bold .tpl-table th { border-bottom-width: 2px; color: var(--tpl-ink); font-weight: 700; }
+.invoice-tpl--bold .tpl-table td:nth-child(1) { font-weight: 600; }
+.invoice-tpl--bold .tpl-table .tpl-amount { font-weight: 700; }
 
-.minimal-notes { margin-top: 3.5rem; color: var(--tpl-muted); }
+.invoice-tpl--bold .bold-due { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: stretch; gap: 1rem 2rem; margin-top: 1.75rem; }
+.invoice-tpl--bold .bold-due__sum { display: grid; align-content: center; gap: 0.3rem; min-width: 12rem; color: var(--tpl-muted); }
+.invoice-tpl--bold .bold-due__sum div { display: flex; justify-content: space-between; gap: 1.5rem; }
+.invoice-tpl--bold .bold-due__sum span:last-child { color: var(--tpl-ink); font-weight: 600; }
+.invoice-tpl--bold .bold-due__block { min-width: 15rem; padding: 1rem 1.25rem; background: var(--tpl-accent); color: #ffffff; text-align: right; }
+.invoice-tpl--bold .bold-due__block span { display: block; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.invoice-tpl--bold .bold-due__block strong { display: block; margin-top: 0.15rem; font-size: 2.1rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1.1; white-space: nowrap; }
+.invoice-tpl--bold .tpl-notes { flex: none; max-width: 30rem; }
+.invoice-tpl--bold .tpl-footer { border-top: 2px solid var(--tpl-ink); color: var(--tpl-ink); font-weight: 600; }
 
-/* ---------- Bold ---------- */
-.invoice-tpl--bold { --tpl-block: 2.75rem; --tpl-inline: 2.5rem; }
-
-.bold-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 4px solid var(--tpl-ink); padding-bottom: 0.75rem; margin-bottom: 2rem; }
-.bold-wordmark { font-size: 4rem; font-weight: 800; letter-spacing: -0.05em; line-height: 0.9; text-transform: uppercase; }
-.bold-number { font-family: var(--tpl-mono); font-size: 1.25rem; font-weight: 700; color: var(--tpl-terracotta); }
-
-.bold-meta { display: flex; justify-content: space-between; gap: 2rem; margin-bottom: 2.5rem; }
-.bold-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; flex: 1; }
-.bold-parties--three { grid-template-columns: 1fr 1fr 1fr; }
-.bold-dates { text-align: right; flex-shrink: 0; font-weight: 600; }
-.bold-dates p { margin-bottom: 0.5rem; }
-.bold-dates .bold-label { display: block; margin-bottom: 0.1rem; }
-.bold-label { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700; color: var(--tpl-terracotta); margin-bottom: 0.5rem; }
-.bold-strong { font-weight: 700; }
-.bold-pre { white-space: pre-line; }
-.bold-note { font-size: 0.8rem; color: var(--tpl-muted); margin-top: 0.4rem; }
-.bold-placeholder { color: var(--tpl-faint); font-style: italic; font-weight: 400; }
-
-.bold-table th { color: var(--tpl-muted); font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 800; text-align: left; padding: 0 0 0.6rem; border-bottom: 2px solid var(--tpl-ink); }
-.bold-table td { padding: 0.9rem 0; border-bottom: 1px solid var(--tpl-rule); vertical-align: top; }
-.bold-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.bold-table th:nth-child(2) { width: 10%; }
-.bold-table th:nth-child(3), .bold-table th:nth-child(4) { width: 20%; }
-
-.bold-totals { display: flex; justify-content: flex-end; align-items: stretch; gap: 2rem; margin-top: 1.5rem; }
-.bold-totals__rows { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.4rem; min-width: 200px; }
-.bold-totals__rows p { display: flex; justify-content: space-between; color: var(--tpl-muted); }
-.bold-totals__rows span:last-child { color: var(--tpl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.bold-total { background: var(--tpl-terracotta); color: #fffdf8; padding: 1rem 1.25rem; min-width: 220px; text-align: right; }
-.bold-total__label { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700; opacity: 0.85; }
-.bold-total__amount { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-
-.bold-notes { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--tpl-rule); }
-
-/* ---------- Ledger ---------- */
-.invoice-tpl--ledger { --tpl-block: 2rem; --tpl-inline: 2rem; font-size: 0.78rem; line-height: 1.4; }
-
-.ledger-header { border: 1px solid var(--tpl-ink); margin-bottom: 1.25rem; }
-.ledger-cell { border: 1px solid var(--tpl-ink); padding: 0.75rem 0.9rem; vertical-align: top; width: 50%; }
-.ledger-cell--meta { text-align: right; }
-.ledger-title { font-size: 1.2rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 0.5rem; }
-.ledger-cell--meta .ledger-meta { width: auto; margin-left: auto; font-family: var(--tpl-mono); font-size: 0.75rem; }
-.ledger-meta th { text-align: right; color: var(--tpl-muted); font-weight: 500; padding: 0.1rem 0.75rem 0.1rem 0; }
-.ledger-meta td { text-align: right; padding: 0.1rem 0; }
-.ledger-label { font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tpl-muted); margin-bottom: 0.35rem; }
-.ledger-strong { font-weight: 700; }
-.ledger-pre { white-space: pre-line; }
-.ledger-note { font-size: 0.72rem; color: var(--tpl-muted); margin-top: 0.3rem; }
-.ledger-muted { color: var(--tpl-muted); }
-.ledger-placeholder { color: var(--tpl-faint); font-style: italic; }
-
-.ledger-items th, .ledger-items td { border: 1px solid var(--tpl-ink); padding: 0.4rem 0.6rem; vertical-align: top; }
-.ledger-items th { color: var(--tpl-muted); background: var(--tpl-cream); font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; text-align: left; font-weight: 700; }
-.ledger-items .num { text-align: right; font-family: var(--tpl-mono); font-variant-numeric: tabular-nums; }
-.ledger-items th:nth-child(1) { width: 6%; }
-.ledger-items th:nth-child(3) { width: 10%; }
-.ledger-items th:nth-child(4), .ledger-items th:nth-child(5) { width: 18%; }
-.ledger-items tbody tr:nth-child(even) td { background: #f7f3ea; }
-.ledger-foot-label { text-align: right; color: var(--tpl-muted); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; }
-.ledger-total td { font-weight: 700; background: var(--tpl-cream); }
-.ledger-total .ledger-foot-label { color: var(--tpl-ink); }
-
-.ledger-notes { margin-top: 1.25rem; border: 1px solid var(--tpl-ink); padding: 0.75rem 0.9rem; }
-
-/* ---------- Editorial ---------- */
-.invoice-tpl--editorial { background: #fbf6ea; --tpl-block: 3rem; --tpl-inline: 3rem; font-size: 0.88rem; }
-
-.editorial-head { text-align: center; margin-bottom: 1.25rem; }
-.editorial-name { font-family: var(--tpl-serif); font-weight: 500; font-size: 2.1rem; letter-spacing: -0.01em; line-height: 1.1; margin: 0 0 0.5rem; }
-.editorial-contact { font-size: 0.78rem; color: var(--tpl-muted); letter-spacing: 0.02em; }
-
-.editorial-rule { border-top: 1px solid var(--tpl-ink); border-bottom: 1px solid var(--tpl-ink); height: 3px; margin: 0 0 1.5rem; }
-.editorial-rule--tight { margin: 0.6rem 0; width: 280px; margin-left: auto; }
-
-.editorial-meta { display: flex; justify-content: center; gap: 2.5rem; margin-bottom: 2.75rem; font-family: var(--tpl-serif); font-size: 0.95rem; }
-.editorial-label { font-family: var(--tpl-sans); font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tpl-muted); margin-right: 0.6rem; display: inline-block; margin-bottom: 0.4rem; }
-
-.editorial-parties { display: grid; grid-template-columns: 1fr; gap: 2rem; margin-bottom: 2.75rem; }
-.editorial-parties--two { grid-template-columns: 1fr 1fr; }
-.editorial-parties .editorial-label { display: block; }
-.editorial-strong { font-family: var(--tpl-serif); font-size: 1.05rem; font-weight: 500; }
-.editorial-pre { white-space: pre-line; }
-.editorial-note { font-style: italic; color: var(--tpl-muted); font-size: 0.82rem; margin-top: 0.4rem; }
-.editorial-placeholder { color: var(--tpl-faint); font-style: italic; }
-
-.editorial-table th { font-family: var(--tpl-sans); font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tpl-muted); font-weight: 500; text-align: left; padding: 0 0 0.6rem; border-bottom: 1px solid var(--tpl-ink); }
-.editorial-table td { padding: 0.85rem 0; border-bottom: 1px dotted var(--tpl-rule-strong); vertical-align: top; }
-.editorial-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.editorial-table th:nth-child(2) { width: 10%; }
-.editorial-table th:nth-child(3), .editorial-table th:nth-child(4) { width: 20%; }
-
-.editorial-totals { margin-top: 1.5rem; margin-left: auto; width: 280px; }
-.editorial-totals p { display: flex; justify-content: space-between; color: var(--tpl-muted); margin-bottom: 0.4rem; }
-.editorial-totals p span:last-child { color: var(--tpl-ink); font-variant-numeric: tabular-nums; }
-.editorial-total { font-family: var(--tpl-serif); font-size: 1.3rem; }
-.editorial-total span { color: var(--tpl-ink) !important; }
-
-.editorial-notes { margin-top: 3rem; text-align: center; font-style: italic; color: var(--tpl-muted); max-width: 32rem; margin-left: auto; margin-right: auto; }
-.editorial-footer { margin-top: auto; padding-top: 2.5rem; text-align: center; font-family: var(--tpl-serif); font-style: italic; color: var(--tpl-faint); font-size: 0.9rem; }
-
-/* ---------- Kami ----------
-   Adapted from the Kami print language: warm parchment, one ink-blue accent,
-   warm neutrals, and a single serif family carrying the full hierarchy. */
-.invoice-tpl--kami {
-  --kami-parchment: #f5f4ed;
-  --kami-ivory: #faf9f5;
-  --kami-ink: #141413;
-  --kami-dark-warm: #3d3d3a;
-  --kami-olive: #504e49;
-  --kami-stone: #6b6a64;
-  --kami-blue: #1b365d;
-  --kami-border: #e8e6dc;
-  --kami-border-soft: #e5e3d8;
-  --kami-serif: Charter, Georgia, Palatino, "Times New Roman", serif;
-  --tpl-block: 2.75rem;
-  --tpl-inline: 3rem;
-
-  background: var(--kami-parchment);
-  color: var(--kami-ink);
-  font-family: var(--kami-serif);
-  font-size: 0.88rem;
+/* ---------------------------------------------------------------------------
+   LEDGER
+   --------------------------------------------------------------------------- */
+.invoice-tpl--ledger {
+  --tpl-ink: #1c2026;
+  --tpl-muted: #5c6470;
+  --tpl-faint: #9aa1ab;
+  --tpl-rule: #c9ced6;
+  --tpl-rule-strong: #1c2026;
+  --tpl-tint: #f4efe2;
+  --tpl-block: 2.5rem;
+  --tpl-inline: 2.5rem;
+  font-size: 0.78rem;
   line-height: 1.45;
 }
+.invoice-tpl--ledger .ledger-head,
+.invoice-tpl--ledger .ledger-parties { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); border: 1px solid var(--tpl-rule-strong); }
+.invoice-tpl--ledger .ledger-parties { border-top: 0; margin-bottom: 1rem; }
+.invoice-tpl--ledger .ledger-cell { padding: 0.75rem 0.9rem; min-width: 0; }
+.invoice-tpl--ledger .ledger-head > .ledger-cell + .ledger-cell,
+.invoice-tpl--ledger .ledger-parties > .ledger-cell + .ledger-cell { border-left: 1px solid var(--tpl-rule-strong); }
+.invoice-tpl--ledger .ledger-head__title h1 { margin-bottom: 0.6rem; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.invoice-tpl--ledger .tpl-facts { gap: 0; }
+.invoice-tpl--ledger .tpl-facts > div { padding: 0.2rem 0; border-top: 1px solid var(--tpl-rule); }
+.invoice-tpl--ledger .ledger-due__figure { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
 
-.kami-breakable {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
+.invoice-tpl--ledger .tpl-table { border: 1px solid var(--tpl-rule-strong); }
+.invoice-tpl--ledger .tpl-table th { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--tpl-rule-strong); background: var(--tpl-tint); color: var(--tpl-ink); }
+.invoice-tpl--ledger .tpl-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--tpl-rule); }
+.invoice-tpl--ledger .tpl-table th + th,
+.invoice-tpl--ledger .tpl-table td + td { border-left: 1px solid var(--tpl-rule); }
+.invoice-tpl--ledger .tpl-table tbody tr:nth-child(even) td { background: #faf8f2; }
+.invoice-tpl--ledger .tpl-table tbody tr:last-child td { border-bottom: 0; }
+.invoice-tpl--ledger .tpl-table .num { padding-left: 0.6rem; }
+.invoice-tpl--ledger .tpl-table .tpl-index { width: 1.6rem; text-align: right; }
 
-.kami-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 2rem;
-  border-left: 3px solid var(--kami-blue);
-  border-radius: 2px;
-  padding-left: 0.75rem;
-  margin-bottom: 1.5rem;
-}
-.kami-title-block { min-width: 0; }
-.kami-eyebrow {
-  color: var(--kami-blue);
-  font-size: 0.7rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  margin-bottom: 0.3rem !important;
-}
-.kami-title {
-  font-family: var(--kami-serif);
-  font-size: 3rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.08;
-  margin: 0 0 0.35rem;
-}
-.kami-subtitle { color: var(--kami-olive); font-size: 1rem; line-height: 1.4; }
-.kami-meta {
-  color: var(--kami-stone);
-  flex: 0 1 42%;
-  max-width: 42%;
-  font-variant-numeric: lining-nums tabular-nums;
-  line-height: 1.6;
-  text-align: right;
-}
-.kami-meta__number { color: var(--kami-dark-warm); }
+.invoice-tpl--ledger .ledger-close { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-top: 1rem; }
+.invoice-tpl--ledger .ledger-close .tpl-notes { flex: 1 1 14rem; max-width: none; border: 1px solid var(--tpl-rule); font-size: inherit; }
+.invoice-tpl--ledger .tpl-totals { flex: 0 1 17rem; border: 1px solid var(--tpl-rule-strong); }
+.invoice-tpl--ledger .tpl-totals__row { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--tpl-rule); }
+.invoice-tpl--ledger .tpl-totals__total { margin-top: 0; padding: 0.5rem 0.6rem; border-top: 0; background: var(--tpl-tint); font-size: 0.95rem; font-weight: 700; }
 
-.kami-parties {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2.25rem;
-  margin-bottom: 2.2rem;
+/* ---------------------------------------------------------------------------
+   EDITORIAL
+   --------------------------------------------------------------------------- */
+.invoice-tpl--editorial {
+  --tpl-ink: #2a241c;
+  --tpl-muted: #7b705f;
+  --tpl-faint: #a79c8a;
+  --tpl-rule: #ddd4c2;
+  --tpl-rule-strong: #2a241c;
+  --tpl-paper: #faf6ec;
+  --tpl-display: var(--tpl-serif);
 }
-.kami-parties--shipping { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
-.kami-section-title {
-  font-family: var(--kami-serif);
-  font-size: 1.45rem;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
-  margin: 0 0 0.75rem;
-}
-.kami-section-title__sub {
-  color: var(--kami-stone);
-  font-size: 0.72rem;
-  font-weight: 400;
-  letter-spacing: 0;
-  margin-left: 0.65rem;
-}
-.kami-party-name { color: var(--kami-blue); font-size: 0.98rem; font-weight: 500; }
-.kami-pre { white-space: pre-line; }
-.kami-party-note { color: var(--kami-olive); font-size: 0.78rem; margin-top: 0.4rem !important; }
-.kami-placeholder { color: var(--kami-stone); }
+.invoice-tpl--editorial .editorial-head { padding-bottom: 1.4rem; border-bottom: 3px double var(--tpl-rule-strong); text-align: center; }
+.invoice-tpl--editorial .editorial-head h1 { font-size: 2.1rem; font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; }
+.invoice-tpl--editorial .editorial-head__contact { margin-top: 0.5rem; font-size: 0.76rem; color: var(--tpl-muted); }
+.invoice-tpl--editorial .editorial-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem 2.25rem; margin: 1.1rem 0 2.5rem; }
+.invoice-tpl--editorial .editorial-meta > div { display: flex; align-items: baseline; gap: 0.5rem; }
+.invoice-tpl--editorial .editorial-meta dt { font-size: 0.66rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tpl-muted); }
+.invoice-tpl--editorial .editorial-meta dd { font-family: var(--tpl-serif); font-size: 0.98rem; }
+.invoice-tpl--editorial .tpl-name { font-family: var(--tpl-serif); font-size: 1.05rem; font-weight: 500; }
+.invoice-tpl--editorial .tpl-table th { border-bottom-width: 1px; }
+.invoice-tpl--editorial .tpl-notes .tpl-pre { font-family: var(--tpl-serif); font-style: italic; font-size: 0.92rem; }
+.invoice-tpl--editorial .tpl-totals__total { border-top: 3px double var(--tpl-rule-strong); font-family: var(--tpl-serif); font-size: 1.35rem; font-weight: 500; }
+.invoice-tpl--editorial .tpl-footer { justify-content: center; gap: 0.75rem; border-top: 0; font-family: var(--tpl-serif); font-style: italic; font-size: 0.85rem; text-align: center; }
+.invoice-tpl--editorial .tpl-footer span:last-child { display: none; }
 
-.kami-services { margin-bottom: 1.7rem; }
-.kami-table {
-  table-layout: fixed;
-  font-variant-numeric: lining-nums tabular-nums;
+/* ---------------------------------------------------------------------------
+   KAMI
+   --------------------------------------------------------------------------- */
+.invoice-tpl--kami {
+  --tpl-ink: #1c1a17;
+  --tpl-muted: #6f6a5f;
+  --tpl-faint: #a09a8c;
+  --tpl-rule: #dcd7c8;
+  --tpl-rule-strong: #1f3a68;
+  --tpl-paper: #f5f2e9;
+  --tpl-tint: #ece8db;
+  --tpl-accent: #1f3a68;
+  --tpl-display: var(--tpl-serif);
 }
-.kami-table th {
-  color: var(--kami-dark-warm);
-  font-family: var(--kami-serif);
-  font-size: 0.74rem;
-  font-weight: 500;
-  padding: 0.55rem 0.65rem;
-  text-align: left;
-  border-bottom: 1px solid var(--kami-border);
-}
-.kami-table td {
-  padding: 0.55rem 0.65rem;
-  vertical-align: top;
-  border-bottom: 1px solid var(--kami-border-soft);
-}
-.kami-table tbody tr:nth-child(even) td { background: var(--kami-ivory); }
-.kami-table .num { text-align: right; white-space: nowrap; }
-.kami-table th:nth-child(2) { width: 10%; }
-.kami-table th:nth-child(3), .kami-table th:nth-child(4) { width: 20%; }
+.invoice-tpl--kami .kami-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 1.5rem 3rem; margin-bottom: 2.5rem; }
+.invoice-tpl--kami .kami-title { padding-left: 1rem; border-left: 3px solid var(--tpl-accent); }
+.invoice-tpl--kami .kami-title h1 { font-size: 2.7rem; font-weight: 400; letter-spacing: -0.025em; line-height: 1; }
+.invoice-tpl--kami .kami-title p { margin-top: 0.45rem; font-family: var(--tpl-serif); font-size: 1rem; color: var(--tpl-muted); }
+.invoice-tpl--kami .kami-facts { min-width: 13rem; font-family: var(--tpl-serif); }
+.invoice-tpl--kami .tpl-label { margin-bottom: 0.5rem; font-family: var(--tpl-serif); font-size: 1.05rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--tpl-ink); }
+.invoice-tpl--kami .tpl-name { font-family: var(--tpl-serif); font-weight: 500; color: var(--tpl-accent); }
+.invoice-tpl--kami .tpl-table th { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--tpl-rule); font-family: var(--tpl-serif); font-size: 0.76rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.invoice-tpl--kami .tpl-table td { padding: 0.7rem 0.75rem; }
+.invoice-tpl--kami .tpl-table tbody tr:nth-child(even) td { background: #faf8f1; }
+.invoice-tpl--kami .tpl-table .num { padding-left: 1.25rem; }
+.invoice-tpl--kami .kami-close .tpl-notes { padding-left: 1rem; border-left: 3px solid var(--tpl-accent); font-family: var(--tpl-serif); font-size: 0.86rem; }
+.invoice-tpl--kami .tpl-totals { font-family: var(--tpl-serif); }
+.invoice-tpl--kami .tpl-totals__total { font-size: 1.2rem; font-weight: 500; }
+.invoice-tpl--kami .tpl-totals__total span:last-child { color: var(--tpl-accent); }
+.invoice-tpl--kami .tpl-footer { font-family: var(--tpl-serif); }
 
-.kami-bottom {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 2.25rem;
-  margin-bottom: 1.75rem;
-}
-.kami-bottom--summary-only { display: block; }
-.kami-bottom--summary-only .kami-summary { width: calc(50% - 1.125rem); margin-left: auto; }
-.kami-payment {
-  border-left: 2px solid var(--kami-blue);
-  border-radius: 1px;
-  color: var(--kami-dark-warm);
-  padding-left: 0.9rem;
-}
-.kami-payment__sender { color: var(--kami-olive); margin-top: 0.55rem !important; }
-.kami-summary__row {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.4rem 0.65rem;
-  color: var(--kami-dark-warm);
-  border-bottom: 1px solid var(--kami-border-soft);
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.kami-summary__total {
-  color: var(--kami-ink);
-  font-size: 1rem;
-  font-weight: 500;
-  border-top: 2px solid var(--kami-blue);
-  border-bottom: 0;
-}
-.kami-summary__total span:last-child { color: var(--kami-blue); }
+/* ---------------------------------------------------------------------------
+   NARROW SCREENS
 
-.kami-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: auto;
-  padding-top: 0.8rem;
-  color: var(--kami-stone);
-  border-top: 1px dotted var(--kami-border);
-  font-size: 0.72rem;
-  font-variant-numeric: lining-nums tabular-nums;
-  letter-spacing: 0.02em;
-}
-
-@container (max-width: 620px) {
-  .invoice-page-shell--panel .invoice-tpl--kami .kami-head { align-items: flex-start; }
-  .invoice-page-shell--panel .invoice-tpl--kami .kami-parties,
-  .invoice-page-shell--panel .invoice-tpl--kami .kami-parties--shipping,
-  .invoice-page-shell--panel .invoice-tpl--kami .kami-bottom { grid-template-columns: 1fr; }
-  .invoice-page-shell--panel .invoice-tpl--kami .kami-bottom--summary-only .kami-summary { width: 100%; }
+   On a phone the document is read, not printed: stack what was side by side
+   and tighten the columns so nothing scrolls sideways.
+   --------------------------------------------------------------------------- */
+@container (max-width: 560px) {
+  .invoice-tpl .tpl-table .num { padding-left: 0.6rem; }
+  .invoice-tpl .tpl-table th:nth-last-child(2),
+  .invoice-tpl .tpl-table td:nth-last-child(2) { display: none; }
+  .invoice-tpl .tpl-totals { flex: 1 1 100%; }
+  .invoice-tpl .tpl-footer { flex-direction: column; gap: 0.25rem; }
+  .invoice-tpl .tpl-footer span:last-child { max-width: none; text-align: left; }
+  .invoice-tpl--classic .classic-head,
+  .invoice-tpl--bold .bold-head { flex-direction: column; align-items: flex-start; }
+  .invoice-tpl--classic .classic-title,
+  .invoice-tpl--bold .bold-head__meta { max-width: none; text-align: left; }
+  .invoice-tpl--classic .classic-strip__due { margin-left: 0; text-align: left; }
+  .invoice-tpl--modern .modern-band { flex-direction: column; align-items: flex-start; }
+  .invoice-tpl--modern .modern-band__due { text-align: left; }
+  .invoice-tpl--minimal .minimal-hero__amount { font-size: 2.4rem; }
+  .invoice-tpl--bold .bold-head h1 { font-size: 3rem; }
+  .invoice-tpl--bold .bold-due__block { flex: 1 1 100%; }
+  .invoice-tpl--ledger .ledger-head,
+  .invoice-tpl--ledger .ledger-parties { grid-template-columns: minmax(0, 1fr); }
+  .invoice-tpl--ledger .ledger-head > .ledger-cell + .ledger-cell,
+  .invoice-tpl--ledger .ledger-parties > .ledger-cell + .ledger-cell { border-left: 0; border-top: 1px solid var(--tpl-rule-strong); }
 }
 
 /* ---------------------------------------------------------------------------

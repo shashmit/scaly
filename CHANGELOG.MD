@@ -2,6 +2,66 @@
 
 This document covers changes made since Friday, September 4, 2026 at 4:00 PM IST. It includes committed work and the current uncommitted working tree.
 
+## Unreleased — December 2, 2026
+
+### Invoice templates redesign
+
+- All seven templates (Classic, Modern, Minimal, Bold, Ledger, Editorial, Kami) are redrawn on shared parts (`templates/parts.tsx`), so every one prints the same fields the same way. Each leads with the amount due and the due date.
+- Printed dates read "Nov 11, 2026" and carry the terms they imply ("Net 14"). A zero tax line is left out. Money is set as `$8,640.00`; an alphabetic currency code stays spaced (`CHF 1,200.00`). The server PDF follows the same rule.
+- Classic now fits one A4 page for a short invoice; it used to spill onto a second.
+- Multi-page PDFs keep a margin at the top and bottom of continuation pages, and every page is filled with the template's paper colour.
+- Templates reflow on a phone instead of scrolling sideways.
+
+### Invoice workspace redesign
+
+- The invoice editor is one sheet (parties, line items, invoice settings, message and options) with a summary rail beside it: line totals, subtotal, tax, the amount due, dates, who is billed and the save action. The side-by-side live preview is replaced by **Preview invoice**, which shows the customer's copy and is where the template is chosen.
+- Payment terms (Due on receipt, Net 7/14/30/60, or a custom date) drive the due date and follow the invoice date.
+- Tax can be entered as a percentage of the subtotal, kept in step as lines change, or as a fixed amount. It is still stored as an amount; a saved amount that is a tidy percentage is shown as that rate.
+- Discount is added on demand instead of sitting behind a shared tax-and-discount toggle.
+- The open invoice uses the same header and rail: breadcrumb, title with status, quiet actions, and payments and activity drawn as the summary rail.
+
+### Stability and operations
+
+- Added CI (`.github/workflows/ci.yml`): tests, typecheck and the web build on every push and pull request.
+- The exchange-rate job is an internal action. It was public, so anyone could trigger it. A failed fetch now fails the cron run instead of reporting success with stale rates.
+- API errors are logged as structured JSON with a request id, returned as `x-request-id` and included in 5xx responses.
+- Uncaught browser errors are reported to `POST /api/client-errors` and logged the same way. A crashed screen shows a recovery message instead of a blank page.
+- The landing page, meta description and structured data no longer claim payment reminders or automatic sending, which the product does not do.
+
+### Performance and SEO
+
+- The landing page and manual no longer download the workspace. Entry JavaScript went from 298 kB to 88 kB gzipped.
+- The landing page renders immediately instead of blanking while the auth library loads.
+- Fonts are self-hosted and subset; the hero image is served as AVIF/WebP at two widths.
+- Unknown URLs return a real 404 page. Workspace routes are served an empty shell (`app.html`) rather than the prerendered landing page.
+- The sitemap carries `lastmod`. Hashed assets and fonts are cached long-term.
+
+### Data layer
+
+- The dashboard and sidebar read live from Convex (`lib/convexLive.ts`): figures update on their own when data changes, with no refetch on focus. Writes still go through the API.
+- `getDashboardKpis` reads only open invoices' payments and the last two months of cash. The all-time total moved to `getAllTimeCash`, used by the assistant.
+- `/api/dashboard/analytics` no longer recomputes the dashboard KPIs on every call.
+- Web types derive from the Convex schema (`lib/types.ts`); the API client's read responses are typed.
+- Deploy note: release the Convex functions and the API together (`getAllTimeCash` is new, `totals.totalRevenue` is gone).
+
+### Invoicing
+
+- An invoice opened from the dashboard, the assistant, a schedule or a payment report now uses the same workspace as one opened from the Invoices list: the document in one column, payments and activity beside it. The cramped dashboard split view is gone.
+- Saving an invoice lands on the invoice itself instead of the dashboard. A draft's page shows **Edit**, **Download PDF** and **Issue invoice** directly; issuing and voiding ask for confirmation.
+- The editor shows each line's amount and running totals, offers one-click payment terms, rejects a due date before the issue date beside the field, and asks before discarding typed work. Turning on **Repeat this invoice** hides the number and date fields a schedule ignores.
+- The Invoices list can be narrowed by status (`/history?status=overdue`), and the Overdue, Outstanding and Not-yet-overdue dashboard tiles open it already filtered.
+- Recent invoices rows open the invoice on click; **Edit** appears only on drafts.
+- Invoice documents and PDFs print money with thousands separators (`$ 8,640.00`).
+- A draft or void invoice no longer reads as "Outstanding" or "Settled" in its payments panel.
+
+### Interface consistency
+
+- Money and dates are formatted by one module (`lib/format.ts`); lists show `Oct 12, 2026` rather than raw ISO dates.
+- Removed monospace and small uppercase labels from the app chrome, decorative eyebrows, resting shadows and chart gradients. Status pills, table headers and KPI labels are sentence case.
+- Load failures and warnings share one `Notice` component with a retry action.
+- KPI tiles fill their row and only say "vs last month" when the figure is a comparison.
+- The sidebar keeps **Invoices** selected while creating, editing or viewing an invoice and on the received side.
+
 ## Unreleased — September 7, 2026
 
 ### Analytics and dashboard

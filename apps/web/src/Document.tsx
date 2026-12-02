@@ -116,7 +116,7 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
                 },
                 {
                   title: "Add someone to bill",
-                  body: "Customers → Add Customer. Or, if they also use Scaly, skip typing and use Connect with code instead.",
+                  body: "Customers → Add customer. Or, if they also use Scaly, skip typing and use Connect with code instead.",
                 },
               ]}
             />
@@ -173,28 +173,29 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
 
           <Section id="invoice" eyebrow="The main event" title="Create an invoice">
             <p>
-              <strong>New invoice</strong> sits on the dashboard, in the chat dock,
-              and on the Recent invoices card. The editor is a form on the left and a
-              live preview on the right — the preview is exactly what the PDF will
-              look like.
+              <strong>New invoice</strong> sits on the dashboard and at the top of
+              the Invoices page. The editor is one sheet you fill in from top to
+              bottom, with a running summary beside it. <strong>Preview invoice</strong>{" "}
+              shows the customer's copy in the template you choose — exactly what
+              the PDF will look like.
             </p>
             <Steps
               items={[
                 {
                   title: "Pick both parties",
-                  body: "The From / Bill To tabs at the top. Each has a + New Business / + New Client shortcut if the one you want doesn't exist yet.",
+                  body: "Open Parties and billing details at the top of the sheet. From and Bill to each have a New business / New customer shortcut if the one you want doesn't exist yet.",
                 },
                 {
                   title: "Set the meta",
-                  body: "Leave Invoice No. blank and the server allocates the next number in your sequence (INV-0001, INV-0002, …) when you save. Currency defaults from the customer, then your account default. Set the issue and due dates.",
+                  body: "Under Invoice settings, pick the invoice date and payment terms; the due date follows (Edit sets one by hand). Tax can be a percentage of the subtotal or a fixed amount. Leave Invoice number blank and the server allocates the next number in your sequence (INV-0001, INV-0002, …) when you save. Currency defaults from the customer, then your account default.",
                 },
                 {
                   title: "Add line items",
-                  body: "Description, quantity, price. The running total sits in the Items header. + Add item for more; the × removes one.",
+                  body: "Item, unit price, quantity. Each line shows its total and the summary beside the sheet adds them up. Add item for more; Remove takes one out.",
                 },
                 {
                   title: "Save it",
-                  body: "Create invoice. It's saved as a Draft — nothing has been sent to anyone yet. Download PDF works at any point, including before saving.",
+                  body: "Save draft. It's saved as a Draft and opens on its own page — nothing has been sent to anyone yet. From there you can edit it, download the PDF, or issue it.",
                 },
               ]}
             />
@@ -218,11 +219,11 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
               ]}
             />
             <p>
-              Change one from the <strong>Status</strong> dropdown on the invoice.
-              Setting <strong>Paid</strong> with no recorded payment writes a
-              balancing entry for the outstanding amount, tagged as a manual
-              adjustment — revenue reporting is payment-derived, so it has to
-              reconcile, and tagging keeps real cash separable from balancing entries.
+              A draft's page has an <strong>Issue invoice</strong> button; issuing
+              moves it to Sent. <strong>Mark overdue</strong> and{" "}
+              <strong>Void invoice</strong> are in the ⋯ menu beside it. An invoice
+              becomes Paid when the payments recorded against it cover its total —
+              revenue reporting is payment-derived, so the status follows the cash.
             </p>
             <Callout tone="warn" title="Issued invoices freeze">
               Once an invoice leaves Draft, who it's from and to is fixed. Edit a note
@@ -388,7 +389,7 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
             <Table
               head={["I want to…", "Go to"]}
               rows={[
-                ["Bill someone new", "Customers → Add Customer"],
+                ["Bill someone new", "Customers → Add customer"],
                 ["Change my From block", "Customers → Business → Edit"],
                 ["Find my connect code", "Customers → Business"],
                 ["Add a business that uses Scaly", "Customers → Connect with code"],
@@ -413,7 +414,10 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
       </div>
 
       <footer className="lp-foot">
-        <img className="lp-foot-art" src="/illustrations/footer-landscape.webp" alt="" loading="lazy" decoding="async" />
+        <picture style={{ display: "contents" }}>
+          <source type="image/avif" srcSet="/illustrations/footer-landscape.avif" />
+          <img className="lp-foot-art" src="/illustrations/footer-landscape.webp" alt="" width={2172} height={724} loading="lazy" decoding="async" />
+        </picture>
         <div className="lp-foot-inner">
           <span className="lp-wordmark lp-wordmark--foot">
             <TramMark />

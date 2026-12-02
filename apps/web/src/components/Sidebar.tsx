@@ -91,7 +91,11 @@ function SidebarScene() {
   );
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ currentView, onChangeView, userName, onSignOut, inboxCount = 0 }) => {
+/** Creating, editing, viewing and the received side all live under Invoices. */
+export const navViewFor = (view: string) => (['create', 'edit', 'view', 'inbox'].includes(view) ? 'history' : view);
+
+export const Sidebar: React.FC<SidebarProps> = ({ currentView: routeView, onChangeView, userName, onSignOut, inboxCount = 0 }) => {
+  const currentView = navViewFor(routeView);
   const [isDesktopCollapsed, setIsCollapsed] = useState(false);
   const isCollapsed = isDesktopCollapsed;
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -343,7 +347,7 @@ export const MobileShell: React.FC<SidebarProps> = ({ currentView, onChangeView,
     };
   }, [accountOpen, closeFromHistory]);
 
-  const activeView = ['create', 'edit', 'view', 'inbox'].includes(currentView) ? 'history' : currentView;
+  const activeView = navViewFor(currentView);
   const pageLabel = currentView === 'create' || currentView === 'edit' || currentView === 'view'
     ? 'Invoice'
     : currentView === 'list' ? 'Dashboard'

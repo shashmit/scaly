@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 //   paid -> success   overdue -> danger   unpaid -> warning
 //   sent -> info      draft/cancelled -> muted
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full px-2.5 py-1 font-mono text-[0.68rem] font-medium uppercase tracking-[0.04em] transition-colors focus:outline-none focus:ring-[3px] focus:ring-ring/25",
+  "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus:ring-[3px] focus:ring-ring/25",
   {
     variants: {
       variant: {

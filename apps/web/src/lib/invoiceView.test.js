@@ -14,14 +14,14 @@ test("fractional preview rows round half up before summing", () => {
     { description: "first", quantity: 0.5, unitPriceCents: 1 },
     { description: "second", quantity: 0.5, unitPriceCents: 1 },
   ] }, currencySymbol: "$" });
-  expect(view.lines.map(line => line.amount)).toEqual(["$ 0.01", "$ 0.01"]);
-  expect(view.subtotal).toBe("$ 0.02");
+  expect(view.lines.map(line => line.amount)).toEqual(["$0.01", "$0.01"]);
+  expect(view.subtotal).toBe("$0.02");
 });
 
 describe("formatMoney", () => {
   test("two decimals with a symbol", () => {
-    expect(formatMoney(12345, "$")).toBe("$ 123.45");
-    expect(formatMoney(0, "€")).toBe("€ 0.00");
+    expect(formatMoney(12345, "$")).toBe("$123.45");
+    expect(formatMoney(0, "€")).toBe("€0.00");
   });
 });
 
@@ -129,10 +129,10 @@ describe("lines and totals", () => {
   test("draft prices in decimals and saved prices in cents agree", () => {
     const draft = buildInvoiceView({ invoice: { lineItems: draftLines }, currencySymbol: "$" });
     const saved = buildInvoiceView({ invoice: { lineItems: savedLines }, currencySymbol: "$" });
-    expect(draft.lines[0]).toEqual({ description: "Design", isPlaceholder: false, quantity: 2, unitPrice: "$ 150.00", amount: "$ 300.00" });
+    expect(draft.lines[0]).toEqual({ description: "Design", isPlaceholder: false, quantity: 2, unitPrice: "$150.00", amount: "$300.00" });
     expect(saved.lines[0]).toEqual(draft.lines[0]);
-    expect(draft.subtotal).toBe("$ 300.00");
-    expect(saved.total).toBe("$ 300.00");
+    expect(draft.subtotal).toBe("$300.00");
+    expect(saved.total).toBe("$300.00");
   });
   test("empty description is a placeholder", () => {
     const view = buildInvoiceView({ invoice: { lineItems: draftLines }, currencySymbol: "$" });
@@ -144,10 +144,10 @@ describe("lines and totals", () => {
       invoice: { lineItems: savedLines, taxCents: 3000, discountCents: 1000 },
       currencySymbol: "$",
     });
-    expect(view.tax).toBe("$ 30.00");
-    expect(view.discount).toBe("$ 10.00");
+    expect(view.tax).toBe("$30.00");
+    expect(view.discount).toBe("$10.00");
     expect(view.showDiscount).toBe(true);
-    expect(view.total).toBe("$ 320.00");
+    expect(view.total).toBe("$320.00");
   });
   test("discount hidden at zero", () => {
     const view = buildInvoiceView({ invoice: { lineItems: savedLines }, currencySymbol: "$" });

@@ -1,3 +1,5 @@
+import { formatDate, formatMoney } from "../lib/format";
+
 export interface PendingPaymentReport {
   reportId: string;
   invoiceId: string;
@@ -22,8 +24,7 @@ interface Props {
   onOpen: (invoiceId: string) => void;
 }
 
-const money = (cents: number, currency: string) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+const money = formatMoney;
 
 /**
  * Inbox notifications for the issuer: a connected business says it paid one of
@@ -54,7 +55,7 @@ export function PendingPaymentReports({ reports, busy = false, onReview, onOpen 
                   TDS {money(report.withholdingCents, report.currency)}
                   {report.withholdingRate != null && ` (${report.withholdingRate}%)`}
                 </span>
-                <span className="text-muted">Paid {report.paidAt}{report.reference ? ` · ${report.reference}` : ""}</span>
+                <span className="text-muted">Paid {formatDate(report.paidAt)}{report.reference ? ` · ${report.reference}` : ""}</span>
               </span>
             </button>
             <div className="inbox-report-actions">

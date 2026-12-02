@@ -23,7 +23,6 @@ export function DeleteAccountSection() {
   };
   return <section className="card settings-card" aria-labelledby="settings-delete-title" aria-describedby="settings-delete-description">
     <div className="settings-card-head"><div>
-      <span className="eyebrow">Account</span>
       <h2 id="settings-delete-title" className="settings-card-title">Delete account</h2>
     </div></div>
     <p id="settings-delete-description" className="settings-help">Permanently remove your sign-in account and access to Scaly. You’ll be asked to confirm before deletion.</p>

@@ -1,5 +1,5 @@
 import { cronJobs } from "convex/server";
-import { internal, api } from "./_generated/api";
+import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
@@ -13,7 +13,7 @@ crons.daily(
 crons.daily(
   "fetch-exchange-rates",
   { hourUTC: 1, minuteUTC: 0 },
-  api.actions.rates.fetchRates
+  internal.actions.rates.fetchRates
 );
 
 // Runs after recurring generation so freshly created invoices are evaluated in

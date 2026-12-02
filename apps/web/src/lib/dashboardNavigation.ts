@@ -42,12 +42,32 @@ export function legacyDashboardPath(pathname: string): string {
   return dashboardPath(view, selectedInvoiceId);
 }
 
+/** The statuses the Invoices list can be narrowed to with ?status=. */
+export const INVOICE_STATUS_FILTERS = ["draft", "sent", "overdue", "paid", "void"] as const;
+export type InvoiceStatusFilter = (typeof INVOICE_STATUS_FILTERS)[number];
+
+export function parseStatusFilter(search: string): InvoiceStatusFilter | null {
+  const value = new URLSearchParams(search).get("status");
+  return (INVOICE_STATUS_FILTERS as readonly string[]).includes(value ?? "") ? (value as InvoiceStatusFilter) : null;
+}
+
+/** The Invoices list, optionally narrowed to one status. */
+export function historyPath(status?: InvoiceStatusFilter | null): string {
+  return status ? `/history?status=${status}` : "/history";
+}
+
 /** The URL is the only navigation state, including back/forward and deep links. */
 export function useDashboardNavigation() {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
   const navigate = useNavigate();
   return {
     ...parseDashboardPath(pathname),
     navigateTo: (view: DashboardView, invoiceId?: string | null) => navigate(dashboardPath(view, invoiceId)),
+    navigateToHistory: (status?: InvoiceStatusFilter | null) => navigate(historyPath(status)),
+    /**
+     * Returns to wherever the page was opened from. A deep link has nothing
+     * behind it in this tab, so it falls back to a named view instead.
+     */
+    goBack: (fallback: DashboardView) => (key !== "default" ? navigate(-1) : navigate(dashboardPath(fallback))),
   };
 }

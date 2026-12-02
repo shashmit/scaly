@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { groupedAmount, joinMoney } from "../money";
 import { PDF_FONT } from "./font";
 import { PDF_SERIF_FONT } from "./serifFont";
 import { roundedProduct } from "../../convex/lib/finance";
@@ -49,7 +50,8 @@ export function renderInvoicePdf(invoice: InvoiceDocument): jsPDF {
   };
   const style = STYLES[invoice.template ?? "classic"] ?? STYLES.classic;
   const symbol = ({ INR: "₹", USD: "$", EUR: "€", GBP: "£", JPY: "¥" } as Record<string, string>)[invoice.currency ?? "USD"] ?? invoice.currency ?? "USD";
-  const money = (cents: number) => `${symbol} ${(cents / 100).toFixed(2)}`;
+  // The same rule as the on-screen templates (shared/money.ts).
+  const money = (cents: number) => joinMoney(symbol, groupedAmount(cents));
   const left = 18, right = 192, bottom = 275;
   let y = 20;
   function paper() {

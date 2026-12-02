@@ -66,11 +66,5 @@ export function unloadedCount(group: { invoiceCount: number }, state: GroupLoadS
   return Math.max(0, group.invoiceCount - state.invoices.length);
 }
 
-export function formatCents(cents: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
-  } catch {
-    // An invoice saved with a code Intl does not know should still show a number.
-    return `${currency} ${(cents / 100).toFixed(2)}`;
-  }
-}
+/** Kept under its original name for the tables that already import it. */
+export { formatMoney as formatCents } from "./format";

@@ -18,28 +18,45 @@ export interface RowRect {
   bottom: number;
 }
 
+/** Breathing room on continuation pages, in CSS px, so a row never sits on the paper's edge. */
+export const PAGE_MARGINS = { top: 48, bottom: 40 };
+
 /**
  * Where each PDF page starts, in CSS px from the top of the content. A cut
  * that would land inside a row moves up to that row's top, unless doing so
  * would not advance past the previous cut (a row taller than a page).
+ *
+ * `margins` keeps content off the paper's edges across a page break: every
+ * page but the last stops `bottom` short, and every page but the first starts
+ * `top` down, so it holds that much less.
  */
-export function sliceIntoPages(contentHeight: number, pageHeight: number, rows: RowRect[]): number[] {
+export function sliceIntoPages(contentHeight: number, pageHeight: number, rows: RowRect[], margins = { top: 0, bottom: 0 }): number[] {
   const cuts = [0];
   let last = 0;
-  while (last + pageHeight < contentHeight) {
-    let cut = last + pageHeight;
+  for (;;) {
+    // What this page holds if it is the last one.
+    const room = pageHeight - (cuts.length === 1 ? 0 : margins.top);
+    if (last + room >= contentHeight) break;
+    const capacity = room - margins.bottom;
+    let cut = last + capacity;
     const straddled = rows.find((r) => r.top < cut && r.bottom > cut);
     // Nudge up to the row's top so it prints whole — but only when the row
     // fits on a page at all. A row taller than a page can never be rescued,
     // and nudging to its top would push every later cut back to the same
     // place, emitting a run of near-empty pages.
-    if (straddled && straddled.top > last && straddled.bottom - straddled.top <= pageHeight) {
+    if (straddled && straddled.top > last && straddled.bottom - straddled.top <= capacity) {
       cut = straddled.top;
     }
     cuts.push(cut);
     last = cut;
   }
   return cuts;
+}
+
+/** "rgb(245, 242, 233)" -> [245, 242, 233]; anything unreadable is white. */
+export function parseRgb(color: string): [number, number, number] {
+  const match = /rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(color);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : [255, 255, 255];
 }
 
 /**
@@ -99,9 +116,14 @@ async function renderNodeToPdf(stage: HTMLElement): Promise<jsPDF> {
     windowWidth: PAGE_WIDTH_PX,
   });
 
-  const cuts = sliceIntoPages(contentHeight, PAGE_HEIGHT_PX, rows);
+  const cuts = sliceIntoPages(contentHeight, PAGE_HEIGHT_PX, rows, PAGE_MARGINS);
   const doc = new JsPDF({ unit: "mm", format: "a4", compress: true });
   const pxToMm = A4_MM.w / PAGE_WIDTH_PX;
+  // Every page is the template's paper edge to edge: a cream template must
+  // not turn white in a continuation page's margin or below its last line.
+  const template = stage.querySelector<HTMLElement>(".invoice-tpl");
+  const paper = parseRgb(template ? getComputedStyle(template).backgroundColor : "");
+  const paperCss = `rgb(${paper.join(",")})`;
 
   cuts.forEach((start, i) => {
     const end = i + 1 < cuts.length ? cuts[i + 1] : contentHeight;
@@ -112,7 +134,7 @@ async function renderNodeToPdf(stage: HTMLElement): Promise<jsPDF> {
     slice.height = Math.round(sliceHeight * CAPTURE_SCALE);
     const ctx = slice.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D context unavailable");
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = paperCss;
     ctx.fillRect(0, 0, slice.width, slice.height);
     ctx.drawImage(
       canvas,
@@ -121,7 +143,9 @@ async function renderNodeToPdf(stage: HTMLElement): Promise<jsPDF> {
     );
 
     if (i > 0) doc.addPage();
-    doc.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, A4_MM.w, sliceHeight * pxToMm);
+    doc.setFillColor(paper[0], paper[1], paper[2]);
+    doc.rect(0, 0, A4_MM.w, A4_MM.h, "F");
+    doc.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 0, i === 0 ? 0 : PAGE_MARGINS.top * pxToMm, A4_MM.w, sliceHeight * pxToMm);
   });
 
   return doc;

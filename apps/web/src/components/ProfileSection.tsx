@@ -34,7 +34,7 @@ export function ProfileSection() {
   };
   const dirty = !!profile && (firstName !== (profile.firstName ?? profile.name) || lastName !== (profile.lastName ?? ""));
   return <section className="card settings-card" aria-labelledby="settings-account-title">
-    <div className="settings-card-head"><div><span className="eyebrow">Account</span><h2 id="settings-account-title" className="settings-card-title">Your profile</h2></div>
+    <div className="settings-card-head"><div><h2 id="settings-account-title" className="settings-card-title">Your profile</h2></div>
     </div>
     <form onSubmit={save} style={{ marginTop: "1rem" }} aria-busy={busy}>
       <fieldset disabled={busy || !profile} style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: "1rem", minWidth: 0 }}>

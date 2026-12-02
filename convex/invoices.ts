@@ -526,6 +526,20 @@ export const get = query({
   },
 });
 
+/**
+ * The dashboard's headline figures. Reads are bounded by what the figures
+ * actually need, because this runs on every dashboard load and re-runs
+ * whenever the data under it changes:
+ *
+ *  - what is still owed: the open (sent or overdue) invoices and the payments
+ *    recorded against those invoices only;
+ *  - cash this month against last: payments dated from the first day of last
+ *    month, through the by_user_paidAt index.
+ *
+ * It used to load every payment the account had ever recorded. The all-time
+ * figure that needed that scan now lives in `getAllTimeCash`, which the
+ * assistant calls on demand.
+ */
 export const getDashboardKpis = query({
   args: {},
   handler: async (ctx) => {
@@ -533,21 +547,24 @@ export const getDashboardKpis = query({
     const currency = user.defaultCurrency ?? "USD";
     const [sent, late] = await Promise.all(RECEIVABLE_STATUSES.map(status => ctx.db.query("invoices").withIndex("by_user_status", q => q.eq("userId", user._id).eq("status", status)).collect()));
     const invoices = [...sent, ...late];
-    const payments = await ctx.db.query("payments").withIndex("by_user", q => q.eq("userId", user._id)).collect();
+    const openPayments = await Promise.all(invoices.map(invoice => invoicePayments(ctx, invoice._id)));
+    const paymentMap = new Map(invoices.map((invoice, index) => [invoice._id, openPayments[index]]));
+
+    const warnings = new Set<string>();
+    const now = new Date();
+    const current = now.toISOString().slice(0, 7);
+    const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()-1, 1)).toISOString().slice(0, 7);
+    const recentPayments = await ctx.db.query("payments").withIndex("by_user_paidAt", q => q.eq("userId", user._id).gte("paidAt", `${previous}-01`)).collect();
+    // A payment saved before currencies were snapshotted takes its invoice's.
     const invoiceMap = new Map(invoices.map(i => [i._id, i]));
-    for (const payment of payments) {
+    for (const payment of recentPayments) {
       if (!payment.currency && !invoiceMap.has(payment.invoiceId)) {
         const invoice = await ctx.db.get(payment.invoiceId);
         if (invoice) invoiceMap.set(invoice._id, invoice);
       }
     }
-    const paymentMap = new Map<string, Doc<"payments">[]>();
-    payments.forEach(p => paymentMap.set(p.invoiceId, [...(paymentMap.get(p.invoiceId) ?? []), p]));
-    const warnings = new Set<string>();
-    const now = new Date();
-    const current = now.toISOString().slice(0, 7);
-    const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()-1, 1)).toISOString().slice(0, 7);
-    let outstanding = 0, overdue = 0, due = 0, allCash = 0, currentCash = 0, previousCash = 0;
+
+    let outstanding = 0, overdue = 0, due = 0, currentCash = 0, previousCash = 0;
     for (const invoice of invoices) {
       if (!RECEIVABLE_STATUSES.includes(invoice.status as any)) continue;
       const remaining = balanceFor(invoice.totalCents, paymentMap.get(invoice._id) ?? []).remainingCents;
@@ -559,18 +576,17 @@ export const getDashboardKpis = query({
       if (invoice.status === "overdue" || (invoice.dueDate && invoice.dueDate < now.toISOString().slice(0,10))) overdue += amount;
       else due += amount;
     }
-    for (const payment of payments) {
+    for (const payment of recentPayments) {
       if (payment.method === "manual_adjustment" || payment.method === "recipient_confirmed") warnings.add("Legacy unverified payment declarations are excluded from cash totals.");
       const amount = reportedCash(payment, invoiceMap.get(payment.invoiceId), currency);
       if (amount === null) { warnings.add("Some historical payments have no saved exchange rate for this reporting currency; cash totals exclude those amounts."); continue; }
-      allCash += amount;
       if (payment.paidAt.slice(0,7) === current) currentCash += amount;
       if (payment.paidAt.slice(0,7) === previous) previousCash += amount;
     }
     const trend = previousCash ? Math.round((currentCash-previousCash)/previousCash*100) : currentCash ? 100 : 0;
     return {
       currency, reportingWarnings: [...warnings],
-      totals: { totalRevenue: allCash, outstandingAmount: outstanding, overdueAmount: overdue, dueAmountCents: due },
+      totals: { outstandingAmount: outstanding, overdueAmount: overdue, dueAmountCents: due },
       kpisByType: {
         kpi_total_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
         kpi_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
@@ -579,6 +595,31 @@ export const getDashboardKpis = query({
         kpi_paid: { label: "Cash Received This Month", valueCents: currentCash, trend: (trend >= 0 ? "+" : "") + trend + "%" },
       },
     };
+  },
+});
+
+/**
+ * Verified cash received over the account's whole history, in the reporting
+ * currency. This is the one figure that needs every payment, so it is its own
+ * query: asked for when someone wants it (the assistant's financial summary)
+ * instead of being recomputed on each dashboard load.
+ */
+export const getAllTimeCash = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    const currency = user.defaultCurrency ?? "USD";
+    const warnings = new Set<string>();
+    const invoiceMap = new Map<string, Doc<"invoices"> | null>();
+    let totalCents = 0;
+    for await (const payment of ctx.db.query("payments").withIndex("by_user", q => q.eq("userId", user._id))) {
+      if (payment.method === "manual_adjustment" || payment.method === "recipient_confirmed") warnings.add("Legacy unverified payment declarations are excluded from cash totals.");
+      if (!payment.currency && !invoiceMap.has(payment.invoiceId)) invoiceMap.set(payment.invoiceId, await ctx.db.get(payment.invoiceId));
+      const amount = reportedCash(payment, invoiceMap.get(payment.invoiceId) ?? undefined, currency);
+      if (amount === null) { warnings.add("Some historical payments have no saved exchange rate for this reporting currency; cash totals exclude those amounts."); continue; }
+      totalCents += amount;
+    }
+    return { currency, totalCents, reportingWarnings: [...warnings] };
   },
 });
 

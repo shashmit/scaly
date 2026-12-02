@@ -1,4 +1,4 @@
-import { History, Plus, ArrowUpRight, PanelsTopLeft, Rows3, FolderTree, MessageSquare } from "lucide-react";
+import { History, Plus, ArrowUpRight, PanelsTopLeft, Rows3, FolderTree } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ChatComposer } from "./components/ChatComposer";
 import type { InvoiceAttachment } from "./lib/invoiceAttachment";
@@ -52,7 +52,7 @@ export function DashboardHero({
   return (
     <section className={`hero-chat${hasConversation ? " hero-chat--active" : ""}`} aria-label="Ask Scaly">
       <div className="dashboard-chat-topbar">
-        <span className="dashboard-location"><MessageSquare size={15} aria-hidden="true" /> Workspace <span>/</span> <strong>Overview</strong></span>
+        <span className="dashboard-location">{todayDate}</span>
         <div className="dashboard-chat-tools">
           {history && <details className="dashboard-history" ref={historyRef}>
             <summary><History size={16} aria-hidden="true" /> History</summary>
@@ -68,7 +68,7 @@ export function DashboardHero({
       <div className="hero-chat-center">
         <header className="hero-chat-heading">
           <p className="hero-greeting">{greeting}, {userName || "there"}</p>
-          <h1 className="header-title">{hasConversation ? <>Let’s work through <em>the details.</em></> : <>Your next invoice<br />starts with <em>a conversation.</em></>}</h1>
+          <h1 className="header-title">{hasConversation ? <>Let’s work through the details.</> : <>Your next invoice<br />starts with a conversation.</>}</h1>
           {!hasConversation && <p className="hero-description">Drop in an invoice, borrow its design, or make something new.<br className="hero-desktop-break" /> Tell Scaly what you have in mind.</p>}
         </header>
 
@@ -104,7 +104,7 @@ export function DashboardHero({
           <span>Or try</span>
           {suggestions.slice(0, 2).map((suggestion) => <button key={suggestion} className="hero-chip" type="button" disabled={sending || readingAttachment} onClick={() => onSend(suggestion)}>{suggestion}<ArrowUpRight size={12} aria-hidden="true" /></button>)}
         </div>}
-        <p className="hero-footnote">{hasConversation ? "Review extracted details before creating an invoice. Your conversation is kept in history." : `A little less paperwork. A little more room to work. · ${todayDate}`}</p>
+        <p className="hero-footnote">{hasConversation ? "Review extracted details before creating an invoice. Your conversation is kept in history." : "Scaly drafts; nothing is created until you confirm it."}</p>
       </div>
     </section>
   );
