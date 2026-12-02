@@ -67,6 +67,10 @@
       "destination": "/document.html"
     },
     {
+      "source": "/document/mcp",
+      "destination": "/document/mcp.html"
+    },
+    {
       "source": "/blog",
       "destination": "/blog.html"
     },

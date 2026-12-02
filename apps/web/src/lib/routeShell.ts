@@ -8,6 +8,8 @@ export const WORKSPACE_SECTIONS = [
   "dashboard", "setting", "settings", "customers", "analytics", "recurring", "history", "inbox", "invoices",
 ] as const;
 
+export const MCP_DOCUMENT_PATH = "/document/mcp";
+
 export function isWorkspacePath(pathname: string): boolean {
   const first = pathname.split("/")[1] ?? "";
   return (WORKSPACE_SECTIONS as readonly string[]).includes(first);
@@ -30,5 +32,5 @@ export function isPublicContentPath(pathname: string): boolean {
 
 /** Pages a search engine should index. Everything else is the signed-in app. */
 export function isIndexablePath(pathname: string): boolean {
-  return pathname === "/" || pathname === "/document" || isPublicContentPath(pathname);
+  return pathname === "/" || pathname === "/document" || pathname === MCP_DOCUMENT_PATH || isPublicContentPath(pathname);
 }

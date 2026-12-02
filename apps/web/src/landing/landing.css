@@ -1024,12 +1024,6 @@
   position: sticky;
   top: 140px;
 }
-.lp-section-kicker {
-  color: var(--lp-orange-deep);
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
 .lp-section-intro .lp-h2 {
   color: var(--lp-ink);
   font-size: clamp(2.6rem, 4.4vw, 4rem);
@@ -1105,7 +1099,6 @@
   padding-bottom: 1rem;
   border-bottom: 1px solid rgba(18, 23, 63, 0.14);
 }
-.lp-feature-count { font-size: 0.65rem; color: var(--lp-ink-soft); }
 .lp-feature-art {
   min-height: 0;
   display: grid;
@@ -1186,9 +1179,6 @@
   flex-direction: column;
   align-items: center;
   gap: 1.5rem;
-}
-.lp-cta-eyebrow {
-  color: rgba(246, 228, 190, 0.7);
 }
 .lp-cta-title {
   font-family: var(--lp-display);
@@ -1546,7 +1536,6 @@
 /* Body ------------------------------------------------------------------- */
 
 .doc-main { max-width: 68ch; }
-.doc-eyebrow { color: rgba(18, 23, 63, 0.55); letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.7rem; }
 .doc-h1 {
   font-family: var(--lp-display);
   font-weight: 500;
@@ -1570,7 +1559,6 @@
   padding-top: clamp(2.5rem, 5vw, 3.5rem);
 }
 .doc-section + .doc-section { border-top: 1px solid rgba(18, 23, 63, 0.12); margin-top: clamp(2.5rem, 5vw, 3.5rem); }
-.doc-section-eyebrow { color: var(--lp-orange); }
 .doc-h2 {
   font-family: var(--lp-display);
   font-weight: 600;
@@ -1590,6 +1578,7 @@
 .doc-main p { line-height: 1.65; margin: 0 0 1rem; }
 .doc-main p:last-child { margin-bottom: 0; }
 .doc-main strong { font-weight: 600; }
+.doc-main code { font-family: var(--lp-mono); font-size: 0.9em; overflow-wrap: anywhere; }
 .doc-main em { font-style: italic; }
 
 /* Steps ------------------------------------------------------------------ */
@@ -1610,7 +1599,6 @@
 }
 .doc-step:last-child { border-bottom: 1px solid rgba(18, 23, 63, 0.1); }
 .doc-step-num { color: var(--lp-ink-soft); font-size: 0.85rem; padding-top: 0.15rem; }
-.doc-steps--accent .doc-step-num { color: var(--lp-orange); font-weight: 500; }
 .doc-step-title { margin: 0 0 0.25rem; font-size: 1rem; font-weight: 600; }
 .doc-step-body { margin: 0; color: var(--lp-ink-soft); font-size: 0.925rem; }
 
@@ -1671,17 +1659,6 @@
 .doc-example .eyebrow { color: rgba(246, 228, 190, 0.6); }
 .doc-example-text { margin: 0.3rem 0 0 !important; font-size: 0.95rem; }
 
-.doc-chip {
-  display: inline-block;
-  padding: 0.1rem 0.45rem;
-  border-radius: 6px;
-  background: rgba(26, 47, 184, 0.1);
-  color: var(--lp-cobalt);
-  font-size: 0.85em;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.doc-chip.mono { font-family: var(--lp-mono); letter-spacing: 0.04em; font-weight: 500; }
 
 .doc-cta { margin-top: 2rem; }
 .doc-cta .lp-signin--cta { text-decoration: none; }
@@ -1799,3 +1776,71 @@
 .blog-index-link h2 { margin: 0; font-family: var(--lp-display); font-size: clamp(1.25rem, 2.4vw, 1.5rem); font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; }
 .blog-index-link p { margin: 0.5rem 0 0 !important; color: var(--lp-ink-soft); }
 .blog-index-link:hover h2 { color: var(--lp-cobalt); }
+
+/* MCP guide -------------------------------------------------------------- */
+
+.doc-main .doc-breadcrumb {
+  margin-bottom: 0.75rem;
+  color: var(--lp-ink-soft);
+  font-size: 0.9rem;
+}
+
+.mcp-connection {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.55rem 1.25rem;
+  margin: 1.5rem 0;
+  line-height: 1.5;
+}
+.mcp-connection dt { font-weight: 600; }
+.mcp-connection dd { margin: 0; }
+
+.mcp-list { margin: 0 0 1rem; padding-inline-start: 1.25rem; list-style: disc; }
+.mcp-list li { line-height: 1.6; }
+.mcp-list li + li { margin-top: 0.35rem; }
+
+.mcp-code {
+  margin: 1rem 0 1.5rem;
+  background: var(--lp-ink);
+  color: var(--lp-cream);
+  border-radius: 12px;
+}
+.mcp-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.25rem 0.85rem 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.mcp-code-bar button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 0.55rem;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+.mcp-code pre {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0;
+  padding: 0.45rem 1rem 1rem;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: inherit;
+}
+.mcp-code pre code { overflow-wrap: normal; }
+.mcp-code :focus-visible { outline: 2px solid var(--lp-cream); outline-offset: -3px; }
+
+@media (max-width: 480px) {
+  .mcp-connection {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+  .mcp-connection dd + dt { margin-top: 0.55rem; }
+}

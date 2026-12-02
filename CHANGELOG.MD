@@ -4,6 +4,11 @@ This document covers changes made since Friday, September 4, 2026 at 4:00 PM IST
 
 ## Unreleased — December 2, 2026
 
+### Scaly MCP
+
+- Added a read-only Streamable HTTP MCP endpoint for invoice lists and details, customer lookup, and dashboard totals. Generate, replace, or revoke the access key in Settings.
+- Updated the product guide to cover recurring drafts, connected payment reports, and MCP setup.
+
 ### Landing copy and blog
 
 - Rewrote the landing page against what the product does today: seven templates, tax as a rate or amount, part payments and TDS, eight currencies, schedules that prepare drafts. Added an FAQ that says plainly what Scaly does not do (it does not email invoices or collect payments).

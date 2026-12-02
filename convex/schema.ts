@@ -30,6 +30,11 @@ export default defineSchema({
     onboardingCustomerSkipped: v.optional(v.boolean()),
   }).index("by_clerk_id", ["clerkUserId"]),
 
+  mcpKeys: defineTable({
+    userId: v.id("users"),
+    digest: v.string(),
+  }).index("by_user", ["userId"]).index("by_digest", ["digest"]),
+
   // The senders you invoice AS. Mirrors `customers` (who you invoice TO).
   businesses: defineTable({
     userId: v.id("users"),

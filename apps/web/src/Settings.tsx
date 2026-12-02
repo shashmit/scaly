@@ -9,6 +9,7 @@ import { settingsChanged, type SettingsDraft } from "./lib/settings";
 import { DeleteAccountSection } from "./components/DeleteAccountSection";
 import { SignOutSection } from "./components/SignOutSection";
 import { ProfileSection } from "./components/ProfileSection";
+import { McpKeySection } from "./components/McpKeySection";
 
 interface SettingsProps {
   onSaved: () => void;
@@ -120,6 +121,7 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
         {/* Account */}
         <div className="settings-account-column">
           <ProfileSection />
+          <McpKeySection />
           <SignOutSection onSignOut={handleSignOut} />
           <DeleteAccountSection />
         </div>

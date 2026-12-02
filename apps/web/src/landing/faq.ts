@@ -1,39 +1,38 @@
-/**
- * The landing page's questions and answers. One list, used twice: rendered on
- * the page, and published as FAQPage structured data. Search and answer
- * engines only trust the markup when it matches text a visitor can read, so
- * both must come from here.
- *
- * Every answer describes what the product does today. When a feature ships or
- * changes, this is one of the places to update.
- */
-export const LANDING_FAQ: ReadonlyArray<{ q: string; a: string }> = [
+import { MCP_DOCUMENT_PATH } from "../lib/routeShell";
+
+// Shared by the visible FAQs and the prerendered FAQPage markup.
+export const LANDING_FAQ: ReadonlyArray<{ q: string; a: string; guide?: { href: string; label: string } }> = [
   {
-    q: "What is Scaly?",
-    a: "Scaly is invoicing software for freelancers and small teams. You describe the work in a sentence, Scaly drafts the invoice, and you review it before anything is created. It then keeps track of what has been paid and what is still owed.",
+    q: "Can I create an invoice without AI?",
+    a: "Yes. Open New invoice to enter the line items, dates, currency, tax, and discount yourself. You can preview a template, save the draft, and issue it when it’s ready.",
   },
   {
-    q: "How does the AI assistant create an invoice?",
-    a: "You type what you did, for whom and for how much, or attach an invoice you already have as a PDF or image. The assistant matches the client, fills in the line items and tax, and shows you a draft. Nothing is saved until you confirm it, and you can open the draft in the editor to change anything first.",
+    q: "How does the AI assistant help?",
+    a: "Describe the work and who to bill, and the assistant prepares an invoice proposal for you to review. You can also attach a PDF or image to extract its details in chat. Review any extracted information before billing from it.",
   },
   {
     q: "How do I send an invoice to my client?",
-    a: "Download it as a PDF in one of seven templates and send it the way you normally would. If your client also uses Scaly, connect with a code and the invoice arrives in their inbox directly. Scaly does not email invoices on your behalf.",
+    a: "Issue the invoice, download the PDF, and share it by email or message yourself. For a customer connected through Scaly, use Send to deliver it directly to their Raised on me tab. Scaly does not email invoices on your behalf.",
   },
   {
     q: "Can Scaly handle GST and TDS?",
-    a: "You can add tax to an invoice as a percentage of the subtotal or as a fixed amount, and show a customer's GST number on the document. When a client deducts TDS before paying, you record the cash received and the tax withheld together, so the invoice settles for the right amount.",
+    a: "Enter invoice tax as a percentage or fixed amount and include the customer’s GST number. When a customer deducts TDS, record the withholding alongside the cash received. Both reduce the open balance. Only cash received counts as cash in reporting.",
   },
   {
     q: "Does Scaly collect payments?",
-    a: "No. Scaly tracks payments rather than processing them. You record each payment as it arrives, in full or in part, and a connected client can report a payment for you to confirm.",
+    a: "Scaly tracks payments rather than processing them. Record each payment after it arrives. A connected recipient can also submit a payment report for the issuer to confirm.",
   },
   {
     q: "Which currencies can I invoice in?",
-    a: "US dollars, euros, British pounds, Indian rupees, Japanese yen, and Australian, Canadian and Singapore dollars. Each customer has a billing currency, and your dashboard reports in the currency you choose.",
+    a: "Scaly supports USD, EUR, GBP, INR, JPY, AUD, CAD, and SGD. A customer can have a billing currency, and you choose your account’s reporting currency in Settings.",
   },
   {
     q: "Can I bill a client on a schedule?",
-    a: "Yes. Set an invoice to repeat weekly, monthly, every three or six months, or yearly. Scaly prepares each one as a draft on schedule, and you review and issue it.",
+    a: "Yes. Choose a weekly, monthly, quarterly, six-monthly, or yearly schedule. Scaly generates drafts for you to review and issue.",
+  },
+  {
+    q: "Can I connect my own AI client?",
+    a: "Yes. Generate a key under Settings → Scaly MCP and connect a client that supports Streamable HTTP and bearer authentication. The key gives read-only access to invoices, customer lookup, and dashboard totals.",
+    guide: { href: MCP_DOCUMENT_PATH, label: "Read the MCP setup guide" },
   },
 ];

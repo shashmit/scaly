@@ -7,13 +7,15 @@
   },
   "dependencies": {
     "@clerk/clerk-sdk-node": "^5.1.6",
+    "@modelcontextprotocol/sdk": "^1",
     "@openrouter/ai-sdk-provider": "^2.10.0",
     "ai": "^6.0.78",
     "convex": "^1.16.0",
     "cors": "^2.8.5",
     "express": "^4.18.2",
     "jspdf": "^4.1.0",
-    "zod": "^3.25.76"
+    "zod": "^3.25.76",
+    "zod4": "npm:zod@4.3.6"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",

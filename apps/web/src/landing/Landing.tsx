@@ -7,9 +7,9 @@ import { LANDING_FAQ } from "./faq";
 import { FooterLinks } from "./PublicFooter";
 
 export const LANDING_META = {
-  title: "Scaly — AI Invoicing for Freelancers & Small Teams",
+  title: "Scaly — Invoicing and Payment Tracking for Small Teams",
   description:
-    "Describe the work in a sentence and Scaly drafts the invoice. Review it, download a PDF in one of seven templates, and track every payment until it is settled.",
+    "Create invoices by hand or with AI, export PDFs, schedule recurring drafts, and track balances, part payments, and withholding in Scaly.",
   path: "/",
 };
 
@@ -157,14 +157,14 @@ export function Landing() {
           <div className={`lp-ticket${signingIn ? " lp-ticket--open" : ""}`} ref={ticketRef}>
             <span className="lp-eyebrow lp-mono">Scaly · invoicing for freelancers and small teams</span>
             <h1 className="lp-title">
-              Less paperwork.
+              Draft invoices.
               <br />
-              More room for <em>your work.</em>
+              <em>Track payments.</em>
             </h1>
             {!signingIn && (
               <p className="lp-lede">
-                Describe the job in a sentence and Scaly drafts the invoice. Review it,
-                download the PDF, and track every payment until it is settled.
+                Make invoices by hand or with AI, share them as PDFs or through Scaly,
+                and see what’s been paid and what’s still owed.
               </p>
             )}
             <div className="lp-tear" aria-hidden="true" />
@@ -208,7 +208,7 @@ export function Landing() {
                     <path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </button>
-                <p className="lp-fineprint">New here? Signing in creates your workspace.</p>
+                <p className="lp-fineprint">New to Scaly? Choose Sign up on the next screen.</p>
               </>
             )}
           </div>
@@ -218,15 +218,14 @@ export function Landing() {
       <section className="lp-how" id="how">
         <div className="lp-how-inner">
           <header className="lp-section-intro">
-            <p className="lp-section-kicker lp-mono">How it works</p>
-            <h2 className="lp-h2">A sentence in.<br /><em>An invoice out.</em></h2>
-            <p className="lp-what-lede">Three stops between finishing the work and marking it paid.</p>
-            <span className="lp-journey-note lp-mono"><TramMark /> Nothing is created until you confirm it.</span>
+            <h2 className="lp-h2">From draft<br /><em>to paid.</em></h2>
+            <p className="lp-what-lede">Here’s how an AI-assisted invoice goes from a prompt to a recorded payment.</p>
+            <span className="lp-journey-note lp-mono"><TramMark /> You decide when to save and issue an invoice.</span>
           </header>
           <ol className="lp-steps" ref={stepsRef}>
             {STEPS.map((s, i) => (
               <li key={s.title} className="lp-step">
-                <span className="lp-step-num lp-mono">{String(i + 1).padStart(2, "0")}</span>
+                <span className="lp-step-num lp-mono">{i + 1}</span>
                 <div className="lp-step-body">
                   <h3>{s.title}</h3>
                   <p>{s.body}</p>
@@ -244,9 +243,8 @@ export function Landing() {
       <section className="lp-what" id="inside">
         <div className="lp-what-inner">
           <header className="lp-section-intro">
-            <p className="lp-section-kicker lp-mono">What's inside</p>
-            <h2 className="lp-h2">A little less<br /><em>to juggle.</em></h2>
-            <p className="lp-what-lede">From the first draft to the last payment, in one place.</p>
+            <h2 className="lp-h2">Your invoicing<br /><em>workspace.</em></h2>
+            <p className="lp-what-lede">Keep customer records, recurring drafts, and payment history together.</p>
             <span className="lp-stack-hint lp-mono" aria-hidden="true">Keep scrolling <span>↓</span></span>
           </header>
           <ul className="lp-grid">
@@ -254,7 +252,6 @@ export function Landing() {
               <li key={`${f.label}-${f.title}`} className="lp-feature" style={{ ["--stack-index" as string]: i }}>
                 <div className="lp-feature-tab">
                   <span className="lp-feature-label lp-mono">{f.label}</span>
-                  <span className="lp-feature-count lp-mono" aria-hidden="true">{String(i + 1).padStart(2, "0")} / {String(FEATURES.length).padStart(2, "0")}</span>
                 </div>
                 <div className="lp-feature-art" aria-hidden="true">
                   <img
@@ -278,12 +275,13 @@ export function Landing() {
 
       <section className="lp-faq" id="faq" aria-labelledby="lp-faq-title">
         <div className="lp-faq-inner">
-          <h2 className="lp-h2" id="lp-faq-title">Questions, answered plainly</h2>
+          <h2 className="lp-h2" id="lp-faq-title">Common questions</h2>
           <div className="lp-faq-list">
             {LANDING_FAQ.map((item) => (
               <details key={item.q} className="lp-faq-item">
                 <summary>{item.q}</summary>
                 <p>{item.a}</p>
+                {item.guide && <p><a href={item.guide.href}>{item.guide.label}</a></p>}
               </details>
             ))}
           </div>
@@ -297,11 +295,9 @@ export function Landing() {
         </picture>
       <section className="lp-cta" aria-label="Get started with Scaly">
         <div className="lp-cta-inner">
-          <p className="lp-eyebrow lp-mono lp-cta-eyebrow">Ready when you are</p>
           <h2 className="lp-cta-title">
-            Send the invoice.
-            <br />
-            <em>Get back to work.</em>
+            Create your<br />
+            <em>first invoice.</em>
           </h2>
           <button type="button" className="lp-signin lp-signin--cta" onClick={() => {
             openSignIn();
@@ -407,22 +403,22 @@ function TramMark() {
 
 const STEPS = [
   {
-    title: "Say what you did",
-    body: "Tell the assistant the work, the amount and who it is for. One sentence is enough, or attach an invoice you already have and reuse its details.",
+    title: "Describe the work",
+    body: "Tell the assistant who to bill, what you did, and what to charge. Include the currency and any tax you want to add.",
     exampleLabel: "You say",
-    example: <p className="lp-example-prompt">“Invoice Kaveri Studio ₹40,678 for brand design, plus 18% GST.”</p>,
+    example: <p className="lp-example-prompt">“Invoice Kaveri Studio ₹40,000 for brand design, plus 18% GST.”</p>,
   },
   {
     title: "Check the draft",
-    body: "Scaly matches the client, fills in the line items and tax, and waits. Open the draft in the editor to change anything. Nothing exists until you confirm it.",
+    body: "Check the customer, line items, and tax in the proposal. Save it as a draft or open it in the editor to make changes first.",
     exampleLabel: "Your draft",
-    example: <div className="lp-example-invoice"><span>Kaveri Studio <small>Brand design · GST included</small></span><strong>₹48,000</strong><span className="lp-example-status">Waiting for your review</span></div>,
+    example: <div className="lp-example-invoice"><span>Kaveri Studio <small>Brand design · GST included</small></span><strong>₹47,200</strong><span className="lp-example-status">Waiting for your review</span></div>,
   },
   {
-    title: "Send it, then track it",
-    body: "Pick a template and download the PDF, or send it straight to a client who also uses Scaly. Record each payment as it arrives, in full or in part, and the invoice settles itself.",
+    title: "Issue it and log the payment",
+    body: "Issue the invoice and share the PDF yourself, or send it inside Scaly to a connected customer. Record the payment when it arrives and Scaly updates the balance.",
     exampleLabel: "Payment received",
-    example: <div className="lp-example-paid"><span className="lp-example-check" aria-hidden="true">✓</span><span>₹48,000 <small>Paid · UPI</small></span><span className="lp-mono">All settled.</span></div>,
+    example: <div className="lp-example-paid"><span className="lp-example-check" aria-hidden="true">✓</span><span>₹47,200 <small>Paid · UPI</small></span><span className="lp-mono">All settled.</span></div>,
   },
 ];
 
@@ -430,43 +426,43 @@ const FEATURES = [
   {
     label: "Create and export",
     title: "Invoices",
-    body: "Build an invoice on one sheet: line items, payment terms, tax as a rate or an amount, a discount if you need one. Choose from seven templates and download a print-ready PDF.",
+    body: "Add line items, payment terms, a discount, and tax as a percentage or fixed amount. Preview the invoice and download it as a PDF in one of seven templates.",
     illustration: "/illustrations/invoices.webp",
   },
   {
     label: "Draft with AI",
     title: "AI assistant",
-    body: "Describe the work, or attach an invoice you already have. Scaly drafts it, tells you which client it matched, and waits for your go-ahead.",
+    body: "Ask Scaly to draft an invoice or a recurring schedule for review. Attach a PDF or image to extract details, or ask what’s overdue.",
     illustration: "/illustrations/ai-assistant.webp",
   },
   {
     label: "Client records",
     title: "Customers",
-    body: "Each client's details, billing currency and invoices in one place. Bill in eight currencies, from more than one business of your own.",
+    body: "Save a customer’s billing currency, addresses, and tax details. Invoice in eight currencies and choose which of your business profiles appears as the sender.",
     illustration: "/illustrations/customers.webp",
   },
   {
     label: "Scheduled billing",
     title: "Recurring",
-    body: "Set up a retainer once, from weekly to yearly. Scaly prepares each invoice as a draft on schedule, ready for you to review and issue.",
+    body: "Set a weekly, monthly, quarterly, six-monthly, or yearly schedule. Scaly prepares each draft with the sender and template you chose.",
     illustration: "/illustrations/recurring.webp",
   },
   {
     label: "Cash flow",
     title: "Dashboard and analytics",
-    body: "See what is overdue, what is outstanding and what came in this month. Analytics sets twelve months of money received beside money paid.",
+    body: "Check overdue balances and cash received this month. Switch between Received and Paid in Analytics for a 12-month view of recorded cash.",
     illustration: "/illustrations/dashboard.webp",
   },
   {
     label: "Payment tracking",
     title: "Payments and history",
-    body: "Record full or part payments against any invoice, including tax deducted at source. Every invoice stays on file, filtered by status or grouped by client.",
+    body: "Log full or partial payments on issued invoices. Record cash received and tax deducted at source separately so the balance reflects both.",
     illustration: "/illustrations/history.webp",
   },
   {
     label: "Scaly network",
     title: "Business connections",
-    body: "Share a connect code with a client or supplier who uses Scaly. Invoices arrive in each other's inbox, and they can report a payment for you to confirm.",
+    body: "Connect with another business using a code. Delivered invoices appear under Raised on me, where the recipient can report a payment for the issuer to confirm.",
     illustration: "/illustrations/business-connections.webp",
   },
 ];

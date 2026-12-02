@@ -9,6 +9,7 @@ import { notFoundPage, publicPages } from "../src/prerender.tsx";
 // These files come out of one built template:
 //   index.html     the landing page, prerendered
 //   document.html  the manual, prerendered
+//   document/mcp.html  Scaly MCP setup and tool reference
 //   blog.html      the blog index, and blog/<slug>.html for each post
 //   app.html       an empty shell for the signed-in workspace routes, so a
 //                  dashboard load no longer flashes the landing page first
@@ -78,7 +79,7 @@ function lastModified(source) {
     [
       "# Scaly",
       "",
-      "> Invoicing for freelancers and small teams. Describe the work in a sentence and Scaly drafts the invoice; review it, download a PDF, and track every payment until it is settled.",
+      "> Invoicing for freelancers and small teams. Create invoices by hand or with AI, export PDFs, schedule recurring drafts, and track balances, part payments, and withholding.",
       "",
       "## Pages",
       "",

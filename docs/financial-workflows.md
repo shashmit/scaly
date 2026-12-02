@@ -6,7 +6,7 @@ Convex is the authoritative boundary for money, dates, ownership, status transit
 
 Drafts can be edited. Issuing or sending locks all invoice fields. Issued unpaid invoices may become overdue or void, but cannot return to draft. A payment can settle an issued unpaid invoice; setting `paid` directly is rejected. Paid and void states are terminal.
 
-An unpaid invoice without settlements can be revised. The original becomes void and links to a new editable draft with a new invoice number. The replacement must be issued/sent separately. Linked drafts are retained rather than deleted. Invoices with settlements cannot be rewritten or voided: this release does not implement refunds or credit notes.
+An unpaid invoice without settlements can be revised. The original becomes void and links to a new editable draft with a new invoice number. The replacement must be issued or sent separately. Invoices with settlements cannot be rewritten or voided. The owner can permanently delete an invoice in any state. Deletion removes its line items, payments, reports, events, and retry records, and unlinks any revision. The invoice also disappears from the recipient's records and its payments no longer count in reporting.
 
 ## Payments and TDS
 
@@ -14,9 +14,9 @@ The payer enters the amount being settled, a withholding percentage, an explicit
 
 For a 1,000 invoice settled with 10% withholding on 1,000, the ledger records 900 cash and 100 withholding. Both settle the balance; only 900 counts as cash received.
 
-Both sides can adjust amounts, each behind an opt-in toggle. The sender's invoice form hides tax and discount until "Add tax or discount" is switched on; switching it off clears both. The payer's report form hides the TDS rate and base until "Deduct TDS" is switched on; with it off the settlement is plain cash and the TDS inputs are ignored.
+Both sides can adjust amounts, each behind an opt-in toggle. The invoice editor accepts tax as a fixed amount or a percentage of the subtotal, with an optional discount. The payment form shows the withholding rate and base when the payer selects **Deduct TDS**.
 
-Pending reports are surfaced to the issuer in the Inbox under "Payments reported to you", showing the payer, invoice, cash paid and TDS deducted, with Confirm and Reject actions. The Inbox badge counts these reports along with unpaid received invoices.
+Under **Invoices → Raised on me → Payments reported to you**, the issuer sees the payer, invoice, cash paid, and TDS deducted, with Confirm and Reject actions.
 
 Recipient reports remain pending until the issuer confirms them. Pending/rejected reports do not change balances or revenue. Owners may also record payments directly. Every recording/report requires a stable operation ID. Reusing a key with changed data is rejected. Confirmation is idempotent by report identity.
 
@@ -32,7 +32,7 @@ Refreshing rates cannot restate saved cash reporting amounts. Missing historical
 
 ## Recurring generation and AI
 
-Recurring schedules retain the original calendar day (January 31 → February 28 → March 31), pinned sender/template, tax and discount. Dates are UTC. An explicit false immediate-generation option is respected. A bounded scanner queues isolated transactions, generates at most one catch-up occurrence per schedule per daily scan, and guards each occurrence with its expected run date. Failed schedules pause with a visible error; no partial invoice commits.
+Recurring schedules retain the original calendar day (January 31 → February 28 → March 31), pinned sender/template, tax and discount. Dates are UTC. An explicit false immediate-generation option is respected. A bounded scanner queues isolated transactions, generates at most one catch-up draft per schedule per daily scan, and guards each occurrence with its expected run date. The user issues or sends each draft after review. Failed schedules pause with a visible error; no partial invoice commits.
 
 AI confirmation atomically resolves/creates the customer, creates the invoice, records its event and persists the operation identity. A retry returns the original invoice. New clients use the proposal message ID; the API supports older clients with a deterministic request hash. Per-user AI quotas are stored transactionally in Convex, defaulting to ten requests per minute. Set `AI_RATE_LIMIT_PER_MINUTE` in the Convex environment to configure the trusted limit.
 
@@ -40,7 +40,7 @@ AI confirmation atomically resolves/creates the customer, creates the invoice, r
 
 The web app's "Download PDF" captures the invoice's own template component (the same one the preview renders) off screen with html2canvas, so downloads match the on-screen invoice in all seven templates. Pages are images, so their text is not selectable. The authenticated `/api/documents/invoices/:id/pdf` endpoint still produces a searchable text PDF from a shared print layout for API consumers; only the issuer and addressed recipient can access it, and it is not pixel-identical to the templates. Embedded fonts support Latin, Greek, Cyrillic and the supported currency symbols. Unsupported scripts fail explicitly rather than producing missing text.
 
-Invoice creation, detail, edit, history and inbox have deep-linkable dashboard URLs. Dashboard reads are serialized and invalidated after financial writes and when the tab regains focus. Business caches are scoped to the signed-in account.
+Invoice creation, detail, edit, and both history tabs have deep-linkable workspace URLs. Dashboard and sidebar data update through Convex subscriptions. Business caches are scoped to the signed-in account.
 
 ## Business addresses
 

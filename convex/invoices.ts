@@ -1,4 +1,4 @@
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import { calculateInvoice, validateInvoiceDates, assertTransition, assertIssuedUnpaid, balanceFor, operationKey } from "./lib/finance";
@@ -99,45 +99,46 @@ export const list = query({
   },
 });
 
+export const invoiceStatusValidator = v.union(
+  v.literal("draft"), v.literal("sent"), v.literal("overdue"), v.literal("paid"), v.literal("void"),
+);
+const invoicePageArgs = {
+  status: v.optional(invoiceStatusValidator),
+  customerId: v.optional(v.id("customers")),
+  cursor: v.optional(v.string()),
+  limit: v.optional(v.number()),
+};
+
+const invoicePageValidator = v.object(invoicePageArgs);
+
+export async function listInvoicePage(
+  ctx: QueryCtx,
+  user: Doc<"users">,
+  args: Infer<typeof invoicePageValidator>,
+  direction: "outgoing" | "received" = "outgoing",
+) {
+  let pageQuery = direction === "received"
+    ? ctx.db.query("invoices").withIndex("by_sent_to_user_status", (q) => q.eq("sentToUserId", user._id)).order("desc")
+    : ctx.db.query("invoices").withIndex("by_user", (q) => q.eq("userId", user._id)).order("desc");
+
+  if (args.status) {
+    pageQuery = pageQuery.filter(buildStatusFilter(args.status));
+  }
+  if (args.customerId) {
+    const customerId = args.customerId;
+    pageQuery = pageQuery.filter((q) => q.eq(q.field("customerId"), customerId));
+  }
+
+  const result = await pageQuery.paginate({
+    cursor: args.cursor ?? null,
+    numItems: args.limit ?? 20,
+  });
+  return { invoices: result.page, cursor: result.continueCursor, isDone: result.isDone };
+}
+
 export const listPaged = query({
-  args: {
-    status: v.optional(v.union(
-      v.literal("draft"),
-      v.literal("sent"),
-      v.literal("overdue"),
-      v.literal("paid"),
-      v.literal("void")
-    )),
-    customerId: v.optional(v.id("customers")),
-    cursor: v.optional(v.string()),
-    limit: v.optional(v.number()),
-  },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    let query = ctx.db
-      .query("invoices")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .order("desc");
-
-    if (args.status) {
-      query = query.filter(buildStatusFilter(args.status));
-    }
-    if (args.customerId) {
-      const customerId = args.customerId;
-      query = query.filter((q) => q.eq(q.field("customerId"), customerId));
-    }
-
-    const result = await query.paginate({
-      cursor: args.cursor ?? null,
-      numItems: args.limit ?? 20,
-    });
-
-    return {
-      invoices: result.page,
-      cursor: result.continueCursor,
-      isDone: result.isDone,
-    };
-  },
+  args: invoicePageArgs,
+  handler: async (ctx, args) => listInvoicePage(ctx, await requireUser(ctx), args),
 });
 
 /**
@@ -540,62 +541,63 @@ export const get = query({
  * figure that needed that scan now lives in `getAllTimeCash`, which the
  * assistant calls on demand.
  */
+export async function dashboardKpisForUser(ctx: QueryCtx, user: Doc<"users">) {
+  const currency = user.defaultCurrency ?? "USD";
+  const [sent, late] = await Promise.all(RECEIVABLE_STATUSES.map(status => ctx.db.query("invoices").withIndex("by_user_status", q => q.eq("userId", user._id).eq("status", status)).collect()));
+  const invoices = [...sent, ...late];
+  const openPayments = await Promise.all(invoices.map(invoice => invoicePayments(ctx, invoice._id)));
+  const paymentMap = new Map(invoices.map((invoice, index) => [invoice._id, openPayments[index]]));
+
+  const warnings = new Set<string>();
+  const now = new Date();
+  const current = now.toISOString().slice(0, 7);
+  const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()-1, 1)).toISOString().slice(0, 7);
+  const recentPayments = await ctx.db.query("payments").withIndex("by_user_paidAt", q => q.eq("userId", user._id).gte("paidAt", `${previous}-01`)).collect();
+  // A payment saved before currencies were snapshotted takes its invoice's.
+  const invoiceMap = new Map(invoices.map(i => [i._id, i]));
+  for (const payment of recentPayments) {
+    if (!payment.currency && !invoiceMap.has(payment.invoiceId)) {
+      const invoice = await ctx.db.get(payment.invoiceId);
+      if (invoice) invoiceMap.set(invoice._id, invoice);
+    }
+  }
+
+  let outstanding = 0, overdue = 0, due = 0, currentCash = 0, previousCash = 0;
+  for (const invoice of invoices) {
+    if (!RECEIVABLE_STATUSES.includes(invoice.status as any)) continue;
+    const remaining = balanceFor(invoice.totalCents, paymentMap.get(invoice._id) ?? []).remainingCents;
+    let amount: number | null = null;
+    if (invoice.currency === currency) amount = remaining;
+    else if (invoice.reportingCurrency === currency && invoice.reportingRate !== undefined) amount = Math.round(remaining * invoice.reportingRate);
+    if (amount === null) { warnings.add("Some receivables have no saved exchange rate for this reporting currency; totals exclude those amounts."); continue; }
+    outstanding += amount;
+    if (invoice.status === "overdue" || (invoice.dueDate && invoice.dueDate < now.toISOString().slice(0,10))) overdue += amount;
+    else due += amount;
+  }
+  for (const payment of recentPayments) {
+    if (payment.method === "manual_adjustment" || payment.method === "recipient_confirmed") warnings.add("Legacy unverified payment declarations are excluded from cash totals.");
+    const amount = reportedCash(payment, invoiceMap.get(payment.invoiceId), currency);
+    if (amount === null) { warnings.add("Some historical payments have no saved exchange rate for this reporting currency; cash totals exclude those amounts."); continue; }
+    if (payment.paidAt.slice(0,7) === current) currentCash += amount;
+    if (payment.paidAt.slice(0,7) === previous) previousCash += amount;
+  }
+  const trend = previousCash ? Math.round((currentCash-previousCash)/previousCash*100) : currentCash ? 100 : 0;
+  return {
+    currency, reportingWarnings: [...warnings],
+    totals: { outstandingAmount: outstanding, overdueAmount: overdue, dueAmountCents: due },
+    kpisByType: {
+      kpi_total_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
+      kpi_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
+      kpi_due: { label: "Not Yet Overdue", valueCents: due, trend: "Current balance" },
+      kpi_overdue: { label: "Overdue", valueCents: overdue, trend: "Current balance" },
+      kpi_paid: { label: "Cash Received This Month", valueCents: currentCash, trend: (trend >= 0 ? "+" : "") + trend + "%" },
+    },
+  };
+}
+
 export const getDashboardKpis = query({
   args: {},
-  handler: async (ctx) => {
-    const user = await requireUser(ctx);
-    const currency = user.defaultCurrency ?? "USD";
-    const [sent, late] = await Promise.all(RECEIVABLE_STATUSES.map(status => ctx.db.query("invoices").withIndex("by_user_status", q => q.eq("userId", user._id).eq("status", status)).collect()));
-    const invoices = [...sent, ...late];
-    const openPayments = await Promise.all(invoices.map(invoice => invoicePayments(ctx, invoice._id)));
-    const paymentMap = new Map(invoices.map((invoice, index) => [invoice._id, openPayments[index]]));
-
-    const warnings = new Set<string>();
-    const now = new Date();
-    const current = now.toISOString().slice(0, 7);
-    const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth()-1, 1)).toISOString().slice(0, 7);
-    const recentPayments = await ctx.db.query("payments").withIndex("by_user_paidAt", q => q.eq("userId", user._id).gte("paidAt", `${previous}-01`)).collect();
-    // A payment saved before currencies were snapshotted takes its invoice's.
-    const invoiceMap = new Map(invoices.map(i => [i._id, i]));
-    for (const payment of recentPayments) {
-      if (!payment.currency && !invoiceMap.has(payment.invoiceId)) {
-        const invoice = await ctx.db.get(payment.invoiceId);
-        if (invoice) invoiceMap.set(invoice._id, invoice);
-      }
-    }
-
-    let outstanding = 0, overdue = 0, due = 0, currentCash = 0, previousCash = 0;
-    for (const invoice of invoices) {
-      if (!RECEIVABLE_STATUSES.includes(invoice.status as any)) continue;
-      const remaining = balanceFor(invoice.totalCents, paymentMap.get(invoice._id) ?? []).remainingCents;
-      let amount: number | null = null;
-      if (invoice.currency === currency) amount = remaining;
-      else if (invoice.reportingCurrency === currency && invoice.reportingRate !== undefined) amount = Math.round(remaining * invoice.reportingRate);
-      if (amount === null) { warnings.add("Some receivables have no saved exchange rate for this reporting currency; totals exclude those amounts."); continue; }
-      outstanding += amount;
-      if (invoice.status === "overdue" || (invoice.dueDate && invoice.dueDate < now.toISOString().slice(0,10))) overdue += amount;
-      else due += amount;
-    }
-    for (const payment of recentPayments) {
-      if (payment.method === "manual_adjustment" || payment.method === "recipient_confirmed") warnings.add("Legacy unverified payment declarations are excluded from cash totals.");
-      const amount = reportedCash(payment, invoiceMap.get(payment.invoiceId), currency);
-      if (amount === null) { warnings.add("Some historical payments have no saved exchange rate for this reporting currency; cash totals exclude those amounts."); continue; }
-      if (payment.paidAt.slice(0,7) === current) currentCash += amount;
-      if (payment.paidAt.slice(0,7) === previous) previousCash += amount;
-    }
-    const trend = previousCash ? Math.round((currentCash-previousCash)/previousCash*100) : currentCash ? 100 : 0;
-    return {
-      currency, reportingWarnings: [...warnings],
-      totals: { outstandingAmount: outstanding, overdueAmount: overdue, dueAmountCents: due },
-      kpisByType: {
-        kpi_total_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
-        kpi_outstanding: { label: "Total Outstanding", valueCents: outstanding, trend: "Current balance" },
-        kpi_due: { label: "Not Yet Overdue", valueCents: due, trend: "Current balance" },
-        kpi_overdue: { label: "Overdue", valueCents: overdue, trend: "Current balance" },
-        kpi_paid: { label: "Cash Received This Month", valueCents: currentCash, trend: (trend >= 0 ? "+" : "") + trend + "%" },
-      },
-    };
-  },
+  handler: async (ctx) => dashboardKpisForUser(ctx, await requireUser(ctx)),
 });
 
 /**
@@ -668,15 +670,7 @@ export const send = mutation({
 
 export const listReceived = query({
   args: { cursor: v.optional(v.string()), limit: v.optional(v.number()) },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const result = await ctx.db
-      .query("invoices")
-      .withIndex("by_sent_to_user_status", (q) => q.eq("sentToUserId", user._id))
-      .order("desc")
-      .paginate({ cursor: args.cursor ?? null, numItems: args.limit ?? 20 });
-    return { invoices: result.page, cursor: result.continueCursor, isDone: result.isDone };
-  },
+  handler: async (ctx, args) => listInvoicePage(ctx, await requireUser(ctx), args, "received"),
 });
 
 export const getReceived = query({

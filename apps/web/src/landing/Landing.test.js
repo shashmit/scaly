@@ -23,7 +23,7 @@ test("landing invoice sequence demonstrates an Indian invoice and paid flow", ()
   );
 
   expect(html).toContain("Kaveri Studio");
-  expect(html).toContain("₹48,000");
+  expect(html).toContain("₹47,200");
   expect(html).toContain("GST");
   expect(html).toContain("UPI");
   expect(html).toContain("Paid");

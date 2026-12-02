@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dashboardRoutePaths } from "./dashboardNavigation";
-import { WORKSPACE_SECTIONS, isIndexablePath, isPublicContentPath, isWorkspacePath, likelySignedIn } from "./routeShell";
+import { MCP_DOCUMENT_PATH, WORKSPACE_SECTIONS, isIndexablePath, isPublicContentPath, isWorkspacePath, likelySignedIn } from "./routeShell";
+import { publicPages } from "../prerender";
 
 const vercel = JSON.parse(readFileSync(join(import.meta.dir, "../../../../vercel.json"), "utf8"));
 
@@ -59,5 +60,14 @@ describe("public content", () => {
     const destinations = Object.fromEntries(vercel.rewrites.map((rule) => [rule.source, rule.destination]));
     expect(destinations["/blog"]).toBe("/blog.html");
     expect(destinations["/blog/:slug"]).toBe("/blog/:slug.html");
+  });
+
+  test("the public MCP guide is prerendered at its indexed URL", () => {
+    const page = publicPages().find(({ meta }) => meta.path === MCP_DOCUMENT_PATH);
+    expect(page?.html).toContain("bearer_token_env_var");
+    expect(page?.html).toContain("get_dashboard_summary");
+    expect(isIndexablePath(MCP_DOCUMENT_PATH)).toBe(true);
+    expect(isWorkspacePath(MCP_DOCUMENT_PATH)).toBe(false);
+    expect(vercel.rewrites).toContainEqual({ source: MCP_DOCUMENT_PATH, destination: `/${page?.file}` });
   });
 });

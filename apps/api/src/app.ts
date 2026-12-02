@@ -11,11 +11,13 @@ import { dashboardRouter } from "./routes/dashboard";
 import { usersRouter } from "./routes/users";
 import { aiRouter } from "./routes/ai";
 import { clientErrorsRouter } from "./routes/clientErrors";
+import { mcpRouter, mcpKeyRouter } from "./routes/mcp";
 import { errorHandler, requestId } from "./middleware/errorHandler";
 import { validateUserContext } from "./middleware/validateUserContext";
 
 const app = express();
 
+app.use("/api/mcp", requestId, mcpRouter);
 app.use(cors({
   origin: process.env.FRONTEND_URL || "http://localhost:5173",
   credentials: true,
@@ -41,6 +43,7 @@ app.use("/api/recurring", validateUserContext, recurringRouter);
 app.use("/api/payments", validateUserContext, paymentsRouter);
 app.use("/api/dashboard", validateUserContext, dashboardRouter);
 app.use("/api/users", validateUserContext, usersRouter);
+app.use("/api/mcp-key", validateUserContext, mcpKeyRouter);
 
 app.use(errorHandler);
 

@@ -83,6 +83,12 @@ async function apiRequest<T>(
   return data;
 }
 
+export const mcpKeyApi = {
+  status: () => apiRequest<{ active: boolean }>("/api/mcp-key"),
+  rotate: () => apiRequest<{ key: string }>("/api/mcp-key", { method: "PUT" }),
+  revoke: () => apiRequest<{ active: false }>("/api/mcp-key", { method: "DELETE" }),
+};
+
 const createQueryString = (params?: Record<string, string | number | boolean | null | undefined>) => {
   if (!params) return "";
   const entries = Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== "");

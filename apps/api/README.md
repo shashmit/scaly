@@ -1,108 +1,31 @@
-# Scaly API Server
+# Scaly API
 
-Backend API layer that sits between the React frontend and Convex backend, providing:
-- Request validation with Zod
-- Organization-scoped security
-- Centralized error handling
-- RESTful API endpoints
+The Express API validates inputs, supports the built-in assistant, and passes authenticated financial operations to Convex.
 
-## Architecture
+## Authentication
 
-```
-Frontend (React) → API Server (Express/Bun) → Convex Backend → Database
-```
+Workspace routes use `Authorization: Bearer <Clerk JWT>`. The web app requests a JWT from the Clerk `convex` template, and Convex independently verifies it and scopes each operation to the caller. The health endpoint is public.
 
-## Security Features
+`/api/mcp` uses a generated Scaly MCP key in the bearer header. The authenticated `/api/mcp-key` resource lets a signed-in user check, replace, or revoke that key. See the [MCP guide](../../docs/mcp.md) for client setup and the tool list.
 
-- **Organization Context Validation**: Every request requires `x-organization-id` header
-- **Row-Level Security**: All Convex queries filtered by organization
-- **Input Validation**: Zod schemas validate all incoming data
-- **Error Sanitization**: Production errors don't leak sensitive info
+## Routes
 
-## API Endpoints
+| Area | Endpoints |
+| --- | --- |
+| Health | `GET /api/health` |
+| Customers | `GET /api/customers`, `POST /api/customers`, `GET`, `PATCH`, and `DELETE /api/customers/:id` |
+| Businesses | `GET` and `POST /api/businesses`, `PATCH /api/businesses/:id`, plus actions for default, code rotation, and archiving |
+| Connections | `GET` and `POST /api/connections`, `DELETE /api/connections/:id` |
+| Invoices | `GET` and `POST /api/invoices`, `GET /api/invoices/history`, `GET /api/invoices/inbox`, `GET`, `PUT`, and `DELETE /api/invoices/:id`, plus status, send, and revise actions |
+| PDF | `GET /api/documents/invoices/:id/pdf` |
+| Recurring | `GET` and `POST /api/recurring`, `PATCH` and `DELETE /api/recurring/:id`, `POST /api/recurring/:id/generate` |
+| Payments | `GET /api/payments/invoice/:invoiceId`, `POST /api/payments`, `POST /api/payments/report`, and payment report review routes |
+| Dashboard | `GET /api/dashboard/metrics`, `GET /api/dashboard/analytics` |
+| Assistant | `POST /api/ai/chat`, conversation routes, and invoice and recurring proposal confirmation |
+| MCP | `POST /api/mcp` for Streamable HTTP requests, `GET`, `PUT`, and `DELETE /api/mcp-key` for key management |
 
-### Customers
-
-- `GET /api/customers` - List all customers
-- `GET /api/customers/:id` - Get customer by ID
-- `POST /api/customers` - Create new customer
-- `PATCH /api/customers/:id` - Update customer
-- `DELETE /api/customers/:id` - Delete customer
-
-### Invoices
-
-- `GET /api/invoices` - List invoices (optional: ?status=sent&customerId=xxx)
-- `GET /api/invoices/:id` - Get invoice with line items
-- `POST /api/invoices` - Create invoice with line items
-- `PATCH /api/invoices/:id/status` - Update invoice status
-- `DELETE /api/invoices/:id` - Delete invoice and line items
-
-### Payments
-
-- `GET /api/payments/invoice/:invoiceId` - List payments for invoice
-- `POST /api/payments` - Record a payment
-
-### Dashboard
-
-- `GET /api/dashboard/metrics` - Get KPI metrics
-
-## Request Headers
-
-All API requests require:
-```
-x-organization-id: <org-id>
-x-user-id: <user-id>
-Content-Type: application/json
-```
-
-## Example Requests
-
-### Create Customer
-```bash
-curl -X POST http://localhost:3001/api/customers \
-  -H "Content-Type: application/json" \
-  -H "x-organization-id: org_123" \
-  -H "x-user-id: user_456" \
-  -d '{
-    "name": "Acme Corp",
-    "email": "billing@acme.com",
-    "paymentTermsDays": 30
-  }'
-```
-
-### Create Invoice
-```bash
-curl -X POST http://localhost:3001/api/invoices \
-  -H "Content-Type: application/json" \
-  -H "x-organization-id: org_123" \
-  -H "x-user-id: user_456" \
-  -d '{
-    "customerId": "customer_id",
-    "invoiceNumber": "INV-2026-001",
-    "issueDate": "2026-02-10",
-    "dueDate": "2026-03-10",
-    "currency": "USD",
-    "lineItems": [
-      {
-        "description": "Web Development",
-        "quantity": 40,
-        "unitPriceCents": 10000
-      }
-    ],
-    "taxCents": 32000,
-    "note": "Payment due within 30 days"
-  }'
-```
+Money fields ending in `Cents` use integer hundredths of the invoice currency. See the [financial workflows](../../docs/financial-workflows.md) for settlement, status, and retry behavior.
 
 ## Development
 
-```bash
-# Start API server
-bun run dev:api
-
-# Server runs on http://localhost:3001
-```
-
-## Environment Variables
-
-See `.env.example` for required configuration.
+Set up [the API environment](.env.example), then run `bun run dev:api` from the repo root. The default port is 3001. Set `OPENROUTER_API_KEY` to enable the built-in AI routes.

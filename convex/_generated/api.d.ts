@@ -29,6 +29,7 @@ import type * as lib_invoiceTemplate from "../lib/invoiceTemplate.js";
 import type * as lib_ledger from "../lib/ledger.js";
 import type * as lib_recurrence from "../lib/recurrence.js";
 import type * as lib_svix from "../lib/svix.js";
+import type * as mcp from "../mcp.js";
 import type * as migrations from "../migrations.js";
 import type * as payments from "../payments.js";
 import type * as rates from "../rates.js";
@@ -63,6 +64,7 @@ declare const fullApi: ApiFromModules<{
   "lib/ledger": typeof lib_ledger;
   "lib/recurrence": typeof lib_recurrence;
   "lib/svix": typeof lib_svix;
+  mcp: typeof mcp;
   migrations: typeof migrations;
   payments: typeof payments;
   rates: typeof rates;

@@ -1,94 +1,35 @@
-# Scaly - AI-First Invoicing Platform
+# Scaly
 
-Scaly is a modern, AI-powered invoicing SaaS designed for freelancers and SMBs.
-It streamlines the invoicing process with automation, smart insights, and
-seamless payments.
+Scaly is invoicing and payment tracking for freelancers and small teams. Create an invoice by hand or ask the assistant for a proposal. Issue it, share a PDF or deliver it to a connected Scaly business, then record cash and any withholding against the balance.
 
-## 🚀 Concept
+## What Scaly does
 
-An intelligent platform that not only lets you create and send invoices but also
-helps you get paid faster through:
+- **Invoices and customers.** Bill from multiple business profiles in eight currencies. Set payment terms, tax, and discounts. Preview and export one of seven PDF templates.
+- **Payments and reporting.** Record full or partial payments with TDS. Check outstanding balances and review confirmed cash received or paid across the past 12 months.
+- **Connected businesses.** Exchange invoices inside Scaly and confirm payment reports submitted by recipients. Share PDFs yourself when invoicing customers outside Scaly.
+- **Recurring billing.** Schedule drafts for review and issuance. A schedule can run weekly, monthly, quarterly, every six months, or yearly.
+- **AI.** Propose invoices and recurring schedules, extract details from a PDF or image, and ask questions about invoice activity. Use [Scaly MCP](docs/mcp.md) to give your own AI client read-only access to supported records.
 
-- **AI-Assisted Drafting**: Generate line items and terms from simple prompts.
-- **Smart Reminders**: Automated, tone-adjusted payment follow-ups.
-- **Risk Analysis**: Scores customers based on payment history.
-- **Financial Insights**: Cash-flow forecasting and real-time metrics.
+## Develop locally
 
-## 🛠 Tech Stack
+The Bun workspace contains a React and Vite web app (`apps/web`), an Express API (`apps/api`), and the Convex backend (`convex`). Clerk supplies identity. The API uses the Vercel AI SDK with OpenRouter for the built-in assistant.
 
-Built with a high-performance modern stack:
+1. Install dependencies with `bun install --frozen-lockfile`.
+2. Set up a Convex deployment and a Clerk JWT template named `convex` with audience `convex`. Set `CLERK_JWT_ISSUER_DOMAIN` in the Convex deployment and start `bun run convex:dev`.
+3. In `apps/web/.env.local`, set `VITE_CONVEX_URL` and `VITE_CLERK_PUBLISHABLE_KEY`. Vite proxies `/api` to port 3001 in development.
+4. Copy [the API environment example](apps/api/.env.example) to `apps/api/.env.local`, then set `CONVEX_URL` and `CLERK_SECRET_KEY`. Set `OPENROUTER_API_KEY` to enable the built-in assistant. The rest of the app, including MCP, works without that key.
+5. Run `bun run dev:api` and `bun run dev:web` in separate terminals.
 
-- **Runtime & Manager**: [Bun](https://bun.sh)
-- **Database & Backend**: [Convex](https://convex.dev)
-- **Frontend**:
-  - React (via [Vite](https://vitejs.dev))
-  - TypeScript
-  - Tailwind CSS & Shadcn/UI
-  - Clerk (Authentication)
-  - React Hook Form + Zod
-- **AI & Logic**:
-  - Vercel AI SDK (tool calling + zod-validated structured output)
-  - OpenRouter (provider-agnostic model access)
+Run `bun test`, `bun run typecheck`, and `bun run build:web` to verify changes. See [QA and live verification](docs/qa.md) for prerequisites and isolated test setup.
 
-## 📂 Project Structure
+## Documentation
 
-This project is a monorepo managed by Bun workspaces:
+- [Product guide](https://www.scaly.site/document)
+- [Scaly MCP setup and tools](docs/mcp.md)
+- [REST API](apps/api/README.md)
+- [Financial workflows](docs/financial-workflows.md)
+- [Original SaaS plan](docs/saas-invoicing-plan.md)
 
-- `apps/web`: The main React frontend application.
-- `apps/api`: Backend service for AI processing and external integrations.
-- `convex`: Core backend logic, database schema, and serverless functions.
-- `docs`: Project documentation and architecture plans.
-
-## ⚡️ Quick Start
-
-### Prerequisites
-
-- [Bun](https://bun.sh) installed.
-- Convex account and project setup.
-- Clerk account for authentication.
-
-### Installation
-
-1. **Install dependencies**:
-   ```bash
-   bun install
-   ```
-
-2. **Environment Setup**:
-   - Configure `.env.local` for `apps/web` with Clerk publishable key and Convex
-     URL.
-   - Configure `.env` for `apps/api` — see `apps/api/.env.example`. Needs
-     `CONVEX_URL`, Clerk keys, and `OPENROUTER_API_KEY` for the AI routes.
-   - Initialize Convex with `bunx convex dev`.
-
-3. **Run Development Servers**:
-
-   - **Frontend**:
-     ```bash
-     bun run dev:web
-     ```
-   - **API Server**:
-     ```bash
-     bun run dev:api
-     ```
-   - **Convex**:
-     ```bash
-     bun run convex:dev
-     ```
-
-## 📝 Features (Current & Planned)
-
-- [x] **Organization & User Management**: Secure multi-tenant architecture.
-- [x] **Invoice Management**: Create, edit, and list invoices.
-- [x] **PDF Generation**: Download invoices as PDF.
-- [x] **Customer CRM**: Manage customer details.
-- [ ] **AI Insights**: Risk scoring and smart due dates (In Progress).
-- [ ] **Automated Reminders**: Configurable email follow-ups.
-
-## 📄 License
+## License
 
 MIT
-
----
-
-_Based on the [Invoicing SaaS Plan](./docs/saas-invoicing-plan.md)._

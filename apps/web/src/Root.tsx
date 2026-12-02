@@ -5,12 +5,13 @@ import { Landing } from "./landing/Landing";
 import { NotFound } from "./NotFound";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { dashboardRoutePaths, legacyDashboardPath } from "./lib/dashboardNavigation";
-import { isIndexablePath, isPublicContentPath, isWorkspacePath, likelySignedIn } from "./lib/routeShell";
+import { isIndexablePath, isPublicContentPath, isWorkspacePath, likelySignedIn, MCP_DOCUMENT_PATH } from "./lib/routeShell";
 
 // The signed-in workspace and the manual are separate downloads. A visitor to
 // the landing page gets the landing page; the app arrives when it is needed.
 const Workspace = lazy(() => import("./Workspace"));
 const LazyDocument = lazy(() => import("./Document").then((module) => ({ default: module.Document })));
+const LazyMcpDocument = lazy(() => import("./docs/McpDocument").then((module) => ({ default: module.McpDocument })));
 const LazyBlogIndex = lazy(() => import("./blog/Blog").then((module) => ({ default: module.BlogIndex })));
 const LazyBlogPost = lazy(() => import("./blog/Blog").then((module) => ({ default: module.BlogPostRoute })));
 const DeletedAccountScreen = lazy(() => import("./components/DeletedAccountScreen").then((module) => ({ default: module.DeletedAccountScreen })));
@@ -21,11 +22,13 @@ const DeletedAccountScreen = lazy(() => import("./components/DeletedAccountScree
  * instead of blanking the page while a lazy chunk downloads.
  */
 let preloadedDocument: ComponentType | null = null;
+let preloadedMcpDocument: ComponentType | null = null;
 let preloadedBlog: { BlogIndex: ComponentType; BlogPostRoute: ComponentType } | null = null;
 
 export async function preloadRoute(pathname: string) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/document") preloadedDocument = (await import("./Document")).Document;
+  else if (path === MCP_DOCUMENT_PATH) preloadedMcpDocument = (await import("./docs/McpDocument")).McpDocument;
   // The blog is prerendered too, so it gets the same like-for-like swap.
   else if (isPublicContentPath(path)) preloadedBlog = await import("./blog/Blog");
   // Start the workspace download early; no need to wait for it.
@@ -84,6 +87,7 @@ export function Root() {
     return <Suspense fallback={<RouteFallback />}><DeletedAccountScreen identityDeleted={identityDeletedFor === userId} /></Suspense>;
   }
   const DocumentPage = preloadedDocument ?? LazyDocument;
+  const McpDocumentPage = preloadedMcpDocument ?? LazyMcpDocument;
   const BlogIndexPage = preloadedBlog?.BlogIndex ?? LazyBlogIndex;
   const BlogPostPage = preloadedBlog?.BlogPostRoute ?? LazyBlogPost;
   return (
@@ -111,6 +115,7 @@ export function Root() {
           {/* Public on purpose: the manual is useful before you have an account,
               and it's the page you send someone when sharing a connect code. */}
           <Route path="/document" element={<DocumentPage />} />
+          <Route path={MCP_DOCUMENT_PATH} element={<McpDocumentPage />} />
           <Route path="/blog" element={<BlogIndexPage />} />
           <Route path="/blog/:slug" element={<BlogPostPage />} />
           {/* The host answers unknown URLs with a static 404 page; this is the

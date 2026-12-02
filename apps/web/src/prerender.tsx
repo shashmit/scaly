@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
 import { Document, DOCUMENT_META } from "./Document";
+import { McpDocument, MCP_DOCUMENT_META } from "./docs/McpDocument";
 import { Landing, LANDING_META } from "./landing/Landing";
 import { LANDING_FAQ } from "./landing/faq";
 import { NotFound, NOT_FOUND_META } from "./NotFound";
@@ -24,6 +25,7 @@ export function publicPages() {
   return [
     { meta: LANDING_META, element: <Landing />, file: "index.html", source: "src/landing/Landing.tsx", head: HERO_PRELOAD + landingFaq, lastmod: "", article: false },
     { meta: DOCUMENT_META, element: <Document staticRender />, file: "document.html", source: "src/Document.tsx", head: "", lastmod: "", article: false },
+    { meta: MCP_DOCUMENT_META, element: <McpDocument staticRender />, file: "document/mcp.html", source: "src/docs/McpDocument.tsx", head: "", lastmod: "", article: false },
     { meta: BLOG_META, element: <BlogIndex />, file: "blog.html", source: "src/blog/posts.ts", head: jsonLdScript(blogIndexJsonLd()), lastmod: "", article: false },
     ...POSTS.map((post) => ({
       meta: { title: `${post.title} — Scaly`, description: post.description, path: postPath(post.slug) },
