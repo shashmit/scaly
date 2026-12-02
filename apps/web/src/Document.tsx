@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { SignedIn, SignedOut } from "@clerk/clerk-react";
 import "./landing/landing.css";
 import { usePageMeta } from "./lib/pageMeta";
+import { FooterLinks } from "./landing/PublicFooter";
 
 export const DOCUMENT_META = {
   title: "How Scaly works — Product guide",
@@ -423,6 +424,7 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
             <TramMark />
             <span>Scaly</span>
           </span>
+          <FooterLinks />
           <span className="lp-foot-note">Invoicing for freelancers and small teams · © 2026</span>
         </div>
       </footer>

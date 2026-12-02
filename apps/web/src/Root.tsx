@@ -5,12 +5,14 @@ import { Landing } from "./landing/Landing";
 import { NotFound } from "./NotFound";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { dashboardRoutePaths, legacyDashboardPath } from "./lib/dashboardNavigation";
-import { isWorkspacePath, likelySignedIn } from "./lib/routeShell";
+import { isIndexablePath, isPublicContentPath, isWorkspacePath, likelySignedIn } from "./lib/routeShell";
 
 // The signed-in workspace and the manual are separate downloads. A visitor to
 // the landing page gets the landing page; the app arrives when it is needed.
 const Workspace = lazy(() => import("./Workspace"));
 const LazyDocument = lazy(() => import("./Document").then((module) => ({ default: module.Document })));
+const LazyBlogIndex = lazy(() => import("./blog/Blog").then((module) => ({ default: module.BlogIndex })));
+const LazyBlogPost = lazy(() => import("./blog/Blog").then((module) => ({ default: module.BlogPostRoute })));
 const DeletedAccountScreen = lazy(() => import("./components/DeletedAccountScreen").then((module) => ({ default: module.DeletedAccountScreen })));
 
 /**
@@ -19,10 +21,13 @@ const DeletedAccountScreen = lazy(() => import("./components/DeletedAccountScree
  * instead of blanking the page while a lazy chunk downloads.
  */
 let preloadedDocument: ComponentType | null = null;
+let preloadedBlog: { BlogIndex: ComponentType; BlogPostRoute: ComponentType } | null = null;
 
 export async function preloadRoute(pathname: string) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/document") preloadedDocument = (await import("./Document")).Document;
+  // The blog is prerendered too, so it gets the same like-for-like swap.
+  else if (isPublicContentPath(path)) preloadedBlog = await import("./blog/Blog");
   // Start the workspace download early; no need to wait for it.
   else if (isWorkspacePath(path)) void import("./Workspace").catch(() => { /* The lazy route retries and reports. */ });
 }
@@ -53,7 +58,7 @@ export function Root() {
   useEffect(() => {
     const robots = document.querySelector('meta[name="robots"]');
     const path = pathname.replace(/\/+$/, "") || "/";
-    robots?.setAttribute("content", path === "/" || path === "/document"
+    robots?.setAttribute("content", isIndexablePath(path)
       ? "index, follow, max-image-preview:large"
       : "noindex, nofollow");
   }, [pathname]);
@@ -79,6 +84,8 @@ export function Root() {
     return <Suspense fallback={<RouteFallback />}><DeletedAccountScreen identityDeleted={identityDeletedFor === userId} /></Suspense>;
   }
   const DocumentPage = preloadedDocument ?? LazyDocument;
+  const BlogIndexPage = preloadedBlog?.BlogIndex ?? LazyBlogIndex;
+  const BlogPostPage = preloadedBlog?.BlogPostRoute ?? LazyBlogPost;
   return (
     <ErrorBoundary fullPage resetKey={pathname}>
       <Suspense fallback={<RouteFallback />}>
@@ -104,6 +111,8 @@ export function Root() {
           {/* Public on purpose: the manual is useful before you have an account,
               and it's the page you send someone when sharing a connect code. */}
           <Route path="/document" element={<DocumentPage />} />
+          <Route path="/blog" element={<BlogIndexPage />} />
+          <Route path="/blog/:slug" element={<BlogPostPage />} />
           {/* The host answers unknown URLs with a static 404 page; this is the
               same message for a bad link followed inside the app. */}
           <Route path="*" element={<NotFound />} />

@@ -22,3 +22,13 @@ export function likelySignedIn(cookie: string): boolean {
   const match = /(?:^|;\s*)__client_uat(?:_[^=]*)?=(\d+)/.exec(cookie);
   return match !== null && match[1] !== "0";
 }
+
+/** The blog index and its posts: public, prerendered reading pages. */
+export function isPublicContentPath(pathname: string): boolean {
+  return pathname === "/blog" || pathname.startsWith("/blog/");
+}
+
+/** Pages a search engine should index. Everything else is the signed-in app. */
+export function isIndexablePath(pathname: string): boolean {
+  return pathname === "/" || pathname === "/document" || isPublicContentPath(pathname);
+}

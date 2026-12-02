@@ -1,13 +1,15 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import { notFoundPage, publicPages } from "../src/prerender.tsx";
 
 // Render the actual public components without credentials, network calls, or
 // an authenticated app. React replaces this markup when the client starts.
 //
-// Four files come out of one built template:
+// These files come out of one built template:
 //   index.html     the landing page, prerendered
 //   document.html  the manual, prerendered
+//   blog.html      the blog index, and blog/<slug>.html for each post
 //   app.html       an empty shell for the signed-in workspace routes, so a
 //                  dashboard load no longer flashes the landing page first
 //   404.html       a static page the host serves, with a 404 status, for any
@@ -43,10 +45,12 @@ function lastModified(source) {
   if (!template.includes(HEAD_SLOT)) throw new Error("index.html lost its <!--route-head--> slot; prerender cannot place per-page head tags.");
   const pages = publicPages();
 
-  for (const { meta, file, url, html, head } of pages) {
-    const output = withMeta(template, meta, url)
+  for (const { meta, file, url, html, head, article } of pages) {
+    let output = withMeta(template, meta, url)
       .replace(HEAD_SLOT, () => head)
       .replace(ROOT, () => `<div id="root">${html}</div>`);
+    if (article) output = output.replace(/(<meta property="og:type" content=")[^"]*(")/, (_, before, after) => `${before}article${after}`);
+    await mkdir(dirname(`dist/${file}`), { recursive: true });
     await writeFile(`dist/${file}`, output);
   }
 
@@ -65,7 +69,23 @@ function lastModified(source) {
 
   await writeFile(
     "dist/sitemap.xml",
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(({ url, source }) => `  <url><loc>${escape(url)}</loc><lastmod>${lastModified(source)}</lastmod></url>`).join("\n")}\n</urlset>\n`,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(({ url, source, lastmod }) => `  <url><loc>${escape(url)}</loc><lastmod>${lastmod || lastModified(source)}</lastmod></url>`).join("\n")}\n</urlset>\n`,
   );
-  console.log(`Prerendered ${pages.length} public pages, the app shell, the 404 page and the sitemap.`);
+  // A plain index of the public pages for language-model crawlers, alongside
+  // the sitemap that search engines read.
+  await writeFile(
+    "dist/llms.txt",
+    [
+      "# Scaly",
+      "",
+      "> Invoicing for freelancers and small teams. Describe the work in a sentence and Scaly drafts the invoice; review it, download a PDF, and track every payment until it is settled.",
+      "",
+      "## Pages",
+      "",
+      ...pages.map(({ meta, url }) => `- [${meta.title}](${url}): ${meta.description}`),
+      "",
+    ].join("\n"),
+  );
+
+  console.log(`Prerendered ${pages.length} public pages, the app shell, the 404 page, the sitemap and llms.txt.`);
 }

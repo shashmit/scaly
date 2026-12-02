@@ -4,6 +4,13 @@ This document covers changes made since Friday, September 4, 2026 at 4:00 PM IST
 
 ## Unreleased — December 2, 2026
 
+### Landing copy and blog
+
+- Rewrote the landing page against what the product does today: seven templates, tax as a rate or amount, part payments and TDS, eight currencies, schedules that prepare drafts. Added an FAQ that says plainly what Scaly does not do (it does not email invoices or collect payments).
+- Added a blog at `/blog` with ten guides on invoicing and getting paid. Each opens with a direct answer, ends with common questions, and is prerendered with BlogPosting, FAQPage and breadcrumb structured data.
+- The blog is linked from the footer of every public page, not the header.
+- The sitemap lists the blog, and the build writes `llms.txt` alongside it.
+
 ### Invoice templates redesign
 
 - All seven templates (Classic, Modern, Minimal, Bold, Ledger, Editorial, Kami) are redrawn on shared parts (`templates/parts.tsx`), so every one prints the same fields the same way. Each leads with the amount due and the due date.

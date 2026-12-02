@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dashboardRoutePaths } from "./dashboardNavigation";
-import { WORKSPACE_SECTIONS, isWorkspacePath, likelySignedIn } from "./routeShell";
+import { WORKSPACE_SECTIONS, isIndexablePath, isPublicContentPath, isWorkspacePath, likelySignedIn } from "./routeShell";
 
 const vercel = JSON.parse(readFileSync(join(import.meta.dir, "../../../../vercel.json"), "utf8"));
 
@@ -41,5 +41,23 @@ describe("likelySignedIn", () => {
   test("a session timestamp means wait for the auth library", () => {
     expect(likelySignedIn("__client_uat=1764633600")).toBe(true);
     expect(likelySignedIn("a=b; __client_uat_AbCd1234=1764633600; c=d")).toBe(true);
+  });
+});
+
+describe("public content", () => {
+  test("the blog is public, indexable and not part of the workspace", () => {
+    for (const path of ["/blog", "/blog/net-30-payment-terms"]) {
+      expect(isPublicContentPath(path)).toBe(true);
+      expect(isIndexablePath(path)).toBe(true);
+      expect(isWorkspacePath(path)).toBe(false);
+    }
+    expect(isPublicContentPath("/blogging")).toBe(false);
+    expect(isIndexablePath("/dashboard")).toBe(false);
+  });
+
+  test("the host serves the prerendered blog files", () => {
+    const destinations = Object.fromEntries(vercel.rewrites.map((rule) => [rule.source, rule.destination]));
+    expect(destinations["/blog"]).toBe("/blog.html");
+    expect(destinations["/blog/:slug"]).toBe("/blog/:slug.html");
   });
 });

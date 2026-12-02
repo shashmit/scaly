@@ -67,6 +67,14 @@
       "destination": "/document.html"
     },
     {
+      "source": "/blog",
+      "destination": "/blog.html"
+    },
+    {
+      "source": "/blog/:slug",
+      "destination": "/blog/:slug.html"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api"
     },
