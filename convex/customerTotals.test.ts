@@ -38,7 +38,7 @@ const invoiceRow = (userId: any, customerId: any, over: Record<string, unknown> 
 });
 
 test("clients are rolled up with their invoice counts and totals", async () => {
-  const f = await fixture();
+  const f = await fixture("USD");
   await f.t.run(async ctx => {
     await ctx.db.insert("invoices", invoiceRow(f.userId, f.acmeId, { invoiceNumber: "INV-1", customerName: "Acme", totalCents: 10_000 }));
     await ctx.db.insert("invoices", invoiceRow(f.userId, f.acmeId, { invoiceNumber: "INV-2", customerName: "Acme", totalCents: 5_000, issueDate: "2026-02-01" }));
@@ -63,7 +63,7 @@ test("another user's invoices never appear in the rollup", async () => {
 });
 
 test("every status counts toward a client's billed total", async () => {
-  const f = await fixture();
+  const f = await fixture("USD");
   await f.t.run(async ctx => {
     for (const status of ["draft", "sent", "overdue", "paid", "void"] as const) {
       await ctx.db.insert("invoices", invoiceRow(f.userId, f.acmeId, { invoiceNumber: `INV-${status}`, customerName: "Acme", status, totalCents: 1_000 }));
@@ -87,7 +87,7 @@ test("totals convert into the user's reporting currency and warn when a rate is 
   expect(result.warnings).toEqual([MISSING_RATE_WARNING]);
 });
 
-test("an account with no invoices reports no clients", async () => {
+test("an account with no invoices reports no clients, in rupees until it picks a currency", async () => {
   const f = await fixture();
-  expect(await f.owner.query(api.invoices.listCustomerTotals, {})).toEqual({ currency: "USD", customers: [], warnings: [] });
+  expect(await f.owner.query(api.invoices.listCustomerTotals, {})).toEqual({ currency: "INR", customers: [], warnings: [] });
 });

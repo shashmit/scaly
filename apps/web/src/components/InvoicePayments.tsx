@@ -15,10 +15,6 @@ type Ledger = Awaited<ReturnType<typeof paymentsApi.listByInvoice>>;
 type Money = (cents: number) => string;
 type Props = {
   invoice: any;
-  mode: "owner" | "received";
-  readOnly?: boolean;
-  /** The connected business this invoice went to, when known — names the "Sent" row. */
-  counterparty?: string;
   onChanged: () => Promise<void>;
 };
 
@@ -26,7 +22,7 @@ type Props = {
  * The right-hand column of an open invoice: what is still owed, the one action
  * the reader can take about it, and everything that has happened so far.
  */
-export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChanged }: Props) {
+export function InvoicePayments({ invoice, onChanged }: Props) {
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,7 +38,6 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
   const [method, setMethod] = useState("");
   const [reference, setReference] = useState("");
   const operation = useRef(createOperationIdentity());
-  const reportOperations = useRef(new Map<string, ReturnType<typeof createOperationIdentity>>());
   const money: Money = (cents) => formatMoney(cents, invoice.currency);
   // The form always starts from what is still owed after the latest change.
   const show = (data: Ledger) => {
@@ -56,8 +51,8 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
       if (current) show(data);
     }).catch(err => { if (current) setError(err.message || "Unable to load payments."); });
     return () => { current = false; };
-    // Issuing, sending or voiding adds to the activity below without remounting.
-  }, [invoice._id, invoice.status, invoice.sentAt]);
+    // Issuing or voiding adds to the activity below without remounting.
+  }, [invoice._id, invoice.status]);
 
   const remaining = ledger?.balance.remainingCents ?? 0;
   const majorToCents = (value: string) => {
@@ -69,9 +64,7 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
   let validation = "";
   try { settlement = calculateSettlement({ grossCents, baseCents, rate: rate.trim() ? Number(rate) : NaN, remainingCents: remaining, deductTds }); }
   catch (err) { validation = (err as Error).message; }
-  // One report at a time: the sender has to answer it before another is accepted.
-  const reportPending = mode === "received" && Boolean(ledger?.reports.some(report => report.status === "pending"));
-  const canPay = !reportPending && (mode === "received" || !readOnly) && ["sent", "overdue"].includes(invoice.status) && remaining > 0;
+  const canPay = ["sent", "overdue"].includes(invoice.status) && remaining > 0;
   const payload = { invoiceId: invoice._id, ...settlement, withholdingRate: deductTds ? Number(rate) : 0, withholdingBaseCents: deductTds ? baseCents : 0, paidAt, method: method.trim() || undefined, reference: reference.trim() || undefined };
   // Register each edit, including edits made after an uncertain network result.
   const operationId = operation.current.forPayload(JSON.stringify({ ...payload, gross, rate, base, customBase, deductTds }));
@@ -81,7 +74,7 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
     if (!settlement || busy || awaitingRefresh) return;
     setBusy(true); setError("");
     try {
-      await (mode === "received" ? paymentsApi.report : paymentsApi.record)({ ...payload, operationId });
+      await paymentsApi.record({ ...payload, operationId });
       operation.current.succeeded();
       setAwaitingRefresh(true);
       await refresh();
@@ -89,21 +82,6 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
       setAwaitingRefresh(false);
       setFormOpen(false);
     } catch (err) { setError((err as Error).message || "Unable to save payment. Retry with the same details."); }
-    finally { setBusy(false); }
-  };
-  const reviewReport = async (id: string, action: "confirm" | "reject") => {
-    if (busy || awaitingRefresh) return;
-    const key = `${id}:${action}`;
-    let identity = reportOperations.current.get(key);
-    if (!identity) { identity = createOperationIdentity(); reportOperations.current.set(key, identity); }
-    setBusy(true); setError("");
-    try {
-      await (action === "confirm" ? paymentsApi.confirmReport : paymentsApi.rejectReport)(id, identity.forPayload(key));
-      identity.succeeded();
-      setAwaitingRefresh(true);
-      await refresh(); await onChanged();
-      setAwaitingRefresh(false);
-    } catch (err) { setError((err as Error).message || "Unable to review this report."); }
     finally { setBusy(false); }
   };
   const refreshDetails = async () => {
@@ -114,7 +92,6 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
   };
 
   const disabled = busy || awaitingRefresh;
-  const verb = mode === "received" ? "Report a payment" : "Record a payment";
 
   return <section className="card invoice-payments" aria-label="Payments and activity">
     <h3>Payments and activity</h3>
@@ -127,10 +104,9 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
       <BalanceSummary balance={ledger.balance} totalCents={invoice.totalCents} money={money} status={invoice.status} />
 
       {canPay && <div className="payments-action">
-        {!formOpen ? <>
-          <button type="button" className="primaryButton" onClick={() => setFormOpen(true)}>{verb}</button>
-          {mode === "received" && <p className="payments-action-hint">The sender confirms your report before the balance changes.</p>}
-        </> : <form className="payments-form" onSubmit={submit} aria-label={verb}>
+        {!formOpen
+          ? <button type="button" className="primaryButton" onClick={() => setFormOpen(true)}>Record a payment</button>
+          : <form className="payments-form" onSubmit={submit} aria-label="Record a payment">
           <fieldset disabled={disabled}>
             <label className="span-2">
               <span className="field-label">{deductTds ? "Amount settled, including TDS" : "Amount settled"}</span>
@@ -170,20 +146,16 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
             </label>
           </fieldset>
           {settlement
-            ? <p className="payments-form-summary">Cash <strong>{money(settlement.amountCents)}</strong>{deductTds && <> · TDS <strong>{money(settlement.withholdingCents)}</strong> on {money(baseCents)}</>}. Lower the amount for a partial payment.</p>
+            ? <p className="payments-form-summary">Cash <strong>{money(settlement.amountCents)}</strong>{deductTds && <>, TDS <strong>{money(settlement.withholdingCents)}</strong> on {money(baseCents)}</>}. Lower the amount for a partial payment.</p>
             : <p className="payments-form-summary" role="status">{validation}</p>}
           <div className="payments-form-actions">
             <button type="button" className="ghostButton" disabled={busy} onClick={() => setFormOpen(false)}>Cancel</button>
-            <button type="submit" className="primaryButton" disabled={disabled || !settlement}>{busy ? "Saving…" : mode === "received" ? "Submit report" : "Record payment"}</button>
+            <button type="submit" className="primaryButton" disabled={disabled || !settlement}>{busy ? "Saving…" : "Record payment"}</button>
           </div>
         </form>}
       </div>}
 
-      <ActivityTimeline
-        rows={activityFor(ledger, { mode, readOnly, money, counterparty })}
-        busy={disabled}
-        onReview={(id, action) => void reviewReport(id, action)}
-      />
+      <ActivityTimeline rows={activityFor(ledger, { money })} />
     </>}
   </section>;
 }
@@ -222,12 +194,8 @@ export function BalanceSummary({ balance, totalCents, money, status }: { balance
   );
 }
 
-/** One list for payments, reports and lifecycle events, newest first. */
-export function ActivityTimeline({ rows, busy, onReview }: {
-  rows: ActivityRow[];
-  busy: boolean;
-  onReview: (reportId: string, action: "confirm" | "reject") => void;
-}) {
+/** One list for payments and lifecycle events, newest first. */
+export function ActivityTimeline({ rows }: { rows: ActivityRow[] }) {
   return (
     <div className="activity">
       <h4>Activity</h4>
@@ -240,12 +208,8 @@ export function ActivityTimeline({ rows, busy, onReview }: {
               {row.amount ? <span className="activity-row-amount mono">{row.amount}</span> : <span />}
               <span className="activity-row-meta">
                 <time dateTime={row.at}>{row.date}</time>
-                {row.detail && <> · {row.detail}</>}
+                {row.detail && <span className="activity-row-detail">{row.detail}</span>}
               </span>
-              {row.review && <div className="activity-row-review">
-                <button type="button" className="secondaryButton" disabled={busy} onClick={() => onReview(row.review!.reportId, "confirm")}>Confirm</button>
-                <button type="button" className="ghostButton" disabled={busy} onClick={() => onReview(row.review!.reportId, "reject")}>Reject</button>
-              </div>}
             </li>
           ))}
         </ol>}

@@ -1,21 +1,11 @@
 import { Fragment, useState, useEffect } from "react";
-import { Archive, Copy, MoreHorizontal, Pencil, RotateCcw, Star } from "lucide-react";
+import { Archive, MoreHorizontal, Pencil, Plus, RotateCcw, Star } from "lucide-react";
 import { businessesApi } from "./lib/api";
 import { invalidateBusinesses, type Business } from "./lib/business";
 import { BusinessModal } from "./BusinessModal";
 import { useFeedback } from "./components/Feedback";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "./components/EmptyState";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Loader } from "./components/Loader";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 
-type Row = Business & { _id: string; connectCode?: string | null };
+type Row = Business & { _id: string };
 
 export type BusinessActionId = "make-default" | "edit" | "archive" | "restore";
 
@@ -126,153 +116,102 @@ export function BusinessProfile() {
     }
   };
 
-  const copyCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      updateToast(showLoading({ title: "Code copied" }), {
-        variant: "success",
-        title: "Code copied",
-        message: "Share it with a business that uses Scaly.",
-        duration: 2500,
-      });
-    } catch {
-      updateToast(showLoading({ title: "Copy failed" }), {
-        variant: "error",
-        title: "Couldn't copy",
-        message: `Your code is ${code}`,
-        duration: 5000,
-      });
-    }
+  const openEditor = (row: Row | null) => {
+    setEditing(row);
+    setShowModal(true);
   };
+
+  if (loading && businesses.length === 0) return <Loader label="Loading businesses..." />;
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="m-0 text-sm text-muted-foreground">
-          {businesses.length === 0 && !loading
-            ? "Add the business you invoice as — it prints as the From block."
-            : "Share a business's connect code and other Scaly users can send you invoices directly. The one marked Default is pre-selected on new invoices."}
-        </p>
-        <Button
-          onClick={() => {
-            setEditing(null);
-            setShowModal(true);
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          Add Business
-        </Button>
-      </div>
-
-      <Card className="p-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Tax ID</TableHead>
-              <TableHead>Connect code</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {businesses.length > 0 ? (
-              businesses.map((row) => (
-                <TableRow key={row._id}>
-                  <TableCell className="font-medium">
-                    {row.name}
-                    {row._id === defaultId && (
-                      <Badge className="ml-2" variant="brand">Default</Badge>
-                    )}
-                    {row.archived && (
-                      <Badge className="ml-2" variant="muted">Archived</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>{row.email || "-"}</TableCell>
-                  <TableCell>{row.phone || "-"}</TableCell>
-                  <TableCell>{row.taxId || "-"}</TableCell>
-                  <TableCell>
-                    {/* An archived business cannot be connected to, so its code is not offered. */}
-                    {row.connectCode && !row.archived ? (
-                      <div className="code-chip-row">
-                        <code className="code-chip">{row.connectCode}</code>
-                        <button
-                          type="button"
-                          className="invoice-more-trigger code-copy-trigger"
-                          aria-label={`Copy connect code for ${row.name}`}
-                          title="Copy connect code"
-                          onClick={() => copyCode(row.connectCode!)}
-                        >
-                          <Copy aria-hidden="true" />
-                        </button>
-                      </div>
-                    ) : "-"}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className="invoice-more-trigger"
-                          aria-label={`More actions for ${row.name}`}
-                        >
-                          <MoreHorizontal aria-hidden="true" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
-                        {businessActionIds(row._id === defaultId, Boolean(row.archived)).map((actionId) => (
-                          <Fragment key={actionId}>
-                            {(actionId === "archive" || actionId === "restore") && <DropdownMenuSeparator />}
-                            <DropdownMenuItem
-                              className="invoice-action-menu-item"
-                              onSelect={() => {
-                                if (actionId === "make-default") void handleSetDefault(row);
-                                else if (actionId === "edit") {
-                                  setEditing(row);
-                                  setShowModal(true);
-                                } else {
-                                  void handleArchive(row);
-                                }
-                              }}
-                            >
-                              {actionId === "make-default" && <Star aria-hidden="true" />}
-                              {actionId === "edit" && <Pencil aria-hidden="true" />}
-                              {actionId === "archive" && <Archive aria-hidden="true" />}
-                              {actionId === "restore" && <RotateCcw aria-hidden="true" />}
-                              {actionId === "make-default" ? "Make default" :
-                                actionId === "edit" ? "Edit business" :
-                                actionId === "archive" ? "Archive business" : "Restore business"}
-                            </DropdownMenuItem>
-                          </Fragment>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={6} className="p-0">
-                  {loading ? (
-                    <div className="py-12 text-center text-muted-foreground">Loading businesses...</div>
-                  ) : (
-                    <EmptyState
-                      icon="ticket"
-                      title="No business on file"
-                      body="Add the business you invoice as. It prints as the From block, so every invoice carries your name."
-                      action={<Button onClick={() => { setEditing(null); setShowModal(true); }}>Add your business</Button>}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </Card>
+      {businesses.length === 0 ? (
+        <EmptyState
+          icon="ticket"
+          title="No business on file"
+          body="Add your own business, the one you bill from. It prints as the From block, so every invoice carries your name."
+          action={<button type="button" className="primaryButton" onClick={() => openEditor(null)}>Add your business</button>}
+        />
+      ) : (
+        <>
+          <div className="section-head">
+            <p className="section-note">Your own business, the one you bill from. It prints as From on every invoice, and new invoices start with the default.</p>
+            <button type="button" className="primaryButton" onClick={() => openEditor(null)}>
+              <Plus aria-hidden="true" size={16} />
+              Add business
+            </button>
+          </div>
+          <div className="table-container">
+            <table className="table ledger-table ledger-table--people">
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>Phone</th>
+                  <th>Tax ID</th>
+                  <th>Status</th>
+                  <th><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {businesses.map((row) => (
+                  <tr key={row._id} className="history-row" onClick={() => openEditor(row)}>
+                    <td className="cell-name is-strong">
+                      {row.name}
+                      {row.email && <span className="cell-note">{row.email}</span>}
+                    </td>
+                    <td className="cell-phone is-muted">{row.phone || "-"}</td>
+                    <td className="cell-currency td-num is-muted">{row.taxId || "-"}</td>
+                    <td className="cell-total">
+                      {row.archived
+                        ? <span className="status-pill cancelled">Archived</span>
+                        : row._id === defaultId ? <span className="status-pill sent">Default</span> : null}
+                    </td>
+                    <td className="cell-actions td-end" onClick={(event) => event.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="invoice-more-trigger"
+                            aria-label={`More actions for ${row.name}`}
+                          >
+                            <MoreHorizontal aria-hidden="true" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
+                          {businessActionIds(row._id === defaultId, Boolean(row.archived)).map((actionId) => (
+                            <Fragment key={actionId}>
+                              {(actionId === "archive" || actionId === "restore") && <DropdownMenuSeparator />}
+                              <DropdownMenuItem
+                                className="invoice-action-menu-item"
+                                onSelect={() => {
+                                  if (actionId === "make-default") void handleSetDefault(row);
+                                  else if (actionId === "edit") {
+                                    openEditor(row);
+                                  } else {
+                                    void handleArchive(row);
+                                  }
+                                }}
+                              >
+                                {actionId === "make-default" && <Star aria-hidden="true" />}
+                                {actionId === "edit" && <Pencil aria-hidden="true" />}
+                                {actionId === "archive" && <Archive aria-hidden="true" />}
+                                {actionId === "restore" && <RotateCcw aria-hidden="true" />}
+                                {actionId === "make-default" ? "Make default" :
+                                  actionId === "edit" ? "Edit business" :
+                                  actionId === "archive" ? "Archive business" : "Restore business"}
+                              </DropdownMenuItem>
+                            </Fragment>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {showModal && (
         <BusinessModal

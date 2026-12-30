@@ -1,11 +1,11 @@
 import { formatDate } from "./format";
 /**
- * Turns an invoice's payments, payment reports and lifecycle events into one
- * timeline, newest first. Each fact appears once: a payment is its payment
- * row, a report is its report row, and the `payment_*` events the server also
- * writes are dropped rather than shown a second time in different words.
+ * Turns an invoice's payments and lifecycle events into one timeline, newest
+ * first. Each fact appears once: a payment is its payment row, and the
+ * `payment_*` events the server also writes are dropped rather than shown a
+ * second time in different words.
  */
-export type ActivityTone = "payment" | "pending" | "rejected" | "lifecycle" | "muted";
+export type ActivityTone = "payment" | "lifecycle" | "muted";
 
 export type ActivityRow = {
   id: string;
@@ -15,24 +15,15 @@ export type ActivityRow = {
   detail?: string;
   amount?: string;
   tone: ActivityTone;
-  /** Present when the reader may confirm or reject this report. */
-  review?: { reportId: string };
 };
 
 type Ledger = {
   payments: any[];
-  reports: any[];
   events: any[];
   balance: { cashCents: number; withheldCents: number; remainingCents: number; unverifiedCents?: number };
 };
 
-type Options = {
-  mode: "owner" | "received";
-  readOnly?: boolean;
-  money: (cents: number) => string;
-  /** The other business, when known — names who an invoice was sent to. */
-  counterparty?: string;
-};
+type Options = { money: (cents: number) => string };
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -72,12 +63,11 @@ const withholdingDetail = (money: Options["money"], row: { withholdingCents?: nu
 
 const join = (parts: Array<string | null | undefined>) => {
   const kept = parts.filter((part): part is string => Boolean(part && part.trim()));
-  return kept.length ? kept.join(" · ") : undefined;
+  return kept.length ? kept.join(", ") : undefined;
 };
 
 export function activityFor(ledger: Ledger, options: Options): ActivityRow[] {
   const { money } = options;
-  const canReview = options.mode === "owner" && !options.readOnly;
 
   const payments: ActivityRow[] = ledger.payments.map((payment) => ({
     id: `payment:${payment._id}`,
@@ -89,42 +79,21 @@ export function activityFor(ledger: Ledger, options: Options): ActivityRow[] {
     tone: isLegacy(payment.method) ? "muted" : "payment",
   }));
 
-  // A confirmed report has become a payment, and that row speaks for it.
-  const reports: ActivityRow[] = ledger.reports
-    .filter((report) => report.status !== "confirmed")
-    .map((report) => {
-      const pending = report.status === "pending";
-      return {
-        id: `report:${report._id}`,
-        at: report.paidAt,
-        date: formatActivityDate(report.paidAt),
-        title: pending
-          ? options.mode === "owner" ? "Payment reported · awaiting your confirmation" : "Payment reported · awaiting confirmation"
-          : "Payment report rejected",
-        amount: money(report.amountCents),
-        detail: join([withholdingDetail(money, report), report.method, report.reference]),
-        tone: pending ? "pending" : "rejected",
-        review: pending && canReview ? { reportId: report._id } : undefined,
-      };
-    });
-
   const events: ActivityRow[] = ledger.events
     .filter((event) => !String(event.kind ?? "").startsWith("payment_"))
     .map((event) => {
       const kind = String(event.kind ?? "");
-      // Naming who it went to says more than the server's generic detail does.
-      const named = kind === "sent" && Boolean(options.counterparty);
       return {
         id: `event:${event._id}`,
         at: event.at,
         date: formatActivityDate(event.at),
-        title: named ? `Sent to ${options.counterparty}` : LIFECYCLE[kind] ?? humanise(kind || "Invoice updated"),
-        detail: named ? undefined : event.detail || undefined,
+        title: LIFECYCLE[kind] ?? humanise(kind || "Invoice updated"),
+        detail: event.detail || undefined,
         tone: "lifecycle" as const,
       };
     });
 
-  return [...payments, ...reports, ...events].sort((a, b) => sortKey(b.at).localeCompare(sortKey(a.at)));
+  return [...payments, ...events].sort((a, b) => sortKey(b.at).localeCompare(sortKey(a.at)));
 }
 
 // A date-only stamp sorts as the end of its day, so a payment dated today lands

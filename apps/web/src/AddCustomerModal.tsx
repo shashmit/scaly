@@ -142,7 +142,7 @@ export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submi
 
       <div style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-          <label className="field-label" style={{ marginBottom: 0 }}>Billing Address</label>
+          <label className="field-label" style={{ marginBottom: 0 }}>Billing address</label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 400, cursor: 'pointer' }}>
             <input type="checkbox" {...register("showBillingAddress")} style={{ margin: 0, cursor: 'pointer' }} />
             Show on invoice
@@ -153,7 +153,7 @@ export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submi
 
       <div style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-          <label className="field-label" style={{ marginBottom: 0 }}>Shipping Address</label>
+          <label className="field-label" style={{ marginBottom: 0 }}>Shipping address</label>
           <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)', fontWeight: 400, cursor: 'pointer' }}>
             <input type="checkbox" {...register("showShippingAddress")} style={{ margin: 0, cursor: 'pointer' }} />
             Show on invoice
@@ -168,13 +168,13 @@ export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submi
           <input {...register("taxId")} className="field-input" />
         </div>
         <div>
-          <label className="field-label">GST Number</label>
+          <label className="field-label">GST number</label>
           <input {...register("gstNumber")} className="field-input" />
         </div>
       </div>
 
       <div style={{ marginBottom: '1rem' }}>
-        <label className="field-label">Additional Details</label>
+        <label className="field-label">Additional details</label>
         <textarea
           {...register("message")}
           rows={3}
@@ -192,7 +192,7 @@ export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submi
          <select {...register("currency")} className="field-input">
            <option value="">Account default</option>
            {CURRENCIES.map(c => (
-             <option key={c.code} value={c.code}>{c.symbol} {c.code} · {c.name}</option>
+             <option key={c.code} value={c.code}>{c.code}, {c.name}</option>
            ))}
          </select>
          <span className="field-hint">Invoices for this customer use this currency instead of your default.</span>
@@ -212,7 +212,7 @@ export function AddCustomerModal({ onClose, onSuccess, customer }: AddCustomerMo
   return (
     <div className="modal-backdrop">
       <div className="card modal-card" style={{ width: 'min(520px, 100%)' }}>
-        <span className="eyebrow">Bill to</span>
+        <span className="eyebrow">Someone you bill, shown as Bill to</span>
         <h2 style={{ margin: "0.2rem 0 1.25rem" }}>{customer ? "Edit customer" : "New customer"}</h2>
         <CustomerForm customer={customer} onSuccess={onSuccess} onCancel={onClose} />
       </div>

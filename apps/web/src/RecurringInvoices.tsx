@@ -327,24 +327,22 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
       {error && <Notice tone="error" title="Schedules could not be refreshed">{error}</Notice>}
 
       {recurring.length === 0 ? (
-        <div className="card" style={{ padding: 0 }}>
-          <EmptyState
-            icon="clock"
-            title="Nothing repeats yet"
-            body='Set up a schedule and Scaly will prepare a draft for each occurrence.'
-            action={onCreate && <button className="primaryButton" onClick={onCreate}>New recurring invoice</button>}
-          />
-        </div>
+        <EmptyState
+          icon="clock"
+          title="Nothing repeats yet"
+          body='Set up a schedule and Scaly will prepare a draft for each occurrence.'
+          action={onCreate && <button className="primaryButton" onClick={onCreate}>New recurring invoice</button>}
+        />
       ) : (
-        <div className="card recurring-table-card">
-          <div className="table-container recurring-table-container">
-            <table className="table">
+        <div>
+          <div className="table-container">
+            <table className="table ledger-table ledger-table--schedules">
               <thead>
                 <tr>
                   <th>Customer</th>
-                  <th>Amount</th>
                   <th>Repeats</th>
                   <th>Next invoice</th>
+                  <th className="td-end">Each invoice</th>
                   <th>Status</th>
                   <th><span className="sr-only">Actions</span></th>
                 </tr>
@@ -356,20 +354,16 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
                     className="recurring-row"
                     onClick={() => openSchedule(item._id)}
                   >
-                    <td>
-                      <div style={{ fontWeight: 500 }}>{getCustomerName(item.customerId)}</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{item.lineItems.length} {item.lineItems.length === 1 ? "item" : "items"}</div>
+                    <td className="cell-name is-strong">
+                      {getCustomerName(item.customerId)}
+                      <span className="cell-note">{item.lineItems.length} {item.lineItems.length === 1 ? "item" : "items"}</span>
                     </td>
-                    <td className="td-num" style={{ fontWeight: 500 }}>
-                      {formatRecurringAmount(item)}
-                    </td>
-                    <td>{INTERVAL_LABELS[item.interval] ?? item.interval}</td>
-                    <td className="td-num">{item.status === "cancelled" ? "—" : formatDate(item.nextRunDate)}</td>
-                    <td>
-                      <RecurringScheduleStatus status={item.status} lastError={item.lastError} />
-                    </td>
-                    <td style={{ textAlign: 'right' }} onClick={e => e.stopPropagation()}>
-                      <div style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+                    <td className="cell-repeats">{INTERVAL_LABELS[item.interval] ?? item.interval}</td>
+                    <td className="cell-next td-num is-muted">{item.status === "cancelled" ? "Stopped" : formatDate(item.nextRunDate)}</td>
+                    <td className="cell-total td-num td-end is-strong">{formatRecurringAmount(item)}</td>
+                    <td className="cell-status"><RecurringScheduleStatus status={item.status} lastError={item.lastError} /></td>
+                    <td className="cell-actions td-end" onClick={e => e.stopPropagation()}>
+                      <div className="row-actions">
                         {item.status !== "cancelled" && (
                           <button
                             type="button"
@@ -475,8 +469,8 @@ function RecurringScheduleModal({ item, customers, businesses, editing, generati
       <form className="card modal-card recurring-modal" onClick={e => e.stopPropagation()} onSubmit={submit}>
         <div className="recurring-modal-head">
           <div>
-            <span className="eyebrow">{editing ? "Editing schedule for" : "Recurring invoice for"}</span>
             <h2 id="recurring-modal-title">{customerName}</h2>
+            <span className="eyebrow">{editing ? "Editing this schedule" : "Recurring invoice"}</span>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <span className={`status-pill ${item.status}`}>{item.status}</span>
@@ -586,7 +580,7 @@ function RecurringScheduleModal({ item, customers, businesses, editing, generati
         <div className="recurring-modal-totals">
           {totals ? (
             <>
-              {(totals.taxCents > 0 || totals.discountCents > 0) && <span className="text-muted text-sm">Subtotal {formatMoney(totals.subtotalCents, shown.currency)}{totals.taxCents > 0 && ` · Tax ${formatMoney(totals.taxCents, shown.currency)}`}{totals.discountCents > 0 && ` · Discount −${formatMoney(totals.discountCents, shown.currency)}`}</span>}
+              {(totals.taxCents > 0 || totals.discountCents > 0) && <span className="text-muted text-sm">Subtotal {formatMoney(totals.subtotalCents, shown.currency)}{totals.taxCents > 0 && `, tax ${formatMoney(totals.taxCents, shown.currency)}`}{totals.discountCents > 0 && `, discount −${formatMoney(totals.discountCents, shown.currency)}`}</span>}
               <strong>Each invoice {formatMoney(totals.totalCents, shown.currency)}</strong>
             </>
           ) : <span style={{ color: "var(--text-error)" }}>Check the line items and amounts.</span>}

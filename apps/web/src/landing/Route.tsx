@@ -27,7 +27,7 @@ export function Route({ draft }: { draft: DemoDraft }) {
   const share = (cents: number) => ({ width: `${amounts.totalCents ? (cents / amounts.totalCents) * 100 : 0}%` });
   const stops = [
     { name: "Draft", owed: null, cash: 0, withheld: 0, body: "Change anything you like. A draft doesn’t count towards what you’re owed." },
-    { name: "Issued", owed: amounts.totalCents, cash: 0, withheld: 0, body: "The details lock. Share the PDF yourself, or send it inside Scaly if your client uses it too." },
+    { name: "Issued", owed: amounts.totalCents, cash: 0, withheld: 0, body: "The details lock. Download the PDF and share it with your client." },
     { name: "Part paid", owed: amounts.totalCents - amounts.firstCents, cash: amounts.firstCents, withheld: 0,
       body: `${client} pays ${money(amounts.firstCents)} by ${indian ? "UPI" : "bank transfer"}. Record it, and the rest stays open.` },
     { name: "Paid", owed: 0, cash: amounts.firstCents + amounts.lastCents, withheld: amounts.withheldCents,

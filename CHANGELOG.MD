@@ -2,6 +2,26 @@
 
 This document covers changes made since Friday, September 4, 2026 at 4:00 PM IST. It includes committed work and the current uncommitted working tree.
 
+## December 31, 2026 — Workspace redesign, connections removed
+
+### Removed
+
+- Sending invoices to another business inside Scaly: connect codes, connections, "Raised on me", and payment reports. Share the PDF instead. Nothing stored was deleted, and old inbox links open the invoice list.
+- The "Paid" side of Analytics, which only counted invoices received that way.
+- The `direction` filter in the MCP `list_invoices` tool.
+
+### Changed
+
+- Every signed-in screen is redesigned in the landing page's colours, light and dark. Lists sit on the page rather than in cards, and orange is reserved for money that is late.
+- The dashboard opens with what you are owed and how much of it is late. The assistant sits below the figures.
+- Invoices is one list with a status filter, a due date, and what is left on part-paid invoices. "By client" groups it.
+- Customers shows the invoices and total billed for each client. It also says who is who: customers are the people you bill, and Business is your own business, the one you bill from.
+- Monthly cash is drawn as columns. The smoothed line it replaces could dip below zero between quiet months.
+- Rupees are the default currency. Accounts that never chose one in Settings now report in INR; saved choices are untouched.
+- Trends against an empty month no longer read "+100%".
+- Setup is a full-screen page, and the assistant opens beside your work instead of over it.
+- On a phone, lists read as two-line rows and nothing scrolls sideways.
+
 ## December 30, 2026 — Landing page
 
 - The headline sits in the sky of the poster, so the tram and road are no longer covered. "Create an account" leads; "Sign in" is in the header.

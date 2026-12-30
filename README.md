@@ -1,12 +1,11 @@
 # Scaly
 
-Scaly is invoicing and payment tracking for freelancers and small teams. Create an invoice by hand or ask the assistant for a proposal. Issue it, share a PDF or deliver it to a connected Scaly business, then record cash and any withholding against the balance.
+Scaly is invoicing and payment tracking for freelancers and small teams. Create an invoice by hand or ask the assistant for a proposal. Issue it, share the PDF, then record cash and any withholding against the balance.
 
 ## What Scaly does
 
 - **Invoices and customers.** Bill from multiple business profiles in eight currencies. Set payment terms, tax, and discounts. Preview and export one of seven PDF templates.
-- **Payments and reporting.** Record full or partial payments with TDS. Check outstanding balances and review confirmed cash received or paid across the past 12 months.
-- **Connected businesses.** Exchange invoices inside Scaly and confirm payment reports submitted by recipients. Share PDFs yourself when invoicing customers outside Scaly.
+- **Payments and reporting.** Record full or partial payments with TDS. Check outstanding balances and review cash received across the past 12 months.
 - **Recurring billing.** Schedule drafts for review and issuance. A schedule can run weekly, monthly, quarterly, every six months, or yearly.
 - **AI.** Propose invoices and recurring schedules, extract details from a PDF or image, and ask questions about invoice activity. Use [Scaly MCP](docs/mcp.md) to give your own AI client read-only access to supported records.
 

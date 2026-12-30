@@ -1,26 +1,16 @@
-import { Fragment, useState, useEffect } from "react";
-import { customersApi } from "./lib/api";
+import { useState, useEffect } from "react";
+import { customersApi, invoicesApi } from "./lib/api";
 import { AddCustomerModal } from "./AddCustomerModal";
 import { useFeedback } from "./components/Feedback";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { BusinessProfile } from "./BusinessProfile";
 import { EmptyState } from "./components/EmptyState";
 import { ListPager } from "./components/ListPager";
 import { clampPage, hasPages, pageCount, pageSlice } from "./lib/listPaging";
-import { ConnectModal } from "./ConnectModal";
-import { connectionsApi } from "./lib/api";
-import { Badge } from "@/components/ui/badge";
-import { MoreHorizontal, Pencil, Plus, Trash2, Unplug } from "lucide-react";
+import { Loader } from "./components/Loader";
+import { formatMoney } from "./lib/format";
+import type { ClientGroup } from "./lib/invoiceGroups";
+import { MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,20 +19,12 @@ import {
   DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
 
-export type CustomerActionId = "edit" | "disconnect" | "delete";
-
-export const customerActionIds = (connectionStatus?: string): CustomerActionId[] => [
-  "edit",
-  ...(connectionStatus === "active" ? (["disconnect"] as const) : []),
-  "delete",
-];
-
 export function Customers() {
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showConnect, setShowConnect] = useState(false);
-  const [connections, setConnections] = useState<Awaited<ReturnType<typeof connectionsApi.list>>["connections"]>([]);
+  // What each customer has been billed. Loaded beside the list, never blocking it.
+  const [totals, setTotals] = useState<{ currency: string; byId: Record<string, ClientGroup> } | null>(null);
   const [editingCustomer, setEditingCustomer] = useState<any>(null);
   // "business" is you (the invoice sender), "customers" are the people you bill.
   const [tab, setTab] = useState<"business" | "customers">("customers");
@@ -54,8 +36,6 @@ export function Customers() {
       setLoading(true);
       const res = await customersApi.list();
       setCustomers(res.customers || []);
-      const conn = await connectionsApi.list();
-      setConnections(conn.connections || []);
     } catch (err: any) {
       console.error("Failed to load customers", err);
       updateToast("load-customers-error", {
@@ -71,6 +51,9 @@ export function Customers() {
 
   useEffect(() => {
     loadCustomers();
+    invoicesApi.listCustomerTotals()
+      .then(res => setTotals({ currency: res.currency, byId: Object.fromEntries((res.customers || []).map(group => [group.customerId, group])) }))
+      .catch(err => console.error("Failed to load customer totals", err));
   }, []);
 
   const handleDelete = async (customerId: string, customerName: string) => {
@@ -109,27 +92,9 @@ export function Customers() {
     }
   };
 
-  const connectionFor = (customer: any) =>
-    connections.find((c) => c.myCustomerId === customer._id);
-
-  const handleDisconnect = async (customer: any) => {
-    const conn = connectionFor(customer);
-    if (!conn) return;
-    const confirmed = await showConfirm({
-      title: `Disconnect from ${conn.otherBusinessName}?`,
-      message: "Neither side can send new invoices. Invoices already sent stay visible to both.",
-      confirmLabel: "Disconnect",
-      variant: "warning",
-    });
-    if (!confirmed) return;
-    const toastId = showLoading({ title: "Disconnecting" });
-    try {
-      await connectionsApi.revoke(conn.connectionId);
-      await loadCustomers();
-      updateToast(toastId, { variant: "success", title: "Disconnected", message: `${conn.otherBusinessName} can no longer send you invoices.`, duration: 3000 });
-    } catch (err: any) {
-      updateToast(toastId, { variant: "error", title: "Couldn't disconnect", message: err?.message || "Try again.", duration: 5000 });
-    }
+  const openEditor = (customer: any | null) => {
+    setEditingCustomer(customer);
+    setShowAddModal(true);
   };
 
   // Customers arrive whole, so paging is a slice. Clamping matters because
@@ -138,165 +103,112 @@ export function Customers() {
   const currentPage = clampPage(page, customers.length);
   const visibleCustomers = pageSlice(customers, currentPage);
 
+  const addButton = (
+    <button type="button" className="primaryButton" onClick={() => openEditor(null)}>
+      <Plus aria-hidden="true" size={16} />
+      Add customer
+    </button>
+  );
+
   return (
     <div className="page page-padded page-content">
-      <div>
-        <h1 className="header-title">{tab === "business" ? "Business" : "Customers"}</h1>
-        <p className="header-lede">
-          {tab === "business"
-            ? "Your own details, printed as From on every invoice."
-            : "Everyone you bill, with their currency and history."}
-        </p>
-      </div>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as "business" | "customers")}>
+        <header className="header">
+          <h1 className="header-title">Customers</h1>
+          {tab === "customers" && <div className="header-actions">{addButton}</div>}
+        </header>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as "business" | "customers")} className="mt-6">
-        {/* Styling lives in styles.css (.section-tabs / .section-tab) — see the
-            note there on why this can't be Tailwind utilities. */}
+        {/* Styling lives in styles.css (.section-tabs / .section-tab): with
+            preflight off, Tailwind border utilities never paint here. */}
         <TabsList className="section-tabs">
-          {([
-            ["business", "Business"],
-            ["customers", "Customers"],
-          ] as const).map(([value, label]) => (
-            <TabsTrigger key={value} value={value} className="section-tab">
-              {label}
-            </TabsTrigger>
-          ))}
+          <TabsTrigger value="customers" className="section-tab">Customers</TabsTrigger>
+          <TabsTrigger value="business" className="section-tab">Business</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="business" className="mt-6">
+        <TabsContent value="business" className="section-panel">
           <BusinessProfile />
         </TabsContent>
 
-        <TabsContent value="customers" className="mt-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="m-0 text-sm text-muted-foreground">
-          Connect with another Scaly business using its code, or add a customer manually.
-        </p>
-        <div className="flex items-center gap-2">
-          <button type="button" className="secondaryButton" onClick={() => setShowConnect(true)}>
-            Connect with code
-          </button>
-          <button type="button" className="primaryButton" onClick={() => setShowAddModal(true)}>
-            <Plus aria-hidden="true" size={16} />
-            Add customer
-          </button>
-        </div>
-      </div>
+        <TabsContent value="customers" className="section-panel">
+          <div className="section-head">
+            <p className="section-note">Customers are the people and companies you bill. Business is your own business, the one you bill from.</p>
+          </div>
+          {customers.length === 0 ? (
+            loading ? <Loader label="Loading customers..." /> : (
+              <EmptyState
+                icon="people"
+                title="No customers yet"
+                body="Add the first client you bill. Their details fill in the Bill To block on every invoice."
+                action={<button type="button" className="primaryButton" onClick={() => openEditor(null)}>Add your first customer</button>}
+              />
+            )
+          ) : (
+            <div className="table-container">
+              <table className="table ledger-table ledger-table--people">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Phone</th>
+                    <th>Currency</th>
+                    <th>Invoices</th>
+                    <th className="td-end">Total billed</th>
+                    <th><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleCustomers.map((customer) => {
+                    const billed = totals?.byId[customer._id];
+                    return (
+                      <tr key={customer._id} className="history-row" onClick={() => openEditor(customer)}>
+                        <td className="cell-name is-strong">
+                          {customer.name}
+                          {customer.email && <span className="cell-note">{customer.email}</span>}
+                        </td>
+                        <td className="cell-phone is-muted">{customer.phone || "-"}</td>
+                        <td className="cell-currency is-muted">{customer.currency || "Account default"}</td>
+                        <td className="cell-count td-num is-muted">{totals ? billed?.invoiceCount ?? 0 : ""}</td>
+                        <td className="cell-total td-num td-end is-strong">{billed && totals ? formatMoney(billed.totalCents, totals.currency) : totals ? "-" : ""}</td>
+                        <td className="cell-actions td-end" onClick={(event) => event.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button type="button" className="invoice-more-trigger" aria-label={`More actions for ${customer.name}`}>
+                                <MoreHorizontal aria-hidden="true" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
+                              <DropdownMenuItem className="invoice-action-menu-item" onSelect={() => openEditor(customer)}>
+                                <Pencil aria-hidden="true" />
+                                Edit customer
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem className="invoice-action-menu-item invoice-action-menu-danger" onSelect={() => void handleDelete(customer._id, customer.name)}>
+                                <Trash2 aria-hidden="true" />
+                                Delete customer
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-      <Card className="p-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Phone</TableHead>
-              <TableHead>Location</TableHead>
-              <TableHead>Currency</TableHead>
-              <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {customers.length > 0 ? (
-              visibleCustomers.map((customer) => (
-                <TableRow key={customer._id}>
-                  <TableCell className="font-medium">
-                    {customer.name}
-                    {connectionFor(customer)?.status === "active" && <Badge className="ml-2" variant="info">Connected</Badge>}
-                    {connectionFor(customer)?.status === "revoked" && <Badge className="ml-2" variant="muted">Disconnected</Badge>}
-                  </TableCell>
-                  <TableCell>{customer.email || <span className="text-muted">—</span>}</TableCell>
-                  <TableCell>{customer.phone || <span className="text-muted">—</span>}</TableCell>
-                  <TableCell>{customer.billingAddress ? (customer.billingAddress.split(',')[1] || customer.billingAddress).trim() : <span className="text-muted">—</span>}</TableCell>
-                  <TableCell>{customer.currency || <span className="text-muted">Default</span>}</TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className="invoice-more-trigger"
-                          aria-label={`More actions for ${customer.name}`}
-                        >
-                          <MoreHorizontal aria-hidden="true" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" sideOffset={8} className="invoice-action-menu">
-                        {customerActionIds(connectionFor(customer)?.status).map((actionId) => (
-                          <Fragment key={actionId}>
-                            {actionId === "delete" && <DropdownMenuSeparator />}
-                            <DropdownMenuItem
-                              className={`invoice-action-menu-item ${actionId === "delete" ? "invoice-action-menu-danger" : ""}`}
-                              onSelect={() => {
-                                if (actionId === "edit") {
-                                  setEditingCustomer(customer);
-                                  setShowAddModal(true);
-                                } else if (actionId === "disconnect") {
-                                  void handleDisconnect(customer);
-                                } else {
-                                  void handleDelete(customer._id, customer.name);
-                                }
-                              }}
-                            >
-                              {actionId === "edit" && <Pencil aria-hidden="true" />}
-                              {actionId === "disconnect" && <Unplug aria-hidden="true" />}
-                              {actionId === "delete" && <Trash2 aria-hidden="true" />}
-                              {actionId === "edit" ? "Edit customer" : actionId === "disconnect" ? "Disconnect" : "Delete customer"}
-                            </DropdownMenuItem>
-                          </Fragment>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))
-            ) : (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={6} className="p-0">
-                  {loading ? (
-                    <div className="py-12 text-center text-muted-foreground">Loading customers...</div>
-                  ) : (
-                    <EmptyState
-                      icon="people"
-                      title="No customers yet"
-                      body="Add the first client you bill. Their details fill in the Bill To block on every invoice."
-                      action={<Button onClick={() => setShowAddModal(true)}>Add a customer</Button>}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </Card>
-
-      {hasPages(customers.length) && (
-        <ListPager
-          page={currentPage + 1}
-          totalPages={pageCount(customers.length)}
-          canPrev={currentPage > 0}
-          canNext={currentPage + 1 < pageCount(customers.length)}
-          onPrev={() => setPage(currentPage - 1)}
-          onNext={() => setPage(currentPage + 1)}
-          label="Customers"
-        />
-      )}
+          {hasPages(customers.length) && (
+            <ListPager
+              page={currentPage + 1}
+              totalPages={pageCount(customers.length)}
+              canPrev={currentPage > 0}
+              canNext={currentPage + 1 < pageCount(customers.length)}
+              onPrev={() => setPage(currentPage - 1)}
+              onNext={() => setPage(currentPage + 1)}
+              label="Customers"
+            />
+          )}
         </TabsContent>
       </Tabs>
-
-      {showConnect && (
-        <ConnectModal
-          onClose={() => setShowConnect(false)}
-          onConnected={(result) => {
-            setShowConnect(false);
-            loadCustomers();
-            updateToast(showLoading({ title: "Connecting" }), {
-              variant: "success",
-              title: result.alreadyConnected ? `Already connected to ${result.businessName}` : `Connected to ${result.businessName}`,
-              message: "They're in your customers now. Invoice them and press Send.",
-              duration: 4000,
-            });
-          }}
-        />
-      )}
 
       {showAddModal && (
         <AddCustomerModal

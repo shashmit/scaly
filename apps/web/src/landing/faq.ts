@@ -12,7 +12,7 @@ export const LANDING_FAQ: ReadonlyArray<{ q: string; a: string; guide?: { href: 
   },
   {
     q: "How do I send an invoice to my client?",
-    a: "Issue the invoice, download the PDF, and share it by email or message yourself. For a customer connected through Scaly, use Send to deliver it directly to their Raised on me tab. Scaly does not email invoices on your behalf.",
+    a: "Issue the invoice, download the PDF, and share it by email or message yourself. Scaly does not email invoices on your behalf.",
   },
   {
     q: "Can Scaly handle GST and TDS?",
@@ -20,11 +20,11 @@ export const LANDING_FAQ: ReadonlyArray<{ q: string; a: string; guide?: { href: 
   },
   {
     q: "Does Scaly collect payments?",
-    a: "Scaly tracks payments rather than processing them. Record each payment after it arrives. A connected recipient can also submit a payment report for the issuer to confirm.",
+    a: "Scaly tracks payments rather than processing them. Record each payment after it arrives.",
   },
   {
     q: "Which currencies can I invoice in?",
-    a: "Scaly supports USD, EUR, GBP, INR, JPY, AUD, CAD, and SGD. A customer can have a billing currency, and you choose your account’s reporting currency in Settings.",
+    a: "New accounts start in Indian rupees (INR). Scaly also supports USD, EUR, GBP, JPY, AUD, CAD, and SGD. A customer can have a billing currency, and you choose your account’s reporting currency in Settings.",
   },
   {
     q: "Can I bill a client on a schedule?",

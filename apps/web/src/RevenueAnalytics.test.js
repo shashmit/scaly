@@ -23,59 +23,33 @@ describe("revenue breakdown", () => {
   });
 });
 
-describe("two-sided analytics", () => {
-  test("arrow keys move between the two money-flow tabs", () => {
-    expect(revenueAnalytics.nextAnalyticsMode("received", "ArrowRight")).toBe("paid");
-    expect(revenueAnalytics.nextAnalyticsMode("paid", "ArrowLeft")).toBe("received");
-    expect(revenueAnalytics.nextAnalyticsMode("paid", "Home")).toBe("received");
-    expect(revenueAnalytics.nextAnalyticsMode("received", "End")).toBe("paid");
-    expect(revenueAnalytics.nextAnalyticsMode("received", "Enter")).toBeNull();
-  });
+const ledgerOf = (overrides = {}) => ({ analytics: [], chartData: [], allChartData: [], kpisByType: {}, ...overrides });
+const view = (ledger) => renderToStaticMarkup(createElement(revenueAnalytics.AnalyticsLedgerView, { ledger, currency: "USD" }));
 
-  test("exposes Paid and Received as an accessible tab set", () => {
-    const html = renderToStaticMarkup(createElement(revenueAnalytics.AnalyticsTabs, {
-      active: "paid",
-      onChange: () => {},
+describe("analytics", () => {
+  const months = [{ month: "2026-08", revenue: 21000, count: 1 }, { month: "2026-09", revenue: 42000, count: 2 }];
+
+  test("shows cash received, its warnings and the months behind it", () => {
+    const html = view(ledgerOf({
+      analytics: months, chartData: months, allChartData: months,
+      kpisByType: { kpi_month_revenue: { valueCents: 42000, trend: "+100%" } },
+      reportingWarnings: ["A total is incomplete."],
     }));
-
-    expect(html).toContain('role="tablist"');
-    expect(html).toContain('aria-label="Money flow"');
-    expect(html).toContain('aria-selected="true"');
-    expect(html).toContain("Received");
-    expect(html).toContain("Paid");
+    for (const text of ["Received this month", "$420.00", "+100%", "vs last month", "Sep 2026", "$210.00", "A total is incomplete."]) expect(html).toContain(text);
+    expect(html).not.toContain("Paid this month");
   });
 
-  test("paid view describes confirmed outgoing cash and labels its breakdown", () => {
-    const ledger = {
-      analytics: [{ month: "2026-09", revenue: 42000, count: 2 }],
-      chartData: [{ month: "2026-09", revenue: 42000, count: 2 }],
-      forecastData: [],
-      allChartData: [{ month: "2026-09", revenue: 42000, count: 2 }],
-      maxChartRevenue: 42000,
-      kpisByType: {
-        kpi_month_paid: { valueCents: 42000, trend: "+10%" },
-        kpi_payments_made: { valueCount: 2, trend: "+100%" },
-        kpi_avg_payment_made: { valueCents: 21000, trend: "-45%" },
-      },
-      reportingWarnings: ["A paid total is incomplete."],
-    };
-    const html = renderToStaticMarkup(createElement(revenueAnalytics.AnalyticsLedgerView, {
-      mode: "paid",
-      ledger,
-      currency: "USD",
-    }));
-
-    expect(html).toContain("Paid this month");
-    expect(html).toContain("Confirmed payments on invoices you received.");
-    expect(html).toContain("Amount paid");
-    expect(html).toContain("A paid total is incomplete.");
+  test("growth from an empty month is not dressed up as a doubling", () => {
+    const chart = [{ month: "2026-08", revenue: 0, count: 0 }, months[1]];
+    const html = view(ledgerOf({ analytics: chart, chartData: chart, allChartData: chart, kpisByType: { kpi_month_revenue: { valueCents: 42000, trend: "+100%" } } }));
+    expect(html).not.toContain("+100%");
+    expect(html).toContain("So far this month");
   });
 
-  test("empty paid KPIs render zeroes instead of missing-value dashes", () => {
-    const ledger = { analytics: [], chartData: [], forecastData: [], allChartData: [], maxChartRevenue: 1, kpisByType: {} };
-    const html = renderToStaticMarkup(createElement(revenueAnalytics.AnalyticsLedgerView, { mode: "paid", ledger, currency: "USD" }));
-
+  test("with no payments the figures read zero and the page says what to do", () => {
+    const html = view(ledgerOf());
     expect(html).toContain("$0.00");
-    expect(html).not.toContain(">—<");
+    expect(html).toContain("No payments received yet");
+    expect(html).not.toContain("month-chart");
   });
 });

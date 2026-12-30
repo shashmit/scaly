@@ -79,12 +79,11 @@ export function McpDocument({ staticRender = false }: { staticRender?: boolean }
         <h3 className="doc-h3"><code>list_invoices</code></h3>
         <p>Lists invoices for the connected account, with IDs, numbers, dates, currencies, totals, and statuses.</p>
         <ul className="mcp-list">
-          <li><code>direction</code> defaults to <code>outgoing</code>. Use <code>received</code> for invoices sent to your account.</li>
           <li>Optional <code>status</code> accepts <code>draft</code>, <code>sent</code>, <code>overdue</code>, <code>paid</code>, or <code>void</code>.</li>
-          <li>Optional <code>customerId</code> filters outgoing invoices. Look it up with <code>find_customers</code>.</li>
+          <li>Optional <code>customerId</code> narrows the list to one customer. Look it up with <code>find_customers</code>.</li>
           <li><code>limit</code> accepts 1–50 and defaults to 20. Pass <code>nextCursor</code> back as <code>cursor</code> with the same filters. A null cursor marks the end.</li>
         </ul>
-        <CodeBlock label="Overdue invoices" value={'{"direction":"outgoing","status":"overdue","limit":10}'} />
+        <CodeBlock label="Overdue invoices" value={'{"status":"overdue","limit":10}'} />
 
         <h3 className="doc-h3"><code>get_invoice</code></h3>
         <p>Use the <code>invoiceId</code> from <code>list_invoices</code> to see line items, totals, and amounts settled. Draft and void invoices return a null balance.</p>
@@ -133,7 +132,7 @@ export function McpDocument({ staticRender = false }: { staticRender?: boolean }
         <h3 className="doc-h3">404 at the server URL</h3>
         <p>Check that the URL ends in <code>/api/mcp</code>. If you are self-hosting, deploy the matching API and Convex functions before connecting a client.</p>
         <h3 className="doc-h3">Invoice not found</h3>
-        <p>Use the <code>invoiceId</code> returned by <code>list_invoices</code>. The connected account can open invoices it created and invoices delivered to it.</p>
+        <p>Use the <code>invoiceId</code> returned by <code>list_invoices</code>. The connected account can open only invoices it created.</p>
         <h3 className="doc-h3">503 Service unavailable</h3>
         <p>Retry the connection. On self-hosted deployments, check that the API can reach the Convex HTTP Actions URL. Set <code>CONVEX_SITE_URL</code> for a local or custom Convex host.</p>
       </Section>

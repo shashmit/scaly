@@ -334,11 +334,6 @@ const FEATURES = [
     illustration: "/illustrations/history.webp",
   },
   {
-    title: "Business connections",
-    body: "Connect with another business using a code. Your invoices arrive in their Scaly, where they can report a payment for you to confirm.",
-    illustration: "/illustrations/business-connections.webp",
-  },
-  {
     title: "Invoices",
     body: "Line items, payment terms, a discount, and tax as a percentage or amount. Download the PDF in one of seven templates.",
     illustration: "/illustrations/invoices.webp",
@@ -355,7 +350,7 @@ const FEATURES = [
   },
   {
     title: "Dashboard and analytics",
-    body: "Overdue balances, cash received this month, and a 12-month view of money in and out.",
+    body: "Overdue balances, cash received this month, and a 12-month view of money received.",
     illustration: "/illustrations/dashboard.webp",
   },
 ];

@@ -6,6 +6,7 @@ import { Root, preloadRoute } from "./Root";
 import { installGlobalErrorReporting } from "./lib/errorReporting";
 import "./fonts.css";
 import "./styles.css";
+import "./workspace.css";
 
 const CLERK_PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 

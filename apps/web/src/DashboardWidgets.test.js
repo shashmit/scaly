@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DEFAULT_DASHBOARD_LAYOUT, RecentInvoicesWidget, RevenueTrendWidget, WidgetPicker } from "./DashboardWidgets";
+import { DEFAULT_DASHBOARD_LAYOUT, KPIWidget, RecentInvoicesWidget, RevenueTrendWidget, WidgetPicker, comparableTrend, toDashboardLayout } from "./DashboardWidgets";
 
 const noop = () => {};
-const props = { invoices: [], customers: [], selectedInvoices: [], toggleSelection: noop, toggleSelectAll: noop, onNewInvoice: noop, onDownloadSelected: async () => {}, onViewInvoice: noop, onEditInvoice: noop, userCurrency: "USD" };
+const props = { invoices: [], selectedInvoices: [], toggleSelection: noop, toggleSelectAll: noop, onNewInvoice: noop, onDownloadSelected: async () => {}, onViewInvoice: noop, onEditInvoice: noop };
 
 test("the default dashboard is three KPIs plus recent invoices", () => {
-  expect(DEFAULT_DASHBOARD_LAYOUT).toEqual(["kpi_overdue", "kpi_outstanding", "kpi_paid", "recent_invoices"]);
+  expect(DEFAULT_DASHBOARD_LAYOUT).toEqual(["kpi_outstanding", "kpi_overdue", "kpi_paid", "recent_invoices"]);
 });
 
 test("recent invoices no longer carries its own New invoice button", () => {
@@ -22,28 +22,37 @@ test("an empty recent invoices widget still offers to create the first one", () 
   expect(html).toContain("Create your first invoice");
 });
 
-test("dashboard widget picker groups both sides of the money flow", () => {
+test("dashboard widget picker groups invoices and money received", () => {
   const html = renderToStaticMarkup(createElement(WidgetPicker, {
-    selected: ["kpi_month_paid", "recent_invoices"],
+    selected: ["kpi_month_revenue", "recent_invoices"],
     onToggle: noop,
   }));
 
   expect(html).toContain("Money received");
-  expect(html).toContain("Money paid");
   expect(html).toContain("Invoices");
   expect(html).toContain('aria-pressed="true"');
   expect(html).toContain('aria-pressed="false"');
 });
 
-test("trend widget can represent outgoing payments", () => {
-  const html = renderToStaticMarkup(createElement(RevenueTrendWidget, {
-    title: "Payment trend",
-    emptyLabel: "No payments made yet",
-    tone: "paid",
-    chartData: [],
-  }));
+test("the monthly chart asks for a payment before there is one", () => {
+  const html = renderToStaticMarkup(createElement(RevenueTrendWidget, { chartData: [{ month: "2026-09", revenue: 0 }], currency: "USD", onOpen: noop }));
+  expect(html).toContain("Received by month");
+  expect(html).toContain("Record a payment on an issued invoice");
+  expect(html).not.toContain("month-chart");
+});
 
-  expect(html).toContain("Payment trend");
-  expect(html).toContain("No payments made yet");
-  expect(html).toContain("trend-widget--paid");
+test("a layout saved before the Paid widgets were removed still loads", () => {
+  expect(toDashboardLayout(["kpi_month_paid", "kpi_outstanding", "spending_trend", "recent_invoices"])).toEqual(["kpi_outstanding", "recent_invoices"]);
+});
+
+test("a trend needs a month to compare with", () => {
+  expect(comparableTrend("+100%", [{ revenue: 0 }, { revenue: 500 }])).toBeUndefined();
+  expect(comparableTrend("+25%", [{ revenue: 400 }, { revenue: 500 }])).toBe("+25%");
+  expect(comparableTrend("Current balance", [{ revenue: 400 }, { revenue: 500 }])).toBeUndefined();
+});
+
+test("the outstanding figure says in words how much is late, not only in colour", () => {
+  const html = renderToStaticMarkup(createElement(KPIWidget, { label: "Outstanding", value: "$100.00", split: { lateCents: 4000, totalCents: 10000, caption: "$40.00 of it is overdue" } }));
+  expect(html).toContain("$40.00 of it is overdue");
+  expect(html).toContain("kpi-split");
 });

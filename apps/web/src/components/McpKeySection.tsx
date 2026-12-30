@@ -69,14 +69,15 @@ export function McpKeySection() {
   }
 
   return (
-    <section className="card settings-card" aria-labelledby="settings-mcp-title">
+    <section className="settings-card" aria-labelledby="settings-mcp-title">
       <div className="settings-card-head">
         <h2 id="settings-mcp-title" className="settings-card-title">Scaly MCP</h2>
+        <p className="settings-help">
+          Give a compatible AI client read-only access to your invoices, customer names, and dashboard totals.{" "}
+          <a href={MCP_DOCUMENT_PATH}>Read the setup guide</a>.
+        </p>
       </div>
-      <p className="settings-help">
-        Give a compatible AI client read-only access to your invoices, customer names, and dashboard totals.{" "}
-        <a href={MCP_DOCUMENT_PATH}>Read the setup guide</a>.
-      </p>
+      <div className="settings-card-body">
       {error && <Notice tone="error">{error}</Notice>}
       {key && (
         <div className="settings-row-copy">
@@ -106,6 +107,7 @@ export function McpKeySection() {
         ) : error ? (
           <button type="button" className="secondaryButton" disabled={busy} onClick={() => void reload()}>Retry</button>
         ) : <p className="settings-help" role="status">Checking key status…</p>}
+      </div>
       </div>
     </section>
   );

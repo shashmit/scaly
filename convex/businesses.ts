@@ -2,7 +2,6 @@ import { mutation, query } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import { businessAddresses, validateBusinessAddresses } from "./lib/businessAddresses";
 import { requireUser } from "./lib/auth";
-import { generateConnectCode, formatConnectCode } from "./lib/connectCode";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { GenericDatabaseReader, GenericDatabaseWriter } from "convex/server";
 import type { DataModel } from "./_generated/dataModel";
@@ -71,22 +70,9 @@ export function businessSnapshot(business: Doc<"businesses">) {
   };
 }
 
-/** A code no other business holds. Collisions are ~1 in 10^12; retry anyway. */
-async function unusedConnectCode(db: ReaderDb): Promise<string> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const code = generateConnectCode();
-    const clash = await db
-      .query("businesses")
-      .withIndex("by_connect_code", (q) => q.eq("connectCode", code))
-      .unique();
-    if (!clash) return code;
-  }
-  throw new ConvexError("Could not allocate a connect code, please retry");
-}
-
-/** Display shape: the stored code formatted, never the raw form. */
-export function presentBusiness(b: Doc<"businesses">) {
-  return { ...b, ...businessAddresses(b), connectCode: b.connectCode ? formatConnectCode(b.connectCode) : null };
+/** What the app shows: both addresses resolved, retired connect codes left out. */
+export function presentBusiness({ connectCode: _code, connectCodeRotatedAt: _rotated, ...b }: Doc<"businesses">) {
+  return { ...b, ...businessAddresses(b) };
 }
 
 export const list = query({
@@ -140,7 +126,6 @@ export const create = mutation({
       ...addresses,
       address: addresses.billingAddress,
       userId: user._id,
-      connectCode: await unusedConnectCode(ctx.db),
     });
 
     // The first business becomes the default automatically — otherwise a brand
@@ -185,22 +170,6 @@ export const update = mutation({
     const billingAddress = updates.billingAddress ?? updates.address ?? businessAddresses(business).billingAddress;
     const addresses = businessAddresses({ ...business, ...updates, billingAddress });
     await ctx.db.patch(businessId, { ...updates, ...addresses, address: billingAddress });
-
-    if (updates.billingAddress !== undefined || updates.address !== undefined || updates.shippingAddress !== undefined || updates.shippingSameAsBilling !== undefined) {
-      const [asA, asB] = await Promise.all([
-        ctx.db.query("connections").withIndex("by_user_a", q => q.eq("userAId", user._id)).collect(),
-        ctx.db.query("connections").withIndex("by_user_b", q => q.eq("userBId", user._id)).collect(),
-      ]);
-      for (const connection of [...asA, ...asB]) {
-        if (connection.status !== "active") continue;
-        const customerId = connection.businessAId === businessId ? connection.customerForBId : connection.businessBId === businessId ? connection.customerForAId : null;
-        if (!customerId) continue;
-        const customer = await ctx.db.get(customerId);
-        if (customer?.connectionId === connection._id && customer.linkedBusinessId === businessId) {
-          await ctx.db.patch(customerId, addresses);
-        }
-      }
-    }
   },
 });
 
@@ -216,27 +185,6 @@ export const setDefault = mutation({
       throw new ConvexError("Cannot default to an archived business");
     }
     await ctx.db.patch(user._id, { defaultBusinessId: args.businessId });
-  },
-});
-
-/**
- * A new code. Old code stops working immediately; existing connections are
- * untouched because they reference ids, not codes.
- */
-export const regenerateCode = mutation({
-  args: { businessId: v.id("businesses") },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const business = await ctx.db.get(args.businessId);
-    if (!business || business.userId !== user._id) {
-      throw new ConvexError("Business not found or access denied");
-    }
-    const connectCode = await unusedConnectCode(ctx.db);
-    await ctx.db.patch(args.businessId, {
-      connectCode,
-      connectCodeRotatedAt: new Date().toISOString(),
-    });
-    return { connectCode: formatConnectCode(connectCode) };
   },
 });
 
@@ -316,18 +264,6 @@ export const remove = mutation({
       throw new ConvexError(
         "This business has invoices or schedules attached. Archive it instead of deleting."
       );
-    }
-
-    // The other side still has a customer pointing here. End the connection so
-    // it reads as disconnected rather than failing when they press Send.
-    const [asA, asB] = await Promise.all([
-      ctx.db.query("connections").withIndex("by_user_a", (q) => q.eq("userAId", user._id)).collect(),
-      ctx.db.query("connections").withIndex("by_user_b", (q) => q.eq("userBId", user._id)).collect(),
-    ]);
-    for (const connection of [...asA, ...asB]) {
-      if (connection.status !== "active") continue;
-      if (connection.businessAId !== args.businessId && connection.businessBId !== args.businessId) continue;
-      await ctx.db.patch(connection._id, { status: "revoked", revokedByUserId: user._id, revokedAt: new Date().toISOString() });
     }
 
     await (ctx.db as WriterDb).delete(args.businessId);

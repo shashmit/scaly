@@ -11,14 +11,13 @@ const modules = {
   "./payments.ts": () => import("./payments"),
   "./customers.ts": () => import("./customers"),
   "./businesses.ts": () => import("./businesses"),
-  "./connections.ts": () => import("./connections"),
   "./recurring.ts": () => import("./recurring"),
   "./users.ts": () => import("./users"),
 };
 const today = () => new Date().toISOString().slice(0, 10);
 const lineItems = [{ description: "Service", quantity: 1, unitPriceCents: 10000 }];
 
-/** Two accounts, each with one business, not yet connected. */
+/** Two unrelated accounts, each with one business. */
 async function fixture() {
   const t = convexTest(schema, modules);
   const ids = await t.run(async ctx => ({
@@ -29,17 +28,7 @@ async function fixture() {
   const bob = t.withIdentity({ subject: "flow-bob" });
   const aliceBusinessId = await alice.mutation(api.businesses.create, { name: "Alice Studio", billingAddress: "1 A St" });
   const bobBusinessId = await bob.mutation(api.businesses.create, { name: "Bob Traders", billingAddress: "2 B St" });
-  const bobCode = (await bob.query(api.businesses.get, { businessId: bobBusinessId }))!.connectCode!;
-  return { t, ...ids, alice, bob, aliceBusinessId, bobBusinessId, bobCode };
-}
-
-/** Alice and Bob connected, with an invoice from Alice delivered to Bob. */
-async function delivered() {
-  const f = await fixture();
-  const { customerId, connectionId } = await f.alice.mutation(api.connections.connect, { code: f.bobCode });
-  const invoiceId = await f.alice.mutation(api.invoices.create, { customerId, currency: "USD", issueDate: today(), lineItems });
-  await f.alice.mutation(api.invoices.send, { invoiceId });
-  return { ...f, customerId, connectionId, invoiceId };
+  return { t, ...ids, alice, bob, aliceBusinessId, bobBusinessId };
 }
 
 const rejection = async (operation: Promise<unknown>) => {
@@ -53,7 +42,6 @@ test("business-rule refusals carry their message as ConvexError data, which prod
   const invoiceId = await f.alice.mutation(api.invoices.create, { customerId, currency: "USD", lineItems });
   await f.alice.mutation(api.invoices.updateStatus, { invoiceId, status: "sent" });
   for (const operation of [
-    () => f.alice.mutation(api.connections.connect, { code: "SCL-ZZZZ-ZZZZ" }),
     () => f.alice.mutation(api.customers.remove, { customerId }),
     () => f.alice.mutation(api.invoices.create, { customerId, currency: "ZZZ", lineItems }),
     () => f.alice.mutation(api.invoices.updateStatus, { invoiceId, status: "draft" }),
@@ -109,62 +97,6 @@ test("a weekly schedule switched to monthly bills on its current day, not the da
   expect((await f.t.run(ctx => ctx.db.get(recurringId)))?.nextRunDate).toBe("2025-03-07");
 });
 
-test("re-entering a code restores a connected customer that was deleted", async () => {
-  const f = await fixture();
-  const first = await f.alice.mutation(api.connections.connect, { code: f.bobCode });
-  await f.alice.mutation(api.customers.remove, { customerId: first.customerId });
-  const again = await f.alice.mutation(api.connections.connect, { code: f.bobCode });
-  const customer = await f.alice.query(api.customers.get, { customerId: again.customerId });
-  expect(customer).toMatchObject({ name: "Bob Traders", connectionId: first.connectionId, linkedBusinessId: f.bobBusinessId });
-  expect((await f.alice.query(api.connections.listMine, {}))[0].myCustomerId).toBe(again.customerId);
-  // The restored customer is a working delivery target, and nothing was duplicated.
-  const invoiceId = await f.alice.mutation(api.invoices.create, { customerId: again.customerId, currency: "USD", lineItems });
-  expect((await f.alice.mutation(api.invoices.send, { invoiceId })).recipientBusinessName).toBe("Bob Traders");
-  expect(await f.alice.query(api.customers.list, {})).toHaveLength(1);
-  expect(await f.bob.query(api.customers.list, {})).toHaveLength(1);
-});
-
-test("a deleted account can be neither connected to nor sent invoices", async () => {
-  const f = await fixture();
-  const { customerId } = await f.alice.mutation(api.connections.connect, { code: f.bobCode });
-  const invoiceId = await f.alice.mutation(api.invoices.create, { customerId, currency: "USD", lineItems });
-  await f.bob.mutation(api.users.softDelete, { confirmation: "delete my account" });
-  await expect(f.alice.mutation(api.invoices.send, { invoiceId })).rejects.toThrow("no longer uses Scaly");
-  expect((await f.alice.query(api.invoices.get, { invoiceId }))?.status).toBe("draft");
-
-  const g = await fixture();
-  await g.bob.mutation(api.users.softDelete, { confirmation: "delete my account" });
-  await expect(g.alice.mutation(api.connections.connect, { code: g.bobCode })).rejects.toThrow("doesn't match any business");
-});
-
-test("deleting a business ends its connections instead of leaving them active", async () => {
-  const f = await fixture();
-  await f.alice.mutation(api.connections.connect, { code: f.bobCode });
-  await f.bob.mutation(api.businesses.remove, { businessId: f.bobBusinessId });
-  expect((await f.alice.query(api.connections.listMine, {}))[0].status).toBe("revoked");
-});
-
-test("an invoice cannot be voided or revised while a reported payment awaits an answer", async () => {
-  const f = await delivered();
-  const reportId = await f.bob.mutation(api.payments.report, { invoiceId: f.invoiceId, amountCents: 10000, paidAt: today(), operationId: "report" });
-  await expect(f.alice.mutation(api.invoices.updateStatus, { invoiceId: f.invoiceId, status: "void" })).rejects.toThrow("reported payment");
-  await expect(f.alice.mutation(api.invoices.revise, { invoiceId: f.invoiceId })).rejects.toThrow("reported payment");
-  await f.alice.mutation(api.payments.rejectReport, { reportId, operationId: "reject" });
-  await f.alice.mutation(api.invoices.revise, { invoiceId: f.invoiceId });
-  expect((await f.alice.query(api.invoices.get, { invoiceId: f.invoiceId }))?.status).toBe("void");
-});
-
-test("received invoices are listed newest first whatever their status", async () => {
-  const f = await delivered();
-  const later = await f.alice.mutation(api.invoices.create, { customerId: f.customerId, currency: "USD", lineItems });
-  await f.alice.mutation(api.invoices.send, { invoiceId: later });
-  await f.t.run(ctx => ctx.db.patch(later, { status: "overdue" }));
-  const list = async (status?: "sent") => (await f.bob.query(api.invoices.listReceived, { limit: 10, ...(status ? { status } : {}) } as any)).invoices.map(invoice => invoice._id);
-  expect(await list()).toEqual([later, f.invoiceId]);
-  await f.t.run(async ctx => { await ctx.db.patch(later, { status: "paid" }); });
-  expect(await list()).toEqual([later, f.invoiceId]);
-});
-
 test("clearing a customer's details removes them, and a name is always kept", async () => {
   const f = await fixture();
   const customerId = await f.alice.mutation(api.customers.create, { name: "Acme", email: "old@example.test", phone: "1", currency: "EUR" });
@@ -190,19 +122,27 @@ test("a discount larger than the invoice says so", async () => {
   await expect(f.alice.mutation(api.invoices.create, { customerId, currency: "USD", discountCents: 10001, lineItems })).rejects.toThrow("Discount cannot exceed subtotal plus tax");
 });
 
-test("connect, send, part-pay, report with TDS, settle, and both sides agree", async () => {
-  const f = await delivered();
-  await f.alice.mutation(api.payments.record, { invoiceId: f.invoiceId, amountCents: 4000, paidAt: today(), operationId: "part" });
-  const reportId = await f.bob.mutation(api.payments.report, { invoiceId: f.invoiceId, amountCents: 5000, withholdingCents: 1000, withholdingRate: 10, withholdingBaseCents: 10000, paidAt: today(), operationId: "rest" });
-  await f.alice.mutation(api.payments.confirmReport, { reportId, operationId: "confirm" });
-  for (const side of [f.alice, f.bob]) {
-    const detail = await side.query(api.payments.detail, { invoiceId: f.invoiceId });
-    expect(detail.balance).toEqual({ cashCents: 9000, withheldCents: 1000, remainingCents: 0 });
-  }
-  expect((await f.bob.query(api.invoices.getReceived, { invoiceId: f.invoiceId }))?.status).toBe("paid");
-  expect((await f.alice.query(api.payments.getRevenueAnalyticsComputed, {})).received.analytics[0].revenue).toBe(9000);
-  expect((await f.bob.query(api.payments.getRevenueAnalyticsComputed, {})).paid.analytics[0].revenue).toBe(9000);
-  await f.alice.mutation(api.invoices.remove, { invoiceId: f.invoiceId });
-  expect((await f.bob.query(api.invoices.listReceived, {})).invoices).toEqual([]);
-  expect((await f.alice.query(api.payments.getRevenueAnalyticsComputed, {})).received.analytics[0].revenue).toBe(0);
+test("issue, part-pay, settle with TDS, and deleting it takes the cash back out", async () => {
+  const f = await fixture();
+  const customerId = await f.alice.mutation(api.customers.create, { name: "Bob Traders" });
+  const invoiceId = await f.alice.mutation(api.invoices.create, { customerId, currency: "USD", issueDate: today(), lineItems });
+  await f.alice.mutation(api.invoices.updateStatus, { invoiceId, status: "sent" });
+  await f.alice.mutation(api.payments.record, { invoiceId, amountCents: 4000, paidAt: today(), operationId: "part" });
+  await expect(f.alice.mutation(api.invoices.updateStatus, { invoiceId, status: "void" })).rejects.toThrow("settlements");
+  await f.alice.mutation(api.payments.record, { invoiceId, amountCents: 5000, withholdingCents: 1000, withholdingRate: 10, withholdingBaseCents: 10000, paidAt: today(), operationId: "rest" });
+  const detail = await f.alice.query(api.payments.detail, { invoiceId });
+  expect(detail.balance).toEqual({ cashCents: 9000, withheldCents: 1000, remainingCents: 0 });
+  expect((await f.alice.query(api.invoices.get, { invoiceId }))?.status).toBe("paid");
+  const cash = async () => (await f.alice.query(api.payments.getRevenueAnalyticsComputed, {})).analytics[0].revenue;
+  expect(await cash()).toBe(9000);
+  await f.alice.mutation(api.invoices.remove, { invoiceId });
+  expect(await cash()).toBe(0);
+});
+
+test("businesses are returned without their retired connect code", async () => {
+  const f = await fixture();
+  await f.t.run(ctx => ctx.db.patch(f.aliceBusinessId, { connectCode: "SCLABCDEFGH" }));
+  const row = await f.alice.query(api.businesses.get, { businessId: f.aliceBusinessId });
+  expect(row?.name).toBe("Alice Studio");
+  expect(row).not.toHaveProperty("connectCode");
 });

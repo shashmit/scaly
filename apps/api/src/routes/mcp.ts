@@ -53,16 +53,15 @@ function createMcpServer(read: (request: McpRequest) => Promise<Record<string, u
   }
 
   server.registerTool("list_invoices", {
-    description: "List outgoing invoices or invoices received from connected businesses. Reuse nextCursor with the same filters to fetch the next page.",
+    description: "List the account's invoices, newest first. Reuse nextCursor with the same filters to fetch the next page.",
     annotations: readOnly,
     inputSchema: {
-      direction: z.enum(["outgoing", "received"]).optional().describe("Defaults to outgoing."),
       status: z.enum(["draft", "sent", "overdue", "paid", "void"]).optional(),
-      customerId: z.string().min(1).max(128).optional().describe("Filter outgoing invoices by a Scaly customer ID."),
+      customerId: z.string().min(1).max(128).optional().describe("Filter by a Scaly customer ID."),
       cursor: z.string().min(1).max(4096).optional(),
       limit,
     },
-  }, ({ direction = "outgoing", limit = 20, ...filters }) => run({ tool: "list_invoices", direction, limit, ...filters }));
+  }, ({ limit = 20, ...filters }) => run({ tool: "list_invoices", limit, ...filters }));
 
   server.registerTool("get_invoice", {
     description: "Get an accessible invoice by ID with line items, totals, and its cash, withholding and remaining balance.",

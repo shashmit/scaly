@@ -113,7 +113,7 @@ export function Root() {
           <Route path="/dashboard/*" element={<LegacyDashboardRedirect />} />
           <Route path="/settings" element={<LegacyDashboardRedirect />} />
           {/* Public on purpose: the manual is useful before you have an account,
-              and it's the page you send someone when sharing a connect code. */}
+ */}
           <Route path="/document" element={<DocumentPage />} />
           <Route path={MCP_DOCUMENT_PATH} element={<McpDocumentPage />} />
           <Route path="/blog" element={<BlogIndexPage />} />

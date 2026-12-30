@@ -53,34 +53,3 @@ router.post("/", async (req: UserRequest, res, next) => {
 });
 
 export { router as paymentsRouter };
-
-router.post("/report", async (req: UserRequest, res, next) => {
-  try {
-    const data = recordPaymentSchema.parse(req.body);
-    const reportId = await req.convex!.mutation(api.payments.report, { ...data, invoiceId: data.invoiceId as Id<"invoices"> });
-    res.status(201).json({ reportId });
-  } catch (error) {
-    next(error instanceof z.ZodError ? new ApiError(400, "Validation error", error.errors) : error);
-  }
-});
-// Reports awaiting the signed-in issuer's confirmation. Registered before
-// /reports/:id/:action so "pending" is never read as a report id.
-router.get("/reports/pending", async (req: UserRequest, res, next) => {
-  try {
-    res.json({ reports: await req.convex!.query(api.payments.pendingReportsForIssuer, {}) });
-  } catch (error) {
-    next(error);
-  }
-});
-for (const action of ["confirm", "reject"] as const) {
-  router.post(`/reports/:id/${action}`, async (req: UserRequest, res, next) => {
-    try {
-      const { operationId } = z.object({ operationId: z.string().min(1).max(200) }).parse(req.body);
-      const fn = action === "confirm" ? api.payments.confirmReport : api.payments.rejectReport;
-      await req.convex!.mutation(fn, { reportId: req.params.id as Id<"paymentReports">, operationId });
-      res.json({ message: action === "confirm" ? "Payment confirmed" : "Payment report rejected" });
-    } catch (error) {
-      next(error instanceof z.ZodError ? new ApiError(400, "Validation error", error.errors) : error);
-    }
-  });
-}

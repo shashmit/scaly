@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ActivityTimeline, BalanceSummary } from "./InvoicePayments";
 
 const money = (cents) => `$${(cents / 100).toFixed(2)}`;
-const noop = () => {};
 
 test("the balance leads with what is outstanding and shows the split beneath", () => {
   const html = renderToStaticMarkup(
@@ -42,8 +41,6 @@ test("the timeline renders each row with its tone, date and amount", () => {
         { id: "payment:p1", at: "2026-02-01", date: "Feb 1, 2026", title: "Payment recorded", amount: "$100.00", detail: "Bank transfer", tone: "payment" },
         { id: "event:e1", at: "2026-01-04T00:00:00Z", date: "Jan 4, 2026", title: "Issued", tone: "lifecycle" },
       ],
-      busy: false,
-      onReview: noop,
     }),
   );
   expect(html).toContain("activity-row--payment");
@@ -54,21 +51,7 @@ test("the timeline renders each row with its tone, date and amount", () => {
   expect(html).toContain("Bank transfer");
 });
 
-test("a reviewable report carries confirm and reject controls", () => {
-  const html = renderToStaticMarkup(
-    createElement(ActivityTimeline, {
-      rows: [
-        { id: "report:r1", at: "2026-02-03", date: "Feb 3, 2026", title: "Payment reported · awaiting your confirmation", amount: "$50.00", tone: "pending", review: { reportId: "r1" } },
-      ],
-      busy: false,
-      onReview: noop,
-    }),
-  );
-  expect(html).toContain(">Confirm<");
-  expect(html).toContain(">Reject<");
-});
-
 test("with nothing to show the timeline says so quietly", () => {
-  const html = renderToStaticMarkup(createElement(ActivityTimeline, { rows: [], busy: false, onReview: noop }));
+  const html = renderToStaticMarkup(createElement(ActivityTimeline, { rows: [] }));
   expect(html).toContain("No activity yet");
 });

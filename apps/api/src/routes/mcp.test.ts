@@ -20,8 +20,8 @@ test("MCP tools enforce account boundaries and check the key on every HTTP reque
   const owner = convex.withIdentity({ subject: "mcp-owner" });
   const recipient = convex.withIdentity({ subject: "mcp-recipient" });
   const { ownerId, invoiceId, otherInvoiceId } = await convex.run(async ({ db }) => {
-    const ownerId = await db.insert("users", { clerkUserId: "mcp-owner", name: "Owner", email: "" });
-    const recipientId = await db.insert("users", { clerkUserId: "mcp-recipient", name: "Recipient", email: "" });
+    const ownerId = await db.insert("users", { clerkUserId: "mcp-owner", name: "Owner", email: "", defaultCurrency: "USD" });
+    const recipientId = await db.insert("users", { clerkUserId: "mcp-recipient", name: "Recipient", email: "", defaultCurrency: "USD" });
     const customerId = await db.insert("customers", { userId: ownerId, name: "Kaveri Studio", currency: "USD" });
     const otherCustomerId = await db.insert("customers", { userId: recipientId, name: "Kaveri Unrelated" });
     const terms = { currency: "USD", subtotalCents: 1000, taxCents: 0, discountCents: 0, totalCents: 1000, status: "overdue" as const };
@@ -103,9 +103,11 @@ test("MCP tools enforce account boundaries and check the key on every HTTP reque
     expect(await client.callTool({ name: "get_invoice", arguments: { invoiceId: otherInvoiceId } })).toMatchObject({ isError: true });
 
     await connect(recipientClient, recipientKey);
-    const received = await recipientClient.callTool({ name: "list_invoices", arguments: { direction: "received" } });
-    expect(received.structuredContent).toMatchObject({ invoices: [expect.objectContaining({ invoiceId })] });
-    const detail = await recipientClient.callTool({ name: "get_invoice", arguments: { invoiceId } });
+    // An invoice once sent to this account inside Scaly is not readable by it.
+    const own = await recipientClient.callTool({ name: "list_invoices", arguments: {} });
+    expect(own.structuredContent).toMatchObject({ invoices: [{ invoiceId: otherInvoiceId }] });
+    expect(await recipientClient.callTool({ name: "get_invoice", arguments: { invoiceId } })).toMatchObject({ isError: true });
+    const detail = await client.callTool({ name: "get_invoice", arguments: { invoiceId } });
     expect(detail.structuredContent).toMatchObject({
       invoiceNumber: "INV-OWN",
       lineItems: [expect.objectContaining({ description: "Design" })],

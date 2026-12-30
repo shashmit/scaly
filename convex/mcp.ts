@@ -10,7 +10,6 @@ const requestValidator = v.union(
   v.object({ tool: v.literal("authenticate") }),
   v.object({
     tool: v.literal("list_invoices"),
-    direction: v.union(v.literal("outgoing"), v.literal("received")),
     status: v.optional(invoiceStatusValidator),
     customerId: v.optional(v.string()),
     cursor: v.optional(v.string()),
@@ -81,19 +80,19 @@ export const read = internalQuery({
         const customerId = request.customerId !== undefined
           ? ctx.db.normalizeId("customers", request.customerId)
           : undefined;
-        if (customerId === null || (customerId && request.direction === "received")) return { status: 400 as const };
+        if (customerId === null) return { status: 400 as const };
         const { invoices, cursor, isDone } = await listInvoicePage(ctx, user, {
           customerId,
           cursor: request.cursor,
           status: request.status,
           limit: boundedLimit(request.limit),
-        }, request.direction);
+        });
         return { status: 200 as const, data: { invoices: invoices.map(invoiceSummary), nextCursor: isDone ? null : cursor } };
       }
       case "get_invoice": {
         const id = ctx.db.normalizeId("invoices", request.invoiceId);
         const invoice = id ? await ctx.db.get(id) : null;
-        if (!invoice || (invoice.userId !== user._id && invoice.sentToUserId !== user._id)) {
+        if (!invoice || invoice.userId !== user._id) {
           return { status: 404 as const };
         }
         const [items, payments] = await Promise.all([

@@ -6,10 +6,9 @@ const emptyAccount = (overrides = {}) => ({
   invoices: [],
   customers: [],
   kpis: { currency: "USD", reportingWarnings: [], kpisByType: {} },
-  analytics: { reportingWarnings: [], chartData: [], maxChartRevenue: 1, analyticsKpisByType: {}, paidKpisByType: {} },
+  analytics: { reportingWarnings: [], chartData: [], maxChartRevenue: 1, analyticsKpisByType: {} },
   user: { name: "New" },
   businesses: { businesses: [], defaultBusinessId: null },
-  inboxCount: 0,
   ...overrides,
 });
 
@@ -36,26 +35,6 @@ test("an account that skipped the customer step is not asked again", () => {
   expect(snapshot.onboardingSteps).toEqual([]);
 });
 
-test("dashboard snapshot keeps paid KPIs and spending chart for selectable widgets", () => {
-  const snapshot = buildDashboardSnapshot(emptyAccount({
-    analytics: {
-      reportingWarnings: [],
-      analyticsKpisByType: {},
-      chartData: [],
-      paid: {
-        kpisByType: { kpi_month_paid: { valueCents: 42000, trend: "+10%" } },
-        chartData: [{ month: "2026-09", revenue: 42000, count: 2 }],
-        maxChartRevenue: 42000,
-      },
-    },
-  }));
-  expect(snapshot.data.paidKpisByType.kpi_month_paid.valueCents).toBe(42000);
-  expect(snapshot.data.spendingChart).toEqual({
-    chartData: [{ month: "2026-09", revenue: 42000, count: 2 }],
-    maxChartRevenue: 42000,
-  });
-});
-
 test("invoices read straight from the database get the same status presentation the API adds", () => {
   const snapshot = buildDashboardSnapshot(emptyAccount({
     invoices: [{ _id: "i1", status: "void" }, { _id: "i2", status: "draft" }, { _id: "i3", status: "not-a-status" }],
@@ -70,9 +49,7 @@ test("the reporting currency follows the KPI query, and warnings from both reads
   const snapshot = buildDashboardSnapshot(emptyAccount({
     kpis: { currency: "INR", reportingWarnings: [warning], kpisByType: {} },
     analytics: { reportingWarnings: [warning, "Another"], chartData: [], maxChartRevenue: 1 },
-    inboxCount: 3,
   }));
   expect(snapshot.data.userCurrency).toBe("INR");
   expect(snapshot.data.reportingWarnings).toEqual([warning, "Another"]);
-  expect(snapshot.data.inboxCount).toBe(3);
 });

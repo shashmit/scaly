@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useClerk } from "@clerk/clerk-react";
 import { usersApi } from "./lib/api";
-import { CURRENCIES } from "./lib/constants";
+import { CURRENCIES, DEFAULT_CURRENCY } from "./lib/constants";
 import { useFeedback } from "./components/Feedback";
 import { TemplatePicker } from "./components/TemplatePicker";
 import { DEFAULT_TEMPLATE_ID, resolveTemplateId, type InvoiceTemplateId } from "./templates";
@@ -18,8 +18,8 @@ interface SettingsProps {
 }
 
 const THEMES: { id: "light" | "dark"; label: string; hint: string }[] = [
-  { id: "light", label: "Light", hint: "Warm paper, poster ink." },
-  { id: "dark", label: "Dark", hint: "Night sky, cream type." },
+  { id: "light", label: "Light", hint: "White paper, dark ink" },
+  { id: "dark", label: "Dark", hint: "Night sky, cream type" },
 ];
 
 /**
@@ -32,7 +32,7 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
   const clerk = useClerk();
   const { showLoading, updateToast, showConfirm } = useFeedback();
 
-  const initial: SettingsDraft = { defaultCurrency: "USD", theme, defaultInvoiceTemplate: DEFAULT_TEMPLATE_ID };
+  const initial: SettingsDraft = { defaultCurrency: DEFAULT_CURRENCY, theme, defaultInvoiceTemplate: DEFAULT_TEMPLATE_ID };
   const [saved, setSaved] = useState<SettingsDraft>(initial);
   const [draft, setDraft] = useState<SettingsDraft>(initial);
   const [loaded, setLoaded] = useState(false);
@@ -48,7 +48,7 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
         const res = await usersApi.getMe();
         if (cancelled) return;
         const fromServer: SettingsDraft = {
-          defaultCurrency: res.user?.defaultCurrency || "USD",
+          defaultCurrency: res.user?.defaultCurrency || DEFAULT_CURRENCY,
           theme: res.user?.theme === "dark" ? "dark" : res.user?.theme === "light" ? "light" : theme,
           defaultInvoiceTemplate: resolveTemplateId(res.user?.defaultInvoiceTemplate),
         };
@@ -111,30 +111,19 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
   return (
     <div className="page page-padded page-content settings-page">
       <header className="header">
-        <div>
-          <h1 className="header-title">Settings</h1>
-          <p className="header-lede">Who you are, and how Scaly should behave.</p>
-        </div>
+        <h1 className="header-title">Settings</h1>
       </header>
 
       <div className="settings-stack">
-        {/* Account */}
-        <div className="settings-account-column">
-          <ProfileSection />
-          <McpKeySection />
-          <SignOutSection onSignOut={handleSignOut} />
-          <DeleteAccountSection />
-        </div>
+        <ProfileSection />
 
-        {/* Preferences */}
-        <section className="card settings-card settings-preferences" aria-labelledby="settings-prefs-title">
+        <section className="settings-card settings-preferences" aria-labelledby="settings-prefs-title">
           <div className="settings-card-head">
-            <div>
-              <h2 id="settings-prefs-title" className="settings-card-title">Defaults</h2>
-            </div>
-            {dirty && <span className="settings-status">Unsaved changes</span>}
+            <h2 id="settings-prefs-title" className="settings-card-title">Defaults</h2>
+            <p className="settings-help">What new invoices start with, and how Scaly looks.</p>
           </div>
 
+          <div className="settings-card-body">
           <div className="settings-rows" aria-busy={!loaded}>
             <div className="settings-row">
               <div className="settings-row-copy">
@@ -150,7 +139,7 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
                   disabled={!loaded}
                 >
                   {CURRENCIES.map((c) => (
-                    <option key={c.code} value={c.code}>{c.symbol} {c.code} · {c.name}</option>
+                    <option key={c.code} value={c.code}>{c.code}, {c.name}</option>
                   ))}
                 </select>
               </div>
@@ -203,7 +192,7 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
             <div className="settings-row settings-row--stacked">
               <div className="settings-row-copy">
                 <span className="settings-row-label">Default invoice template</span>
-                <p className="settings-help">Pre-selected on new invoices. Each invoice can still pick its own.</p>
+                <p className="settings-help">Each invoice can still pick its own.</p>
               </div>
               <div className="settings-row-control">
                 <TemplatePicker
@@ -231,7 +220,12 @@ export function Settings({ onSaved, theme, onThemeChange }: SettingsProps) {
               </button>
             </div>
           </div>
+          </div>
         </section>
+
+        <McpKeySection />
+        <SignOutSection onSignOut={handleSignOut} />
+        <DeleteAccountSection />
       </div>
     </div>
   );

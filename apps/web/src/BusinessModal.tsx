@@ -88,13 +88,13 @@ export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: Bus
   return (
     <form onSubmit={handleSubmit}>
       <div style={{ marginBottom: '1rem' }}>
-        <label className="field-label">Business Name *</label>
+        <label className="field-label">Business name *</label>
         <input value={values.name} onChange={set("name")} className="field-input" placeholder="Acme Studio LLC" />
       </div>
 
       <div className="form-grid-2" style={{ marginBottom: '1rem' }}>
         <div>
-          <label className="field-label">Billing Email</label>
+          <label className="field-label">Billing email</label>
           <input value={values.email} onChange={set("email")} className="field-input" placeholder="billing@acme.com" />
         </div>
         <div>
@@ -104,7 +104,7 @@ export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: Bus
       </div>
 
       <div style={{ marginBottom: '1rem' }}>
-        <label className="field-label">Tax ID / GST Number</label>
+        <label className="field-label">Tax ID / GST number</label>
         <input value={values.taxId} onChange={set("taxId")} className="field-input" placeholder="22AAAAA0000A1Z5" />
       </div>
 
@@ -123,18 +123,18 @@ export function BusinessForm({ onSuccess, onCancel, business, submitLabel }: Bus
 
       <div style={{ marginBottom: '1rem' }}>
         <label className="field-label" htmlFor={`${addressId}-shipping`}>Shipping address</label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+        <label className="text-sm" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
           <input type="checkbox" checked={shippingSameAsBilling} onChange={e => setShippingSameAsBilling(e.target.checked)} />
           Same as billing
         </label>
         <textarea id={`${addressId}-shipping`} value={shippingSameAsBilling ? values.billingAddress : values.shippingAddress}
           onChange={set("shippingAddress")} disabled={shippingSameAsBilling} maxLength={400} rows={3}
           className="field-input" style={{ resize: 'vertical' }} placeholder="Delivery address" />
-        <p className="settings-help">Both addresses are shared with connected businesses. Changes update active connections, while issued invoices keep their original details.</p>
+        {isEdit && <p className="settings-help">Changes apply to new invoices. Issued invoices keep the details they were sent with.</p>}
       </div>
 
       <div style={{ marginBottom: '1.5rem' }}>
-        <label className="field-label">Additional Details</label>
+        <label className="field-label">Additional details</label>
         <textarea
           value={values.message}
           onChange={set("message")}
@@ -163,7 +163,7 @@ export function BusinessModal({ onClose, onSuccess, business }: BusinessModalPro
   return (
     <div className="modal-backdrop">
       <div className="card modal-card" style={{ width: 'min(520px, 100%)' }}>
-        <span className="eyebrow">From</span>
+        <span className="eyebrow">Your own business, shown as From</span>
         <h2 style={{ margin: "0.2rem 0 1.25rem" }}>{isEdit ? "Edit business" : "New business"}</h2>
         <BusinessForm
           business={business}

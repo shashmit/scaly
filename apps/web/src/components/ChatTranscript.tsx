@@ -120,8 +120,8 @@ export function ChatTranscript({
             {message.proposal && (
               <div className="mt-2 rounded-field border border-border bg-card p-3 text-sm text-foreground">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-[0.7rem] font-semibold uppercase tracking-wider text-warning">
-                    Draft — not yet created
+                  <span className="text-sm font-semibold">
+                    Draft, not created yet
                   </span>
                   <strong>
                     {message.proposal.businessName
@@ -190,8 +190,8 @@ export function ChatTranscript({
             {message.recurringProposal && (
               <div className="mt-2 rounded-field border border-border bg-card p-3 text-sm text-foreground">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="text-[0.7rem] font-semibold uppercase tracking-wider text-warning">
-                    Recurring draft — not yet scheduled
+                  <span className="text-sm font-semibold">
+                    Recurring draft, not scheduled yet
                   </span>
                   <strong>
                     {message.recurringProposal.businessName

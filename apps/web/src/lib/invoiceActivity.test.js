@@ -2,10 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { activityFor, balanceSegments, formatActivityDate } from "./invoiceActivity";
 
 const money = (cents) => `$${(cents / 100).toFixed(2)}`;
-const owner = { mode: "owner", readOnly: false, money };
-const recipient = { mode: "received", readOnly: true, money };
+const owner = { money };
 
-const empty = { payments: [], reports: [], events: [], balance: { cashCents: 0, withheldCents: 0, remainingCents: 0 } };
+const empty = { payments: [], events: [], balance: { cashCents: 0, withheldCents: 0, remainingCents: 0 } };
 
 describe("formatActivityDate", () => {
   test("a date-only string keeps its calendar day regardless of timezone", () => {
@@ -55,16 +54,7 @@ describe("activityFor · lifecycle events", () => {
     expect(row.title).toBe("Some new thing");
   });
 
-  test("sent names the counterparty when one is known, and drops the generic detail", () => {
-    const [row] = activityFor(
-      { ...empty, events: [event("sent", "2026-01-05T00:00:00Z", "Delivered to connected business")] },
-      { ...owner, counterparty: "Kettle Works" },
-    );
-    expect(row.title).toBe("Sent to Kettle Works");
-    expect(row.detail).toBeUndefined();
-  });
-
-  test("payment events are dropped because the payment and report rows already say it", () => {
+  test("payment events are dropped because the payment rows already say it", () => {
     const rows = activityFor({ ...empty, events: [
       event("payment_reported", "2026-01-01T00:00:00Z", "Cash 10000; withholding 0 USD cents"),
       event("payment_confirmed", "2026-01-02T00:00:00Z", "Cash 10000"),
@@ -88,7 +78,7 @@ describe("activityFor · payments", () => {
     const [row] = activityFor({ ...empty, payments: [payment] }, owner);
     expect(row.title).toBe("Payment recorded");
     expect(row.amount).toBe("$100.00");
-    expect(row.detail).toBe("$10.00 TDS withheld · Bank transfer · TXN-9");
+    expect(row.detail).toBe("$10.00 TDS withheld, Bank transfer, TXN-9");
     expect(row.tone).toBe("payment");
   });
 
@@ -104,46 +94,13 @@ describe("activityFor · payments", () => {
   });
 });
 
-describe("activityFor · reports", () => {
-  const report = { _id: "r1", paidAt: "2026-02-03", amountCents: 5000, withholdingCents: 500, withholdingRate: 10, withholdingBaseCents: 5500, status: "pending" };
-
-  test("a pending report asks the owner to confirm it", () => {
-    const [row] = activityFor({ ...empty, reports: [report] }, owner);
-    expect(row.title).toBe("Payment reported · awaiting your confirmation");
-    expect(row.tone).toBe("pending");
-    expect(row.review).toEqual({ reportId: "r1" });
-    expect(row.detail).toBe("$5.00 TDS withheld (10% of $55.00)");
-  });
-
-  test("the recipient sees the same report without controls", () => {
-    const [row] = activityFor({ ...empty, reports: [report] }, recipient);
-    expect(row.title).toBe("Payment reported · awaiting confirmation");
-    expect(row.review).toBeUndefined();
-  });
-
-  test("a read-only owner cannot review either", () => {
-    const [row] = activityFor({ ...empty, reports: [report] }, { ...owner, readOnly: true });
-    expect(row.review).toBeUndefined();
-  });
-
-  test("a rejected report is kept as a red mark, a confirmed one defers to its payment", () => {
-    const rows = activityFor({ ...empty, reports: [
-      { ...report, _id: "r2", status: "rejected" },
-      { ...report, _id: "r3", status: "confirmed", paymentId: "p9" },
-    ] }, owner);
-    expect(rows.map((row) => [row.title, row.tone])).toEqual([["Payment report rejected", "rejected"]]);
-    expect(rows[0].review).toBeUndefined();
-  });
-});
-
 describe("activityFor · ordering", () => {
   test("everything merges newest first, regardless of source", () => {
     const rows = activityFor({ ...empty,
       events: [{ _id: "e1", kind: "issued", at: "2026-01-04T12:00:00Z" }, { _id: "e2", kind: "created", at: "2026-01-01T12:00:00Z" }],
       payments: [{ _id: "p1", paidAt: "2026-01-10", amountCents: 100 }],
-      reports: [{ _id: "r1", paidAt: "2026-01-06", amountCents: 100, status: "pending" }],
     }, owner);
-    expect(rows.map((row) => row.id)).toEqual(["payment:p1", "report:r1", "event:e1", "event:e2"]);
+    expect(rows.map((row) => row.id)).toEqual(["payment:p1", "event:e1", "event:e2"]);
   });
 });
 

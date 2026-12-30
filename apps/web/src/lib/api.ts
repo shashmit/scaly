@@ -1,6 +1,6 @@
 import type { ClientGroup } from "./invoiceGroups";
 import { configureErrorReporting } from "./errorReporting";
-import type { Business, Customer, DashboardKpis, Invoice, InvoiceEvent, InvoiceRow, Payment, PaymentReport, RecurringSchedule, RevenueAnalytics, User } from "./types";
+import type { Business, Customer, DashboardKpis, Invoice, InvoiceEvent, InvoiceRow, Payment, RecurringSchedule, RevenueAnalytics, User } from "./types";
 
 export const resolveApiBaseUrl = (
   configuredUrl: string | undefined,
@@ -73,7 +73,7 @@ async function apiRequest<T>(
     throw new Error(data.error);
   }
 
-  if (options.method && options.method !== "GET" && (/^\/api\/(invoices|payments|recurring|customers|businesses|connections)(\/|$)/.test(endpoint) || endpoint === "/api/ai/invoice/confirm") && typeof window !== "undefined") {
+  if (options.method && options.method !== "GET" && (/^\/api\/(invoices|payments|recurring|customers|businesses)(\/|$)/.test(endpoint) || endpoint === "/api/ai/invoice/confirm") && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("scaly:data-changed", { detail: { path: endpoint } }));
   }
 
@@ -107,8 +107,6 @@ export const businessesApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  regenerateCode: (id: string) =>
-    apiRequest<{ connectCode: string }>(`/api/businesses/${id}/code/regenerate`, { method: "POST" }),
   update: (id: string, data: any) =>
     apiRequest(`/api/businesses/${id}`, {
       method: "PATCH",
@@ -163,14 +161,6 @@ export const invoicesApi = {
     method: "PUT",
     body: JSON.stringify(data),
   }),
-  send: (id: string) =>
-    apiRequest<{ sentAt: string; recipientBusinessName: string }>(`/api/invoices/${id}/send`, { method: "POST" }),
-  inbox: (params?: { cursor?: string | null; limit?: number }) => {
-    const query = createQueryString(params as Record<string, string | number | null | undefined>);
-    return apiRequest<{ invoices: InvoiceRow[]; cursor?: string; isDone: boolean }>(`/api/invoices/inbox${query}`);
-  },
-  inboxCount: () => apiRequest<{ count: number }>("/api/invoices/inbox/count"),
-  getReceived: (id: string) => apiRequest<{ invoice: Invoice }>(`/api/invoices/inbox/${id}`),
   updateStatus: (id: string, status: string) => apiRequest(`/api/invoices/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
@@ -202,37 +192,11 @@ export const recurringApi = {
 // Payment API
 export const paymentsApi = {
   listByInvoice: (invoiceId: string) => 
-    apiRequest<{ payments: Payment[]; reports: PaymentReport[]; balance: { cashCents: number; withheldCents: number; remainingCents: number; unverifiedCents?: number }; events: InvoiceEvent[] }>(`/api/payments/invoice/${invoiceId}`),
+    apiRequest<{ payments: Payment[]; balance: { cashCents: number; withheldCents: number; remainingCents: number; unverifiedCents?: number }; events: InvoiceEvent[] }>(`/api/payments/invoice/${invoiceId}`),
   record: (data: any) => apiRequest("/api/payments", {
     method: "POST",
     body: JSON.stringify(data),
   }),
-  report: (data: any) => apiRequest("/api/payments/report", { method: "POST", body: JSON.stringify(data) }),
-  pendingReports: () => apiRequest<{ reports: PendingPaymentReport[] }>("/api/payments/reports/pending"),
-  confirmReport: (id: string, operationId: string) => apiRequest(`/api/payments/reports/${id}/confirm`, { method: "POST", body: JSON.stringify({ operationId }) }),
-  rejectReport: (id: string, operationId: string) => apiRequest(`/api/payments/reports/${id}/reject`, { method: "POST", body: JSON.stringify({ operationId }) }),
-};
-
-// Connections between businesses (share a code, invoice each other in-app).
-export const connectionsApi = {
-  connect: (code: string, businessId?: string) =>
-    apiRequest<{ connectionId: string; customerId: string; businessName: string; alreadyConnected: boolean }>(
-      "/api/connections",
-      { method: "POST", body: JSON.stringify({ code, businessId }) }
-    ),
-  list: () =>
-    apiRequest<{
-      connections: Array<{
-        connectionId: string;
-        status: "active" | "revoked";
-        myBusinessId: string;
-        myBusinessName: string;
-        otherBusinessId: string;
-        otherBusinessName: string;
-        myCustomerId: string;
-      }>;
-    }>("/api/connections"),
-  revoke: (id: string) => apiRequest(`/api/connections/${id}`, { method: "DELETE" }),
 };
 
 // Dashboard API
@@ -384,5 +348,4 @@ export interface ChatConversationSummary {
   lastAt: number;
   messageCount: number;
 }
-import type { PendingPaymentReport } from "../components/PendingPaymentReports";
 import { calculateInvoice } from "../../../../convex/lib/finance";
