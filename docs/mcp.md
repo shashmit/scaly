@@ -26,7 +26,7 @@ Every key grants its client access to the connected account’s supported record
 
 | Tool | Input | Returns |
 | --- | --- | --- |
-| `list_invoices` | Optional `direction` (`outgoing` or `received`), `status` (`draft`, `sent`, `overdue`, `paid`, or `void`), outgoing `customerId`, `cursor`, and `limit`. Defaults to 20 outgoing invoices, with a maximum of 50 per page. | Invoice IDs, numbers, parties, dates, currencies, totals, and statuses. Pass `nextCursor` back with the same filters to fetch more. |
+| `list_invoices` | Optional `status` (`draft`, `sent`, `overdue`, `paid`, or `void`), `customerId`, `cursor`, and `limit`. Defaults to 20 invoices, with a maximum of 50 per page. | Invoice IDs, numbers, parties, dates, currencies, totals, and statuses. Pass `nextCursor` back with the same filters to fetch more. |
 | `get_invoice` | `invoiceId` from the invoice list. | Invoice summary, line items, totals, and settlement balance for an issued invoice. Includes cash, withholding, the remaining amount, and any legacy unverified settlement. |
 | `find_customers` | `search` by name and an optional `limit` from 1 to 50. | Matching customer IDs, names, and saved billing currencies. |
 | `get_dashboard_summary` | None. | Outstanding, overdue, and not-yet-overdue balances, cash received this month, and any reporting warnings. |

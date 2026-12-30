@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test";
 import { convexTest } from "convex-test";
 import schema from "./schema";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 
 const modules = {
   "./_generated/server.ts": () => import("./_generated/server"),
   "./invoices.ts": () => import("./invoices"),
   "./payments.ts": () => import("./payments"),
-  "./migrations.ts": () => import("./migrations"),
   "./recurring.ts": () => import("./recurring"),
   "./ai.ts": () => import("./ai"),
 };
@@ -53,111 +52,32 @@ test("recurrence cannot copy another user's customer", async () => {
   await expect(f.owner.mutation(api.recurring.create, { customerId: f.otherCustomerId, businessId: f.businessId, currency: "USD", interval: "monthly", startDate: "2099-01-01", lineItems: [{ description: "Service", quantity: 1, unitPriceCents: 100 }] })).rejects.toThrow();
 });
 
-test("withholding settles the invoice but only confirmed cash is revenue, retries are safe", async () => {
+test("withholding settles the invoice but only cash is revenue, retries are safe", async () => {
   const f = await fixture();
   const args = { invoiceId: f.invoiceId, amountCents: 90000, withholdingCents: 10000, withholdingRate: 10, withholdingBaseCents: 100000, paidAt: new Date().toISOString().slice(0,10), operationId: "payment-1" };
-  const reportId = await f.recipient.mutation(api.payments.report, args);
   expect((await f.owner.query(api.invoices.getDashboardKpis, {})).totals.outstandingAmount).toBe(100000);
-  await f.owner.mutation(api.payments.confirmReport, { reportId, operationId: "confirm-1" });
-  await f.owner.mutation(api.payments.confirmReport, { reportId, operationId: "confirm-1" });
+  await f.owner.mutation(api.payments.record, args);
+  await f.owner.mutation(api.payments.record, args);
   const detail = await f.owner.query(api.payments.detail, { invoiceId: f.invoiceId });
   expect(detail.payments).toHaveLength(1);
   expect(detail.balance).toEqual({ cashCents: 90000, withheldCents: 10000, remainingCents: 0 });
   const kpis = await f.owner.query(api.invoices.getDashboardKpis, {});
   expect(kpis.totals.outstandingAmount).toBe(0);
   expect(kpis.kpisByType.kpi_paid.valueCents).toBe(90000);
+  const analytics = await f.owner.query(api.payments.getRevenueAnalyticsComputed, {});
+  expect(analytics.analytics[0]).toMatchObject({ revenue: 90000, count: 1 });
 });
 
-test("paid analytics counts only confirmed cash on invoices received by the user", async () => {
+test("the invoice list carries what is still owed", async () => {
   const f = await fixture();
-  const today = new Date().toISOString().slice(0, 10);
-  const reportId = await f.recipient.mutation(api.payments.report, {
-    invoiceId: f.invoiceId,
-    amountCents: 90000,
-    withholdingCents: 10000,
-    withholdingRate: 10,
-    withholdingBaseCents: 100000,
-    paidAt: today,
-    operationId: "paid-analytics-report",
-  });
-
-  const beforeConfirmation = await f.recipient.query(api.payments.getRevenueAnalyticsComputed, {});
-  expect(beforeConfirmation.paid.analytics[0]).toMatchObject({ revenue: 0, count: 0 });
-
-  await f.owner.mutation(api.payments.confirmReport, {
-    reportId,
-    operationId: "paid-analytics-confirm",
-  });
-
-  const payerAnalytics = await f.recipient.query(api.payments.getRevenueAnalyticsComputed, {});
-  expect(payerAnalytics.paid.analytics[0]).toMatchObject({ revenue: 90000, count: 1 });
-  expect(payerAnalytics.paid.kpisByType.kpi_month_paid).toMatchObject({
-    valueCents: 90000,
-  });
-
-  const issuerAnalytics = await f.owner.query(api.payments.getRevenueAnalyticsComputed, {});
-  expect(issuerAnalytics.received.analytics[0]).toMatchObject({ revenue: 90000, count: 1 });
-  expect(issuerAnalytics.paid.analytics[0]).toMatchObject({ revenue: 0, count: 0 });
-});
-
-test("paid analytics snapshots cash into the payer currency independently of the issuer", async () => {
-  const f = await fixture();
-  const today = new Date().toISOString().slice(0, 10);
-  await f.t.run(async ctx => {
-    await ctx.db.patch(f.userId, { defaultCurrency: "GBP" });
-    await ctx.db.patch(f.recipientId, { defaultCurrency: "EUR" });
-    await ctx.db.insert("rates", { currency: "GBP", rate: 0.8, lastUpdated: today });
-    await ctx.db.insert("rates", { currency: "EUR", rate: 2, lastUpdated: today });
-  });
-  const reportId = await f.recipient.mutation(api.payments.report, {
-    invoiceId: f.invoiceId,
-    amountCents: 5000,
-    paidAt: today,
-    operationId: "payer-fx-report",
-  });
-  await f.owner.mutation(api.payments.confirmReport, { reportId, operationId: "payer-fx-confirm" });
-
-  const payerAnalytics = await f.recipient.query(api.payments.getRevenueAnalyticsComputed, {});
-  expect(payerAnalytics.paid.analytics[0]).toMatchObject({ revenue: 10000, count: 1 });
-
-  const issuerAnalytics = await f.owner.query(api.payments.getRevenueAnalyticsComputed, {});
-  expect(issuerAnalytics.received.analytics[0]).toMatchObject({ revenue: 4000, count: 1 });
-});
-
-test("issuer-recorded cash appears in the recipient paid analytics without a payment report", async () => {
-  const f = await fixture();
-  const today = new Date().toISOString().slice(0, 10);
-  await f.owner.mutation(api.payments.record, {
-    invoiceId: f.invoiceId,
-    amountCents: 25000,
-    paidAt: today,
-    operationId: "direct-recipient-payment",
-  });
-
-  const payerAnalytics = await f.recipient.query(api.payments.getRevenueAnalyticsComputed, {});
-  expect(payerAnalytics.paid.analytics[0]).toMatchObject({ revenue: 25000, count: 1 });
-});
-
-test("payer migration makes legacy direct payments available to paid analytics", async () => {
-  const f = await fixture();
-  const today = new Date().toISOString().slice(0, 10);
-  await f.t.run((ctx) =>
-    ctx.db.insert("payments", {
-      userId: f.userId,
-      invoiceId: f.invoiceId,
-      amountCents: 25000,
-      paidAt: today,
-      currency: "USD",
-    })
-  );
-
-  const dryRun = await f.t.mutation(internal.migrations.backfillPaymentPayers, {});
-  expect(dryRun).toMatchObject({ mode: "dry-run", backfilled: 1 });
-  expect((await f.recipient.query(api.payments.getRevenueAnalyticsComputed, {})).paid.analytics[0]).toMatchObject({ revenue: 0, count: 0 });
-
-  const applied = await f.t.mutation(internal.migrations.backfillPaymentPayers, { apply: true });
-  expect(applied).toMatchObject({ mode: "applied", backfilled: 1 });
-  expect((await f.recipient.query(api.payments.getRevenueAnalyticsComputed, {})).paid.analytics[0]).toMatchObject({ revenue: 25000, count: 1 });
+  const open = async () => (await f.owner.query(api.invoices.listPaged, {})).invoices.find(invoice => invoice._id === f.invoiceId)?.remainingCents;
+  expect(await open()).toBe(100000);
+  await f.owner.mutation(api.payments.record, { invoiceId: f.invoiceId, amountCents: 30000, withholdingCents: 1000, withholdingRate: 1, withholdingBaseCents: 100000, paidAt: "2026-01-01", operationId: "part" });
+  expect(await open()).toBe(69000);
+  await f.owner.mutation(api.payments.record, { invoiceId: f.invoiceId, amountCents: 69000, paidAt: "2026-01-02", operationId: "rest" });
+  expect(await open()).toBe(0);
+  const draftId = await f.owner.mutation(api.invoices.create, { customerId: f.customerId, currency: "USD", lineItems: [{ description: "Service", quantity: 1, unitPriceCents: 500 }] });
+  expect((await f.owner.query(api.invoices.listPaged, {})).invoices.find(invoice => invoice._id === draftId)?.remainingCents).toBe(0);
 });
 
 test("cash FX snapshot does not change when rates refresh", async () => {
@@ -192,16 +112,19 @@ test("owner payment retries cannot duplicate cash or reuse IDs for other amounts
   expect((await f.owner.query(api.payments.detail, { invoiceId: f.invoiceId })).payments).toHaveLength(1);
 });
 
-test("recipient can read a shared ledger but cannot record or confirm cash", async () => {
+// Rows sent through the retired business-to-business feature still carry the
+// recipient's id. It must not open anything to that account.
+test("an old delivery stamp gives the other account no access", async () => {
   const f = await fixture();
-  const payment = { invoiceId: f.invoiceId, amountCents: 100000, paidAt: new Date().toISOString().slice(0,10), operationId: "recipient-report" };
-  await expect(f.recipient.mutation(api.payments.record, payment)).rejects.toThrow();
-  const reportId = await f.recipient.mutation(api.payments.report, payment);
-  await expect(f.recipient.mutation(api.payments.confirmReport, { reportId, operationId: "forged-confirm" })).rejects.toThrow();
-  expect((await f.recipient.query(api.payments.detail, { invoiceId: f.invoiceId })).reports).toHaveLength(1);
-  await expect(f.t.withIdentity({ subject: "unknown" }).query(api.payments.detail, { invoiceId: f.invoiceId })).rejects.toThrow();
-  await f.owner.mutation(api.payments.rejectReport, { reportId, operationId: "reject-1" });
-  await expect(f.owner.mutation(api.payments.confirmReport, { reportId, operationId: "late-confirm" })).rejects.toThrow();
+  const { invoiceId } = f;
+  expect(await f.recipient.query(api.invoices.get, { invoiceId })).toBeNull();
+  await expect(f.recipient.query(api.payments.detail, { invoiceId })).rejects.toThrow("access denied");
+  await expect(f.recipient.query(api.payments.listByInvoice, { invoiceId })).rejects.toThrow("access denied");
+  await expect(f.recipient.mutation(api.payments.record, { invoiceId, amountCents: 100000, paidAt: "2026-01-01", operationId: "forged" })).rejects.toThrow("access denied");
+  expect((await f.recipient.query(api.invoices.listPaged, {})).invoices).toEqual([]);
+  // The issuer keeps full use of it.
+  await f.owner.mutation(api.payments.record, { invoiceId, amountCents: 100000, paidAt: "2026-01-01", operationId: "settle" });
+  expect((await f.owner.query(api.invoices.get, { invoiceId }))?.status).toBe("paid");
 });
 
 test("paid and void are terminal and partially settled invoices cannot be voided", async () => {
@@ -312,29 +235,6 @@ test("draft updates preserve omitted tax and discount amounts", async () => {
   expect(updated?.taxCents).toBe(150);
   expect(updated?.discountCents).toBe(50);
   expect(updated?.totalCents).toBe(1100);
-});
-
-test("issuer inbox lists pending payment reports with the payer and TDS, and counts them in the badge", async () => {
-  const f = await fixture();
-  const payerBusinessId = await f.t.run(ctx => ctx.db.insert("businesses", { userId: f.recipientId, name: "Payer business" }));
-  await f.t.run(ctx => ctx.db.patch(f.invoiceId, { sentToBusinessId: payerBusinessId }));
-  const today = new Date().toISOString().slice(0, 10);
-  expect(await f.owner.query(api.payments.pendingReportsForIssuer, {})).toEqual([]);
-  expect((await f.owner.query(api.invoices.receivedUnpaidCount, {})).count).toBe(0);
-
-  const reportId = await f.recipient.mutation(api.payments.report, { invoiceId: f.invoiceId, amountCents: 90000, withholdingCents: 10000, withholdingRate: 10, withholdingBaseCents: 100000, paidAt: today, operationId: "report-1" });
-
-  const pending = await f.owner.query(api.payments.pendingReportsForIssuer, {});
-  expect(pending).toHaveLength(1);
-  expect(pending[0]).toMatchObject({ reportId, invoiceId: f.invoiceId, invoiceNumber: "INV-TEST", currency: "USD", payerName: "Payer business", totalCents: 100000, amountCents: 90000, withholdingCents: 10000, withholdingRate: 10, paidAt: today });
-  // The badge on the issuer's Inbox includes reports awaiting their confirmation.
-  expect((await f.owner.query(api.invoices.receivedUnpaidCount, {})).count).toBe(1);
-  // The payer sees nothing here: reports are notifications for the issuer only.
-  expect(await f.recipient.query(api.payments.pendingReportsForIssuer, {})).toEqual([]);
-
-  await f.owner.mutation(api.payments.confirmReport, { reportId, operationId: "confirm-1" });
-  expect(await f.owner.query(api.payments.pendingReportsForIssuer, {})).toEqual([]);
-  expect((await f.owner.query(api.invoices.receivedUnpaidCount, {})).count).toBe(0);
 });
 
 test("dashboard figures stay correct when read from bounded ranges", async () => {

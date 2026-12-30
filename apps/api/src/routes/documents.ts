@@ -10,9 +10,7 @@ export const documentsRouter = Router();
 documentsRouter.get("/invoices/:id/pdf", async (req: UserRequest, res, next) => {
   try {
     if (!req.convex) throw new ApiError(401, "Authentication required");
-    const args = { invoiceId: req.params.id as any };
-    const invoice = await req.convex.query(api.invoices.get, args)
-      ?? await req.convex.query(api.invoices.getReceived, args);
+    const invoice = await req.convex.query(api.invoices.get, { invoiceId: req.params.id as any });
     if (!invoice) throw new ApiError(404, "Invoice not found");
     const document = renderInvoicePdf(invoice);
     const filename = uuidFileName("application/pdf");

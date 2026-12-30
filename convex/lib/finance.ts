@@ -8,6 +8,8 @@ import { ConvexError } from "convex/values";
  * the reason would never reach the person who has to act on it.
  */
 export const SUPPORTED_CURRENCIES = ["USD", "EUR", "GBP", "INR", "JPY", "AUD", "CAD", "SGD"] as const;
+/** Used until an account picks its own in Settings. Exchange rates are still stored against USD. */
+export const DEFAULT_CURRENCY: (typeof SUPPORTED_CURRENCIES)[number] = "INR";
 export function validateCurrency(currency: string) {
   if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(currency)) throw new ConvexError("Unsupported currency");
   return currency;

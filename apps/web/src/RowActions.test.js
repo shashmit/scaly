@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import * as businessModule from "./BusinessProfile";
-import * as customerModule from "./Customers";
 import * as recurringModule from "./RecurringInvoices";
 
 test("business actions move into one overflow menu without code regeneration", () => {
@@ -17,15 +16,6 @@ test("business actions move into one overflow menu without code regeneration", (
   expect(businessModule.businessActionIds?.(false, true)).toEqual([
     "edit",
     "restore",
-  ]);
-});
-
-test("connected customers expose their actions through one overflow menu", () => {
-  expect(typeof customerModule.customerActionIds).toBe("function");
-  expect(customerModule.customerActionIds?.("active")).toEqual([
-    "edit",
-    "disconnect",
-    "delete",
   ]);
 });
 

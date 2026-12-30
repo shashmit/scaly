@@ -1,14 +1,13 @@
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
-import { calculateInvoice, validateInvoiceDates, assertTransition, assertIssuedUnpaid, balanceFor, operationKey } from "./lib/finance";
-import { event, invoicePayments, pendingReportsFor, reportingSnapshot, reportedCash } from "./lib/ledger";
+import { DEFAULT_CURRENCY, calculateInvoice, validateInvoiceDates, assertTransition, assertIssuedUnpaid, balanceFor, operationKey } from "./lib/finance";
+import { event, invoicePayments, reportingSnapshot, reportedCash } from "./lib/ledger";
 import type { ExpressionOrValue, FilterBuilder } from "convex/server";
 import type { DataModel, Doc } from "./_generated/dataModel";
 import { requireUser } from "./lib/auth";
 import { assertAccountActive } from "./lib/account";
 import { resolveBusiness, businessSnapshot } from "./businesses";
-import { activeConnectionForCustomer } from "./connections";
 import { nextInvoiceNumber } from "./lib/invoiceNumber";
 import { groupInvoicesByCustomer } from "./lib/customerTotals";
 import {
@@ -25,7 +24,7 @@ type InvoiceFilter = FilterBuilder<DataModel["invoices"]>;
  */
 export const MANUAL_ADJUSTMENT_METHOD = "manual_adjustment";
 
-/** Payment written by the receiving business via markPaidByRecipient. */
+/** Legacy entry a receiving business could once write. Never counted as cash. */
 export const RECIPIENT_CONFIRMED_METHOD = "recipient_confirmed";
 
 /**
@@ -67,17 +66,6 @@ async function assertNumberUnused(
     throw new ConvexError(`Invoice number ${invoiceNumber} is already in use`);
   }
   return invoiceNumber;
-}
-
-/**
- * The recipient says they have paid and is waiting for an answer. Voiding the
- * invoice underneath that report would leave it impossible to confirm.
- */
-async function assertNoPendingReport(ctx: MutationCtx, invoiceId: Doc<"invoices">["_id"]) {
-  const reports = await ctx.db.query("paymentReports").withIndex("by_invoice", q => q.eq("invoiceId", invoiceId)).collect();
-  if (reports.some(report => report.status === "pending")) {
-    throw new ConvexError("Confirm or reject the reported payment on this invoice first.");
-  }
 }
 
 export const list = query({
@@ -126,11 +114,8 @@ export async function listInvoicePage(
   ctx: QueryCtx,
   user: Doc<"users">,
   args: Infer<typeof invoicePageValidator>,
-  direction: "outgoing" | "received" = "outgoing",
 ) {
-  let pageQuery = direction === "received"
-    ? ctx.db.query("invoices").withIndex("by_sent_to_user", (q) => q.eq("sentToUserId", user._id)).order("desc")
-    : ctx.db.query("invoices").withIndex("by_user", (q) => q.eq("userId", user._id)).order("desc");
+  let pageQuery = ctx.db.query("invoices").withIndex("by_user", (q) => q.eq("userId", user._id)).order("desc");
 
   if (args.status) {
     pageQuery = pageQuery.filter(buildStatusFilter(args.status));
@@ -149,7 +134,18 @@ export async function listInvoicePage(
 
 export const listPaged = query({
   args: invoicePageArgs,
-  handler: async (ctx, args) => listInvoicePage(ctx, await requireUser(ctx), args),
+  handler: async (ctx, args) => {
+    const page = await listInvoicePage(ctx, await requireUser(ctx), args);
+    // What is still owed, so the list can tell a part-paid invoice from an
+    // untouched one. Only issued, unsettled invoices have anything open.
+    const invoices = await Promise.all(page.invoices.map(async (invoice) => ({
+      ...invoice,
+      remainingCents: (RECEIVABLE_STATUSES as readonly string[]).includes(invoice.status)
+        ? balanceFor(invoice.totalCents, await invoicePayments(ctx, invoice._id)).remainingCents
+        : 0,
+    })));
+    return { ...page, invoices };
+  },
 });
 
 /**
@@ -163,7 +159,7 @@ export const listCustomerTotals = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const currency = user.defaultCurrency ?? "USD";
+    const currency = user.defaultCurrency ?? DEFAULT_CURRENCY;
     const invoices = await ctx.db
       .query("invoices")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
@@ -447,7 +443,6 @@ export const updateStatus = mutation({
     assertTransition(invoice.status, args.status, invoice.dueDate);
     if (invoice.status === args.status) return;
     const payments = await invoicePayments(ctx, invoice._id);
-    if (args.status === "void") await assertNoPendingReport(ctx, invoice._id);
     if (args.status === "void" && payments.length) throw new ConvexError("An invoice with settlements cannot be voided. Its payment history must be retained.");
     let snapshot = {};
     if (args.status === "sent") {
@@ -455,7 +450,7 @@ export const updateStatus = mutation({
       const totals = calculateInvoice({ ...invoice, lineItems: items });
       validateInvoiceDates(invoice);
       if (totals.totalCents !== invoice.totalCents) throw new ConvexError("Invoice totals do not match its line items");
-      snapshot = await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", invoice.totalCents);
+      snapshot = await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? DEFAULT_CURRENCY, invoice.totalCents);
     }
     await ctx.db.patch(args.invoiceId, { status: args.status, ...snapshot });
     await event(ctx, invoice, user._id, args.status === "sent" ? "issued" : args.status);
@@ -474,13 +469,12 @@ export const remove = mutation({
       throw new ConvexError("Invoice not found or access denied");
     }
     // Any invoice can be deleted, issued and paid ones included. The owner is
-    // warned in the UI that this removes its payments from revenue reporting and
-    // the copy in the recipient's Inbox; everything hanging off the row goes too,
-    // so nothing is left orphaned.
-    const byInvoice = <T extends "invoiceLineItems" | "payments" | "paymentReports" | "invoiceEvents">(table: T) =>
+    // warned in the UI that this removes its payments from revenue reporting;
+    // everything hanging off the row goes too, so nothing is left orphaned.
+    const byInvoice = <T extends "invoiceLineItems" | "payments" | "invoiceEvents">(table: T) =>
       ctx.db.query(table).withIndex("by_invoice", (q: any) => q.eq("invoiceId", args.invoiceId)).collect();
-    const [lineItems, payments, reports, events, operations] = await Promise.all([
-      byInvoice("invoiceLineItems"), byInvoice("payments"), byInvoice("paymentReports"), byInvoice("invoiceEvents"),
+    const [lineItems, payments, events, operations] = await Promise.all([
+      byInvoice("invoiceLineItems"), byInvoice("payments"), byInvoice("invoiceEvents"),
       ctx.db.query("invoiceOperations").withIndex("by_user_operation", (q) => q.eq("userId", user._id)).filter((q) => q.eq(q.field("invoiceId"), args.invoiceId)).collect(),
     ]);
 
@@ -494,7 +488,7 @@ export const remove = mutation({
       if (revision?.revisedFromId === args.invoiceId) await ctx.db.patch(revision._id, { revisedFromId: undefined });
     }
 
-    await Promise.all([...lineItems, ...payments, ...reports, ...events, ...operations].map((row) => ctx.db.delete(row._id)));
+    await Promise.all([...lineItems, ...payments, ...events, ...operations].map((row) => ctx.db.delete(row._id)));
     await ctx.db.delete(args.invoiceId);
   },
 });
@@ -554,7 +548,7 @@ export const get = query({
  * assistant calls on demand.
  */
 export async function dashboardKpisForUser(ctx: QueryCtx, user: Doc<"users">) {
-  const currency = user.defaultCurrency ?? "USD";
+  const currency = user.defaultCurrency ?? DEFAULT_CURRENCY;
   const [sent, late] = await Promise.all(RECEIVABLE_STATUSES.map(status => ctx.db.query("invoices").withIndex("by_user_status", q => q.eq("userId", user._id).eq("status", status)).collect()));
   const invoices = [...sent, ...late];
   const openPayments = await Promise.all(invoices.map(invoice => invoicePayments(ctx, invoice._id)));
@@ -622,7 +616,7 @@ export const getAllTimeCash = query({
   args: {},
   handler: async (ctx) => {
     const user = await requireUser(ctx);
-    const currency = user.defaultCurrency ?? "USD";
+    const currency = user.defaultCurrency ?? DEFAULT_CURRENCY;
     const warnings = new Set<string>();
     const invoiceMap = new Map<string, Doc<"invoices"> | null>();
     let totalCents = 0;
@@ -637,100 +631,6 @@ export const getAllTimeCash = query({
   },
 });
 
-export const send = mutation({
-  args: { invoiceId: v.id("invoices") },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.userId !== user._id) {
-      throw new ConvexError("Invoice not found or access denied");
-    }
-    if (invoice.status === "void") {
-      throw new ConvexError("A void invoice can't be sent.");
-    }
-    const customer = await ctx.db.get(invoice.customerId);
-    if (!customer) throw new ConvexError("Customer not found");
-    const connection = await activeConnectionForCustomer(ctx.db, customer);
-    if (!connection) {
-      throw new ConvexError(`You're no longer connected to ${customer.name}.`);
-    }
-    const recipientBusiness = await ctx.db.get(customer.linkedBusinessId!);
-    if (!recipientBusiness) throw new ConvexError("Connected business no longer exists");
-    const recipient = await ctx.db.get(recipientBusiness.userId);
-    if (!recipient || recipient.deletedAt !== undefined) throw new ConvexError(`${customer.name} no longer uses Scaly.`);
-
-    // Idempotent: a second Send returns the original stamp.
-    if (invoice.sentAt) {
-      return { sentAt: invoice.sentAt, recipientBusinessName: recipientBusiness.name };
-    }
-    const sentAt = new Date().toISOString();
-    const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
-    const totals = calculateInvoice({ ...invoice, lineItems: items });
-    validateInvoiceDates(invoice);
-    if (totals.totalCents !== invoice.totalCents) throw new ConvexError("Invoice totals do not match its line items");
-    const snapshot = invoice.status === "draft" ? await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", invoice.totalCents) : {};
-    await ctx.db.patch(args.invoiceId, {
-      ...snapshot,
-      status: invoice.status === "draft" ? "sent" : invoice.status,
-      sentToUserId: recipientBusiness.userId,
-      sentToBusinessId: recipientBusiness._id,
-      sentViaConnectionId: connection._id,
-      sentAt,
-    });
-    await event(ctx, invoice, user._id, "sent", "Delivered to connected business");
-    return { sentAt, recipientBusinessName: recipientBusiness.name };
-  },
-});
-
-export const listReceived = query({
-  args: { cursor: v.optional(v.string()), limit: v.optional(v.number()) },
-  handler: async (ctx, args) => listInvoicePage(ctx, await requireUser(ctx), args, "received"),
-});
-
-export const getReceived = query({
-  args: { invoiceId: v.id("invoices") },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.sentToUserId !== user._id) return null;
-    const lineItems = await ctx.db
-      .query("invoiceLineItems")
-      .withIndex("by_invoice", (q) => q.eq("invoiceId", args.invoiceId))
-      .collect();
-    return { ...invoice, lineItems };
-  },
-});
-
-/**
- * Inbox badge: unpaid invoices received plus payment reports awaiting this
- * issuer's confirmation, since both land in the Inbox and both need action.
- */
-export const receivedUnpaidCount = query({
-  args: {},
-  handler: async (ctx) => {
-    const user = await requireUser(ctx);
-    let count = (await pendingReportsFor(ctx, user._id)).length;
-    for (const status of RECEIVABLE_STATUSES) {
-      const rows = await ctx.db
-        .query("invoices")
-        .withIndex("by_sent_to_user_status", (q) => q.eq("sentToUserId", user._id).eq("status", status))
-        .collect();
-      count += rows.length;
-    }
-    return { count };
-  },
-});
-
-/**
- * The recipient records the full remaining balance as paid. The payment lands
- * on the SENDER's books (userId = invoice.userId) so their revenue reporting,
- * which is payment-derived, updates through the existing path.
- */
-export const markPaidByRecipient = mutation({
-  args: { invoiceId: v.id("invoices") },
-  handler: async () => { throw new ConvexError("Report a payment with its cash and withholding amounts. The issuer must confirm receipt."); },
-});
-
 export const revise = mutation({
   args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => {
@@ -742,7 +642,6 @@ export const revise = mutation({
       return { invoiceId: invoice.revisedToId };
     }
     assertIssuedUnpaid(invoice.status);
-    await assertNoPendingReport(ctx, invoice._id);
     if ((await invoicePayments(ctx, invoice._id)).length) throw new ConvexError("Cannot replace an invoice with settlements");
     const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
     const invoiceId = await createInvoiceForUser(ctx, user, {

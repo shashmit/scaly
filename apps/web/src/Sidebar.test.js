@@ -29,7 +29,7 @@ test("moves settings and docs from primary navigation into the user menu", () =>
   expect(html).toContain("Sign out");
 });
 
-test("renders the hero landscape across the full sidebar", () => {
+test("the landing hills stand at the foot of the sidebar", () => {
   const html = renderToStaticMarkup(
     createElement(
       StaticRouter,
@@ -44,14 +44,12 @@ test("renders the hero landscape across the full sidebar", () => {
   );
 
   expect(html).toContain('class="sidebar-scene"');
-  expect(html).toContain('data-scene-layer="sky"');
-  expect(html).toContain('data-scene-layer="clouds"');
   expect(html).toContain('data-scene-layer="hills"');
   expect(html).toContain('data-scene-layer="road"');
   expect(html).not.toContain('class="sidebar-hills"');
 });
 
-test("the sent-invoices section is labelled Invoices, not History", () => {
+test("the invoice section is labelled Invoices, not History", () => {
   const html = renderToStaticMarkup(
     createElement(
       StaticRouter,
@@ -87,7 +85,7 @@ function renderMobile(props = {}) {
   );
 }
 
-test("mobile ticket dock keeps five equal primary destinations with Invoices in the center", () => {
+test("mobile tab bar keeps five equal primary destinations with Invoices in the center", () => {
   const html = renderMobile();
   const tabBar = html.match(/<nav[^>]*class="mobile-tabbar[^"]*"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "";
   for (const label of ["Dashboard", "Customers", "Invoices", "Analytics", "Account"]) {
@@ -102,15 +100,20 @@ test("mobile ticket dock keeps five equal primary destinations with Invoices in 
   expect(html).not.toContain("sidebar-scene");
 });
 
-test("mobile shell marks the current tab and shows the unpaid count on Invoices", () => {
-  const html = renderMobile({ currentView: "history", inboxCount: 3 });
-  const active = html.match(/<button[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/button>/)?.[0] ?? "";
-  expect(active).toContain("Invoices");
-  expect(active).toContain(">3<");
+test("a new invoice is one tap away on desktop and phone", () => {
+  const desktop = renderToStaticMarkup(createElement(StaticRouter, { location: "/dashboard" }, createElement(Sidebar, { currentView: "list", onChangeView: () => {}, userName: "Avery Stone", onSignOut: () => {} })));
+  expect(desktop).toMatch(/class="sidebar-new"[^>]*>[\s\S]*?New invoice/);
+  expect(renderMobile()).toContain('aria-label="New invoice"');
 });
 
-test("received invoice routes keep Invoices selected in mobile navigation", () => {
-  for (const currentView of ["inbox", "view"]) {
+test("mobile shell marks the current tab", () => {
+  const html = renderMobile({ currentView: "history" });
+  const active = html.match(/<button[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/button>/)?.[0] ?? "";
+  expect(active).toContain("Invoices");
+});
+
+test("open invoices keep Invoices selected in mobile navigation", () => {
+  for (const currentView of ["create", "edit", "view"]) {
     const html = renderMobile({ currentView });
     const active = html.match(/<button[^>]*aria-current="page"[^>]*>([\s\S]*?)<\/button>/)?.[0] ?? "";
     expect(active).toContain("Invoices");

@@ -1,7 +1,6 @@
 import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { generateConnectCode } from "./lib/connectCode";
 
 /**
  * One-off data repairs. Every migration here defaults to a DRY RUN and reports
@@ -62,83 +61,6 @@ export const deleteOrphanedPayments = internalMutation({
       orphanTotalCents: totalCents,
       orphans,
     };
-  },
-});
-
-/**
- * Adds the recipient of an invoice to older payment rows so the recipient's
- * "Paid" analytics can use the bounded by_payer_paidAt index.
- *
- * This intentionally does not convert historical cross-currency payments at a
- * current exchange rate: doing so would rewrite history. Same-currency amounts
- * are safe to snapshot at 1:1; cross-currency rows remain visible as a warning
- * until a trustworthy historical rate is supplied separately.
- *
- * Runs in idempotent batches. Repeat with the returned `nextCursor` until
- * `hasMore` is false:
- *   bunx convex run migrations:backfillPaymentPayers
- *   bunx convex run migrations:backfillPaymentPayers '{"apply":true}'
- */
-export const backfillPaymentPayers = internalMutation({
-  args: {
-    apply: v.optional(v.boolean()),
-    limit: v.optional(v.number()),
-    cursor: v.optional(v.string()),
-  },
-  handler: async (ctx, args) => {
-    const apply = args.apply ?? false;
-    const limit = Math.min(Math.max(Math.trunc(args.limit ?? 100), 1), 500);
-    const page = await ctx.db.query("payments").paginate({
-      cursor: args.cursor ?? null,
-      numItems: limit,
-    });
-
-    let backfilled = 0;
-    let withoutPayer = 0;
-    let orphaned = 0;
-    let crossCurrencyWithoutSnapshot = 0;
-
-    for (const payment of page.page) {
-      if (payment.payerId) continue;
-      const invoice = await ctx.db.get(payment.invoiceId);
-      if (!invoice) {
-        orphaned += 1;
-        continue;
-      }
-      if (!invoice.sentToUserId) {
-        withoutPayer += 1;
-        continue;
-      }
-
-      const payer = await ctx.db.get(invoice.sentToUserId);
-      const payerCurrency = payer?.defaultCurrency ?? "USD";
-      const paymentCurrency = payment.currency ?? invoice.currency;
-      const patch: Partial<Doc<"payments">> = {
-        payerId: invoice.sentToUserId,
-        payerReportingCurrency: payerCurrency,
-      };
-      if (paymentCurrency === payerCurrency) {
-        patch.payerReportingAmountCents = payment.amountCents;
-        patch.payerReportingRate = 1;
-      } else {
-        crossCurrencyWithoutSnapshot += 1;
-      }
-      backfilled += 1;
-      if (apply) await ctx.db.patch(payment._id, patch);
-    }
-
-    const result = {
-      mode: apply ? "applied" : "dry-run",
-      scanned: page.page.length,
-      backfilled,
-      withoutPayer,
-      orphaned,
-      crossCurrencyWithoutSnapshot,
-      hasMore: !page.isDone,
-      nextCursor: page.isDone ? null : page.continueCursor,
-    };
-    console.log(`backfillPaymentPayers (${apply ? "APPLIED" : "DRY RUN"}): ${JSON.stringify(result)}`);
-    return result;
   },
 });
 
@@ -219,30 +141,6 @@ export const collapseInvoiceStatuses = internalMutation({
  */
 
 /**
- * Gives every business without a connect code one. Safe to re-run: rows that
- * already have a code are skipped.
- */
-export const backfillConnectCodes = internalMutation({
-  args: { apply: v.optional(v.boolean()) },
-  handler: async (ctx, args) => {
-    const apply = args.apply ?? false;
-    const all = await ctx.db.query("businesses").collect();
-    const taken = new Set(all.map((b) => b.connectCode).filter(Boolean) as string[]);
-    let assigned = 0;
-    for (const b of all) {
-      if (b.connectCode) continue;
-      let code = generateConnectCode();
-      while (taken.has(code)) code = generateConnectCode();
-      taken.add(code);
-      assigned += 1;
-      if (apply) await ctx.db.patch(b._id, { connectCode: code });
-    }
-    console.log(`backfillConnectCodes (${apply ? "APPLIED" : "DRY RUN"}): ${assigned} of ${all.length} assigned`);
-    return { mode: apply ? "applied" : "dry-run", scanned: all.length, assigned };
-  },
-});
-
-/**
  * Removes every row belonging to the named Clerk users, in dependency order.
  *
  * Written for tearing down the test accounts an end-to-end run creates. Deleting
@@ -260,9 +158,7 @@ export const purgeUsersByClerkId = internalMutation({
   handler: async (ctx, args) => {
     const apply = args.apply ?? false;
     const report: Array<Record<string, unknown>> = [];
-    // A connection row belongs to two users, so purging both in one call would
-    // reach the same row twice and the second delete would throw on a missing
-    // document. Everything deleted here is remembered.
+    // Remembered so a row reachable two ways is only deleted once.
     const deleted = new Set<string>();
 
     for (const clerkUserId of args.clerkUserIds) {
@@ -295,10 +191,7 @@ export const purgeUsersByClerkId = internalMutation({
         )
       ).flat();
 
-      // Payments the OTHER side recorded against this user's invoices (a
-      // recipient_confirmed row is owned by the sender, so the by_user query
-      // above already has it — but an invoice this user received carries
-      // payments owned by someone else and must not be touched).
+      // Payments found through the invoice but held under another user id.
       const invoiceIds = new Set(invoices.map((i) => i._id));
       const strandedPayments = (
         await Promise.all(
@@ -309,15 +202,6 @@ export const purgeUsersByClerkId = internalMutation({
       )
         .flat()
         .filter((p) => p.userId !== user._id && invoiceIds.has(p.invoiceId));
-
-      // Connections where this user is either side. The mirror customer row in
-      // the OTHER account is left alone: it is their record of a business they
-      // once dealt with, and their invoices may reference it.
-      const [asA, asB] = await Promise.all([
-        ctx.db.query("connections").withIndex("by_user_a", (q) => q.eq("userAId", user._id)).collect(),
-        ctx.db.query("connections").withIndex("by_user_b", (q) => q.eq("userBId", user._id)).collect(),
-      ]);
-      const connections = [...asA, ...asB];
 
       report.push({
         clerkUserId,
@@ -333,7 +217,6 @@ export const purgeUsersByClerkId = internalMutation({
           recurring: recurring.length,
           counters: counters.length,
           aiRuns: aiRuns.length,
-          connections: connections.length,
         },
       });
 
@@ -345,7 +228,6 @@ export const purgeUsersByClerkId = internalMutation({
         ...payments,
         ...strandedPayments,
         ...recurring,
-        ...connections,
         ...invoices,
         ...customers,
         ...businesses,

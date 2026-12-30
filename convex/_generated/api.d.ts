@@ -11,7 +11,6 @@
 import type * as actions_rates from "../actions/rates.js";
 import type * as ai from "../ai.js";
 import type * as businesses from "../businesses.js";
-import type * as connections from "../connections.js";
 import type * as crons from "../crons.js";
 import type * as customers from "../customers.js";
 import type * as http from "../http.js";
@@ -21,7 +20,6 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_businessAddresses from "../lib/businessAddresses.js";
 import type * as lib_chatConversations from "../lib/chatConversations.js";
 import type * as lib_clerkProfile from "../lib/clerkProfile.js";
-import type * as lib_connectCode from "../lib/connectCode.js";
 import type * as lib_customerTotals from "../lib/customerTotals.js";
 import type * as lib_finance from "../lib/finance.js";
 import type * as lib_invoiceNumber from "../lib/invoiceNumber.js";
@@ -46,7 +44,6 @@ declare const fullApi: ApiFromModules<{
   "actions/rates": typeof actions_rates;
   ai: typeof ai;
   businesses: typeof businesses;
-  connections: typeof connections;
   crons: typeof crons;
   customers: typeof customers;
   http: typeof http;
@@ -56,7 +53,6 @@ declare const fullApi: ApiFromModules<{
   "lib/businessAddresses": typeof lib_businessAddresses;
   "lib/chatConversations": typeof lib_chatConversations;
   "lib/clerkProfile": typeof lib_clerkProfile;
-  "lib/connectCode": typeof lib_connectCode;
   "lib/customerTotals": typeof lib_customerTotals;
   "lib/finance": typeof lib_finance;
   "lib/invoiceNumber": typeof lib_invoiceNumber;

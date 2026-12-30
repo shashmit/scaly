@@ -1,42 +1,21 @@
 import type { ClientGroup, GroupLoadState } from "../lib/invoiceGroups";
 import { EMPTY_GROUP, formatCents, unloadedCount } from "../lib/invoiceGroups";
-import { clientCells, clientColumns, ledgerCells, ledgerTabFor, type LedgerTab } from "../lib/invoiceLedger";
+import { clientCells, clientColumns, ledgerCells, ledgerColumns, type LedgerCell } from "../lib/invoiceLedger";
 
-/** Client grouping only exists for invoices you raised, so it is always 5 wide. */
-export const SENT_TAB = ledgerTabFor("history");
-export const HISTORY_COLUMNS = SENT_TAB.columns.length;
+/** The client rollup nests invoices under its totals, so both are this wide. */
+export const HISTORY_COLUMNS = ledgerColumns.length;
 
-/**
- * Which columns a row has comes from the ledger tab, so the raised and received
- * sides render through one table. Nested rows blank the party column because
- * the group header above them already names it.
- */
-function InvoiceCells({ invoice, tab, showParty }: { invoice: any; tab: LedgerTab; showParty: boolean }) {
-  return (
-    <>
-      {ledgerCells(tab, invoice, formatCents).map(cell => (
-        <td
-          key={cell.key}
-          className={[cell.numeric ? "td-num" : "", cell.key === "total" ? "td-end" : ""].filter(Boolean).join(" ") || undefined}
-          style={{
-            fontWeight: cell.strong ? 500 : undefined,
-            color: cell.muted ? "var(--text-secondary)" : undefined,
-          }}
-        >
-          {cell.key === "party" && !showParty
-            ? ""
-            : cell.kind === "status"
-              ? <span className={`status-pill ${cell.statusClass}`}>{cell.text}</span>
-              : cell.text}
-        </td>
-      ))}
-    </>
-  );
-}
+/** `cell-<key>` lets a phone lay a row out as two lines instead of scrolling. */
+const cellClass = (cell: LedgerCell) => [
+  `cell-${cell.key}`,
+  cell.numeric ? "td-num" : "",
+  cell.key === "total" ? "td-end" : "",
+  cell.strong ? "is-strong" : "",
+  cell.muted ? "is-muted" : "",
+].filter(Boolean).join(" ");
 
-function InvoiceRow({ invoice, tab, selectedInvoiceId, onSelect, nested = false }: {
+function InvoiceRow({ invoice, selectedInvoiceId, onSelect, nested = false }: {
   invoice: any;
-  tab: LedgerTab;
   selectedInvoiceId: string | null;
   onSelect: (id: string) => void;
   nested?: boolean;
@@ -46,42 +25,44 @@ function InvoiceRow({ invoice, tab, selectedInvoiceId, onSelect, nested = false 
   if (selected) classes.push("history-row--selected");
   if (nested) classes.push("history-row--nested");
   return (
-    <tr
-      className={classes.join(" ")}
-      onClick={() => onSelect(invoice._id)}
-      aria-current={selected ? "true" : undefined}
-    >
-      <InvoiceCells invoice={invoice} tab={tab} showParty={!nested} />
+    <tr className={classes.join(" ")} onClick={() => onSelect(invoice._id)} aria-current={selected ? "true" : undefined}>
+      {ledgerCells(invoice, formatCents).map(cell => (
+        <td key={cell.key} className={cellClass(cell)}>
+          {cell.key === "invoiceNumber"
+            // A real button, so the row can be opened from the keyboard.
+            ? <button type="button" className="row-link" onClick={(event) => { event.stopPropagation(); onSelect(invoice._id); }}>{cell.text}</button>
+            // The group header above a nested row already names the client.
+            : cell.key === "party" && nested ? ""
+            : cell.kind === "status" ? <span className={`status-pill ${cell.statusClass}`}>{cell.text}</span>
+            : cell.text}
+          {cell.note && <span className="cell-note">{cell.note}</span>}
+        </td>
+      ))}
     </tr>
   );
 }
 
-/** The flat, chronological archive for one side of the ledger. */
-export function HistoryTable({ tab, invoices, selectedInvoiceId, onSelect, empty }: {
-  tab: LedgerTab;
+/** Every invoice, newest first. */
+export function HistoryTable({ invoices, selectedInvoiceId, onSelect, empty }: {
   invoices: any[];
   selectedInvoiceId: string | null;
   onSelect: (id: string) => void;
   empty: React.ReactNode;
 }) {
+  if (invoices.length === 0) return <>{empty}</>;
   return (
-    <table className="table">
+    <table className="table ledger-table">
       <thead>
         <tr>
-          {tab.columns.map(column => (
+          {ledgerColumns.map(column => (
             <th key={column.key} className={column.key === "total" ? "td-end" : undefined}>{column.label}</th>
           ))}
         </tr>
       </thead>
       <tbody>
         {invoices.map(invoice => (
-          <InvoiceRow key={invoice._id} invoice={invoice} tab={tab} selectedInvoiceId={selectedInvoiceId} onSelect={onSelect} />
+          <InvoiceRow key={invoice._id} invoice={invoice} selectedInvoiceId={selectedInvoiceId} onSelect={onSelect} />
         ))}
-        {invoices.length === 0 && (
-          <tr>
-            <td colSpan={tab.columns.length} style={{ padding: 0 }}>{empty}</td>
-          </tr>
-        )}
       </tbody>
     </table>
   );
@@ -115,14 +96,7 @@ function ClientRows({ group, state, expanded, currency, selectedInvoiceId, onTog
     <>
       <tr className="client-group-row" onClick={() => onToggle(group)} aria-expanded={expanded}>
         {clientCells(group, currency, formatCents).map(cell => (
-          <td
-            key={cell.key}
-            className={[cell.numeric ? "td-num" : "", cell.key === "total" ? "group-total td-end" : ""].filter(Boolean).join(" ") || undefined}
-            style={{
-              fontWeight: cell.strong ? 600 : undefined,
-              color: cell.muted ? "var(--text-secondary)" : undefined,
-            }}
-          >
+          <td key={cell.key} className={cellClass(cell)}>
             {/* A real button so the row is reachable and toggleable by keyboard;
                 its click bubbles to the row handler. */}
             {cell.key === "name" ? (
@@ -136,7 +110,7 @@ function ClientRows({ group, state, expanded, currency, selectedInvoiceId, onTog
       </tr>
 
       {expanded && state.invoices.map(invoice => (
-        <InvoiceRow key={invoice._id} invoice={invoice} tab={SENT_TAB} selectedInvoiceId={selectedInvoiceId} onSelect={onSelect} nested />
+        <InvoiceRow key={invoice._id} invoice={invoice} selectedInvoiceId={selectedInvoiceId} onSelect={onSelect} nested />
       ))}
 
       {expanded && state.loading && (
@@ -148,7 +122,7 @@ function ClientRows({ group, state, expanded, currency, selectedInvoiceId, onTog
       {expanded && state.error && (
         <tr className="group-status-row">
           <td colSpan={HISTORY_COLUMNS}>
-            <span style={{ color: "var(--text-error)" }}>{state.error}</span>{" "}
+            <span className="text-error">{state.error}</span>{" "}
             <button type="button" className="ghostButton" onClick={() => onLoadMore(group)}>Retry</button>
           </td>
         </tr>
@@ -179,8 +153,9 @@ export function ClientGroupTable({ groups, states, expanded, currency, selectedI
   onLoadMore: (group: ClientGroup) => void;
   empty: React.ReactNode;
 }) {
+  if (groups.length === 0) return <>{empty}</>;
   return (
-    <table className="table client-group-table">
+    <table className="table ledger-table client-group-table">
       <thead>
         <tr>
           {clientColumns.map(column => (
@@ -202,11 +177,6 @@ export function ClientGroupTable({ groups, states, expanded, currency, selectedI
             onLoadMore={onLoadMore}
           />
         ))}
-        {groups.length === 0 && (
-          <tr>
-            <td colSpan={HISTORY_COLUMNS} style={{ padding: 0 }}>{empty}</td>
-          </tr>
-        )}
       </tbody>
     </table>
   );

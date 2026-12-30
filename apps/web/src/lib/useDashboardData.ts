@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../../../convex/_generated/api";
+import { DEFAULT_CURRENCY } from "./constants";
 import { withStatusMeta } from "../../../../shared/invoiceStatus";
 import { onboardingStepsNeeded, type OnboardingStep } from "./onboarding";
 import { liveErrorMessage, reportDeletedAccount, useLiveQuery, useWorkspaceSession } from "./convexLive";
@@ -10,10 +11,9 @@ type ChartPoint = { month: string; revenue: number };
 
 const empty = {
   invoices: [] as InvoiceRow[], customers: [] as Customer[],
-  dashboardKpisByType: {} as Record<string, Kpi>, analyticsKpisByType: {} as Record<string, Kpi>, paidKpisByType: {} as Record<string, Kpi>,
+  dashboardKpisByType: {} as Record<string, Kpi>, analyticsKpisByType: {} as Record<string, Kpi>,
   revenueChart: { chartData: [] as ChartPoint[], maxChartRevenue: 1 },
-  spendingChart: { chartData: [] as ChartPoint[], maxChartRevenue: 1 },
-  userCurrency: "USD", userName: "", inboxCount: 0,
+  userCurrency: DEFAULT_CURRENCY as string, userName: "",
   user: null as User | null, reportingWarnings: [] as string[],
 };
 
@@ -24,7 +24,6 @@ export type DashboardSources = {
   analytics: RevenueAnalytics;
   user: User | null;
   businesses: BusinessList;
-  inboxCount: number;
 };
 
 /**
@@ -44,14 +43,11 @@ export function buildDashboardSnapshot(sources: DashboardSources) {
       invoices: sources.invoices.map(withStatusMeta),
       customers: sources.customers,
       dashboardKpisByType: (kpis.kpisByType ?? {}) as Record<string, Kpi>,
-      analyticsKpisByType: (analytics.received?.kpisByType ?? analytics.analyticsKpisByType ?? {}) as Record<string, Kpi>,
-      paidKpisByType: (analytics.paid?.kpisByType ?? analytics.paidKpisByType ?? {}) as Record<string, Kpi>,
+      analyticsKpisByType: (analytics.analyticsKpisByType ?? {}) as Record<string, Kpi>,
       revenueChart: { chartData: (analytics.chartData ?? []) as ChartPoint[], maxChartRevenue: analytics.maxChartRevenue || 1 },
-      spendingChart: { chartData: (analytics.paid?.chartData ?? []) as ChartPoint[], maxChartRevenue: analytics.paid?.maxChartRevenue || 1 },
-      userCurrency: kpis.currency || user?.defaultCurrency || "USD",
+      userCurrency: kpis.currency || user?.defaultCurrency || DEFAULT_CURRENCY,
       userName: user?.name || "",
       user,
-      inboxCount: sources.inboxCount,
       reportingWarnings: [...new Set<string>([...(kpis.reportingWarnings ?? []), ...(analytics.reportingWarnings ?? [])])],
     },
     onboardingSteps: onboardingStepsNeeded({
@@ -77,10 +73,6 @@ export function useDashboardData(_isLoaded: boolean, _userId: string | null | un
   const analytics = useLiveQuery(api.payments.getRevenueAnalyticsComputed, on);
   const user = useLiveQuery(api.users.me, on);
   const businesses = useLiveQuery(api.businesses.list, on);
-  // The inbox badge is secondary: if its read fails, the rest still renders.
-  const inbox = useLiveQuery(api.invoices.receivedUnpaidCount, on);
-  const [lastInboxCount, setLastInboxCount] = useState(0);
-  useEffect(() => { if (inbox.data) setLastInboxCount(inbox.data.count); }, [inbox.data]);
 
   const failure = session.error ?? invoices.error ?? customers.error ?? kpis.error ?? analytics.error ?? user.error ?? businesses.error;
   useEffect(() => { if (failure) reportDeletedAccount(failure); }, [failure]);
@@ -89,9 +81,9 @@ export function useDashboardData(_isLoaded: boolean, _userId: string | null | un
     if (!invoices.data || !customers.data || !kpis.data || !analytics.data || user.data === undefined || !businesses.data) return null;
     return buildDashboardSnapshot({
       invoices: invoices.data, customers: customers.data, kpis: kpis.data, analytics: analytics.data,
-      user: user.data, businesses: businesses.data, inboxCount: inbox.data?.count ?? lastInboxCount,
+      user: user.data, businesses: businesses.data,
     });
-  }, [invoices.data, customers.data, kpis.data, analytics.data, user.data, businesses.data, inbox.data, lastInboxCount]);
+  }, [invoices.data, customers.data, kpis.data, analytics.data, user.data, businesses.data]);
 
   // The setup wizard keeps the steps it started with: creating the business in
   // step one must not make that step vanish from under the person doing it.

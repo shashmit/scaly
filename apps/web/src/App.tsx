@@ -5,7 +5,6 @@ import { useClerk, useAuth } from "@clerk/clerk-react";
 import { ViewInvoice } from "./ViewInvoice";
 import type { InvoicePrefill } from "./CreateInvoice";
 import { InvoiceHistory } from "./InvoiceHistory";
-import { ledgerTabFor } from "./lib/invoiceLedger";
 import { Notice } from "./components/Notice";
 import { generateInvoicePDF } from "./lib/pdf";
 import { RevenueAnalytics } from "./RevenueAnalytics";
@@ -15,6 +14,7 @@ import {
   RevenueTrendWidget,
   WidgetType,
   WidgetPicker,
+  comparableTrend,
   DEFAULT_DASHBOARD_LAYOUT,
   KPI_WIDGETS,
   WIDGET_LABELS,
@@ -41,9 +41,10 @@ import { dashboardSuggestions } from "./lib/dashboardSuggestions";
 import { useDashboardNavigation } from "./lib/dashboardNavigation";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useDashboardData } from "./lib/useDashboardData";
+import { DEFAULT_CURRENCY } from "./lib/constants";
 import { formatMoney } from "./lib/format";
 import type { Kpi } from "./lib/types";
-import { LayoutGrid, Plus, X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { setBusinessCacheOwner } from "./lib/business";
 import {
   activateNewConversation,
@@ -79,7 +80,6 @@ export function Dashboard() {
     return storedTheme === "dark" ? "dark" : "light";
   });
   const [dashboardLayout, setDashboardLayout] = useState<WidgetType[]>(DEFAULT_DASHBOARD_LAYOUT);
-  const [analyticsMode, setAnalyticsMode] = useState<"received" | "paid">("received");
   
   const [chatInput, setChatInput] = useState("");
   const [chatAttachment, setChatAttachment] = useState<InvoiceAttachment | null>(null);
@@ -113,8 +113,8 @@ export function Dashboard() {
     setBusinessCacheOwner(userId ?? null);
   }, [getToken, userId]);
 
-  const { invoices, customers, dashboardKpisByType, analyticsKpisByType, paidKpisByType, revenueChart, spendingChart,
-    userCurrency, userName, inboxCount, loading, error, onboardingSteps, setOnboardingSteps,
+  const { invoices, dashboardKpisByType, analyticsKpisByType, revenueChart,
+    userCurrency, userName, loading, error, onboardingSteps, setOnboardingSteps,
     loadData, user, reportingWarnings } = useDashboardData(isLoaded, userId);
 
   useEffect(() => {
@@ -541,7 +541,7 @@ export function Dashboard() {
     }
   };
 
-  const formatCurrency = (cents: number, currency: string = "USD") => formatMoney(cents, currency);
+  const formatCurrency = (cents: number, currency: string = DEFAULT_CURRENCY) => formatMoney(cents, currency);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -599,17 +599,14 @@ export function Dashboard() {
       );
     }
 
-    // An invoice opened from anywhere (dashboard, chat, a schedule, a payment
-    // report) gets the same workspace as one opened from the Invoices list:
+    // An invoice opened from anywhere (dashboard, chat, a schedule) gets the same workspace as one opened from the Invoices list:
     // the document in one column, payments and activity beside it.
     if (isInvoiceOpen && selectedInvoiceId) {
       return (
-        <div className="page page-padded page-content inbox-page inbox-detail-page">
+        <div className="page page-padded page-content">
           <ViewInvoice
             key={selectedInvoiceId}
             invoiceId={selectedInvoiceId}
-            isSidePanel
-            paymentsAside
             onBack={() => goBack("history")}
             onOpenList={() => setView("history")}
             onEdit={handleEditInvoice}
@@ -650,7 +647,7 @@ export function Dashboard() {
     }
   
     if (view === "analytics") {
-      return <RevenueAnalytics onBack={() => setView("list")} currency={userCurrency} initialMode={analyticsMode} />;
+      return <RevenueAnalytics currency={userCurrency} />;
     }
 
     if (view === "recurring") {
@@ -661,20 +658,14 @@ export function Dashboard() {
       return <Customers />;
     }
 
-    // One page, two sides of the ledger. The view value stays "history" or
-    // "inbox" so existing URLs and deep links keep resolving.
-    if (view === "history" || view === "inbox") {
-      const tab = ledgerTabFor(view);
+    if (view === "history") {
       return (
         <InvoiceHistory
-          tab={tab}
           selectedInvoiceId={selectedInvoiceId}
           // Closing an invoice steps back, so the list keeps its status filter.
-          onSelect={(id) => (id ? setView(tab.view, id) : goBack(tab.view))}
-          onSelectTab={(next) => setView(next.view, null)}
+          onSelect={(id) => (id ? setView("history", id) : goBack("history"))}
           onSelectStatus={navigateToHistory}
           onNewInvoice={handleNewInvoice}
-          onOpenInvoice={(id) => setView("view", id)}
           onEdit={handleEditInvoice}
           onChanged={loadData}
         />
@@ -685,8 +676,8 @@ export function Dashboard() {
       return <Settings onSaved={loadData} theme={theme} onThemeChange={setTheme} />;
     }
 
-    // Default dashboard view. Runs of KPI tiles share one row that always
-    // fills the width; wide widgets sit in the two-column grid around them.
+    // Default dashboard view. Neighbouring figures share one row; everything
+    // else takes the full width beneath them.
     const blocks: Array<{ key: string; kpis?: WidgetType[]; widget?: WidgetType }> = [];
     for (const widgetType of dashboardLayout) {
       if (KPI_WIDGETS[widgetType]) {
@@ -697,39 +688,69 @@ export function Dashboard() {
         blocks.push({ key: widgetType, widget: widgetType });
       }
     }
-    const kpiSources: Record<string, Record<string, Kpi>> = {
-      dashboard: dashboardKpisByType, received: analyticsKpisByType, paid: paidKpisByType,
-    };
 
     const renderKpi = (widgetType: WidgetType) => {
-      const config = KPI_WIDGETS[widgetType]!;
-      const kpi = kpiSources[config.source][widgetType];
+      const { source, opens, tone, hint } = KPI_WIDGETS[widgetType]!;
+      const kpi = (source === "dashboard" ? dashboardKpisByType : analyticsKpisByType)[widgetType];
       if (!kpi) return null;
-      const open = config.opens;
-      const onClick = !open ? undefined
-        : open.kind === "analytics" ? () => { setAnalyticsMode(open.mode); setView("analytics"); }
-        : () => navigateToHistory(open.status);
-      const flagged = config.tone === "danger" && ((kpi.valueCents ?? 0) > 0 || (kpi.valueCount ?? 0) > 0);
+      const lateCents = overdueKpi?.valueCents ?? 0;
       return (
         <KPIWidget
           key={widgetType}
           label={WIDGET_LABELS[widgetType] ?? kpi.label}
           value={getKpiDisplayValue(kpi)}
-          trend={kpi.trend}
-          tone={flagged ? "danger" : undefined}
-          hint={config.hint}
-          isClickable={Boolean(onClick)}
-          onClick={onClick}
+          trend={widgetType === "kpi_forecast_next" ? undefined : comparableTrend(kpi.trend, revenueChart.chartData)}
+          tone={tone === "danger" && (kpi.valueCents ?? 0) > 0 ? "danger" : undefined}
+          hint={hint}
+          split={widgetType === "kpi_outstanding" && lateCents > 0 ? {
+            lateCents,
+            totalCents: kpi.valueCents ?? 0,
+            caption: lateCents >= (kpi.valueCents ?? 0) ? "All of it is overdue" : `${formatCurrency(lateCents, userCurrency)} of it is overdue`,
+          } : undefined}
+          onClick={() => (opens === "analytics" ? setView("analytics") : navigateToHistory(opens.status))}
         />
       );
     };
 
+    const renderBlock = (block: (typeof blocks)[number]) => {
+      if (block.kpis) {
+        const figures = block.kpis.map(renderKpi).filter(Boolean);
+        return figures.length ? <div key={block.key} className="kpi-row">{figures}</div> : null;
+      }
+      if (block.widget === "revenue_trend") {
+        return <RevenueTrendWidget key={block.key} chartData={revenueChart.chartData} currency={userCurrency} onOpen={() => setView("analytics")} />;
+      }
+      return (
+        <RecentInvoicesWidget
+          key={block.key}
+          invoices={invoices}
+          selectedInvoices={selectedInvoices}
+          toggleSelection={toggleSelection}
+          toggleSelectAll={toggleSelectAll}
+          onNewInvoice={handleNewInvoice}
+          onDownloadSelected={handleDownloadSelected}
+          onViewInvoice={handleViewInvoice}
+          onEditInvoice={handleEditInvoice}
+          onViewAll={() => setView("history")}
+        />
+      );
+    };
+
+    // Figures that lead the layout sit above the assistant, the rest below it.
+    const leading = blocks[0]?.kpis ? blocks[0] : null;
+
     return (
-      <>
+      <div className="page page-padded page-content dashboard-page">
         <DashboardHero
           greeting={getGreeting()}
           userName={userName}
           todayDate={todayDate}
+          actions={showDashboardCustomization && (
+            <button type="button" onClick={() => setIsCustomizing(!isCustomizing)} className={isCustomizing ? "primaryButton" : "secondaryButton"} aria-expanded={isCustomizing}>
+              <SlidersHorizontal aria-hidden="true" size={16} />
+              {isCustomizing ? "Done" : "Customize"}
+            </button>
+          )}
           value={chatInput}
           onChange={setChatInput}
           onSend={handleDashboardChatSend}
@@ -750,124 +771,28 @@ export function Dashboard() {
             error={conversationsError}
             onRetry={() => void refreshConversations()}
           />}
-        />
-
-        {showDashboardCustomization && (
-          <div className="widgets-section-head">
-            <h2 className="widgets-section-title">At a glance</h2>
-            <div className="widgets-section-actions">
-              <button onClick={() => setIsCustomizing(!isCustomizing)} className={isCustomizing ? "primaryButton" : "secondaryButton"} aria-expanded={isCustomizing}>
-                <LayoutGrid aria-hidden="true" size={16} />
-                {isCustomizing ? "Done" : "Customize"}
-              </button>
-              {!isCustomizing && (
-                <button onClick={handleNewInvoice} className="primaryButton">
-                  <Plus aria-hidden="true" size={16} />
-                  New invoice
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {showDashboardCustomization && isCustomizing && (
-          <div className="card widget-panel" style={{ marginBottom: '2rem' }}>
-            <div className="card-header">
-              <h3>Choose what the dashboard shows</h3>
-            </div>
-            <WidgetPicker selected={dashboardLayout} onToggle={toggleWidget} />
-          </div>
-        )}
-
-        <div className="dashboard-grid">
-          {blocks.map((block) => {
-            if (block.kpis) {
-              const tiles = block.kpis.map(renderKpi).filter(Boolean);
-              return tiles.length ? <div key={block.key} className="col-span-4 kpi-row">{tiles}</div> : null;
-            }
-            if (block.widget === 'revenue_trend') {
-              return (
-                <div key={block.key} className="col-span-2">
-                  <RevenueTrendWidget
-                    chartData={revenueChart.chartData}
-                    maxRevenue={revenueChart.maxChartRevenue}
-                    trend={analyticsKpisByType.kpi_month_revenue?.trend}
-                    isClickable
-                    onClick={() => { setAnalyticsMode("received"); setView("analytics"); }}
-                  />
-                </div>
-              );
-            }
-            if (block.widget === 'spending_trend') {
-              return (
-                <div key={block.key} className="col-span-2">
-                  <RevenueTrendWidget
-                    title="Payment trend"
-                    emptyLabel="No payments made yet"
-                    chartData={spendingChart.chartData}
-                    maxRevenue={spendingChart.maxChartRevenue}
-                    trend={paidKpisByType.kpi_month_paid?.trend}
-                    tone="paid"
-                    isClickable
-                    onClick={() => { setAnalyticsMode("paid"); setView("analytics"); }}
-                  />
-                </div>
-              );
-            }
-            if (block.widget === 'recent_invoices') {
-              return (
-                <div key={block.key} className="col-span-4">
-                  <RecentInvoicesWidget
-                    invoices={invoices}
-                    customers={customers}
-                    selectedInvoices={selectedInvoices}
-                    toggleSelection={toggleSelection}
-                    toggleSelectAll={toggleSelectAll}
-                    onNewInvoice={handleNewInvoice}
-                    onDownloadSelected={handleDownloadSelected}
-                    onViewInvoice={handleViewInvoice}
-                    onEditInvoice={handleEditInvoice}
-                    onViewAll={() => setView("history")}
-                    userCurrency={userCurrency}
-                  />
-                </div>
-              );
-            }
-            return null;
-          })}
-        </div>
-      </>
+        >
+          {showDashboardCustomization && isCustomizing && (
+            <div className="widget-panel"><WidgetPicker selected={dashboardLayout} onToggle={toggleWidget} /></div>
+          )}
+          {leading && renderBlock(leading)}
+        </DashboardHero>
+        {blocks.filter(block => block !== leading).map(renderBlock)}
+      </div>
     );
+  };
+
+  const shellProps = {
+    currentView: view,
+    userName,
+    onSignOut: () => clerk.signOut({ redirectUrl: "/" }),
+    onChangeView: (next: string) => (next === "create" ? handleNewInvoice() : setView(next as typeof view)),
   };
 
   return (
     <div className="app-container">
-      {isMobile ? <MobileShell
-        currentView={view}
-        inboxCount={inboxCount}
-        userName={userName}
-        onSignOut={() => clerk.signOut({ redirectUrl: '/' })}
-        onChangeView={(v) => {
-          if (v === 'create') handleNewInvoice();
-          else {
-            if (v === 'analytics') setAnalyticsMode("received");
-            setView(v as any);
-          }
-        }}
-      /> : <Sidebar
-        currentView={view}
-        inboxCount={inboxCount}
-        userName={userName}
-        onSignOut={() => clerk.signOut({ redirectUrl: '/' })}
-        onChangeView={(v) => {
-          if (v === 'create') handleNewInvoice();
-          else {
-            if (v === 'analytics') setAnalyticsMode("received");
-            setView(v as any);
-          }
-        }}
-      />}
-      <main className={`main-content${view === "list" ? " main-content--chat-dashboard" : ""}`}>
+      {isMobile ? <MobileShell {...shellProps} /> : <Sidebar {...shellProps} />}
+      <main className="main-content">
       {error && user && (
         <Notice tone="error" title="The dashboard could not refresh" action={<button className="secondaryButton" onClick={() => window.location.reload()}>Retry</button>}>
           {error}
@@ -894,13 +819,10 @@ export function Dashboard() {
         />
       )}
       {chatOpen && (
-        <div className="chat-sheet-backdrop">
-          <div className="card chat-sheet-card">
+        <div className="chat-sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setChatOpen(false); }}>
+          <div className="chat-sheet-card" role="dialog" aria-label="Ask Scaly">
             <div className="chat-sheet-header">
-              <div>
-                <h3 className="chat-modal-title">Scaly Assistant</h3>
-                <p className="chat-modal-subtitle">Ask anything about invoices, customers, or analytics.</p>
-              </div>
+              <h2 className="chat-modal-title">Ask Scaly</h2>
               <div className="chat-sheet-header-actions">
                 <button className="secondaryButton" type="button" onClick={() => void handleNewChat()} disabled={chatSending || creatingConversation || readingAttachment || chatHistoryLoading || !!confirmingProposal}>
                   {creatingConversation ? "Starting…" : "New chat"}
@@ -924,9 +846,8 @@ export function Dashboard() {
               </aside>
               <div className="chat-sheet-main">
                 <ChatTranscript
-                  className="chat-messages-card"
                   messages={chatMessages}
-                  emptyState={chatHistoryLoading ? <p className="dashboard-chat-loading" role="status">Loading your conversation…</p> : <div className="empty-state"><p className="empty-state-body">Attach an invoice or ask in plain words — "Bill Meridian 12 hours at $95" — and Scaly helps you review the details.</p></div>}
+                  emptyState={chatHistoryLoading ? <p className="dashboard-chat-loading" role="status">Loading your conversation…</p> : <div className="empty-state"><p className="empty-state-body">Attach an invoice, or ask in plain words: “Bill Meridian 12 hours at $95”. Scaly drafts it for you to review.</p></div>}
                   loadError={chatHistoryError}
                   onRetryLoad={chatConversationId ? () => void loadChatHistory(chatConversationId) : undefined}
                   {...transcriptHandlers}
@@ -934,13 +855,13 @@ export function Dashboard() {
                 {chatMessages.some((message) => message.role === "user" && message.content.startsWith("[Invoice attached:")) && chatMessages[chatMessages.length - 1]?.role === "assistant" && !!chatMessages[chatMessages.length - 1]?.content && !chatSending && (
                   <div className="chat-sheet-reuse-options" aria-label="Ways to use this invoice">
                     {INVOICE_REUSE_OPTIONS.map(({ id, icon: Icon, title, prompt }) => (
-                      <button key={id} className="hero-chip" type="button" onClick={() => void handleChatSend(prompt)} disabled={creatingConversation || readingAttachment || chatHistoryLoading || !!chatHistoryError || !!confirmingProposal}>
-                        <Icon size={15} aria-hidden="true" />{title}
+                      <button key={id} className="term-chip" type="button" onClick={() => void handleChatSend(prompt)} disabled={creatingConversation || readingAttachment || chatHistoryLoading || !!chatHistoryError || !!confirmingProposal}>
+                        <Icon size={14} aria-hidden="true" />{title}
                       </button>
                     ))}
                   </div>
                 )}
-                <div className="hero-chat-card chat-sheet-input">
+                <div className="chat-field chat-sheet-input">
                   <ChatComposer
                     value={chatInput}
                     placeholder="Ask a follow-up, or attach an invoice…"

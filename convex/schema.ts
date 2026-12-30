@@ -50,31 +50,11 @@ export default defineSchema({
     // Archived rather than deleted: past invoices reference the row, and
     // financial records should not lose their issuer.
     archived: v.optional(v.boolean()),
-    // Secret another Scaly user enters to connect to this business. Stored
-    // normalised (SCLXXXXXXXX) so the index lookup is exact; formatted for
-    // display. Optional only until migrations:backfillConnectCodes has run.
+    // Unused since business-to-business sending was removed. Kept only so rows
+    // written before then still validate; nothing reads or writes them.
     connectCode: v.optional(v.string()),
     connectCodeRotatedAt: v.optional(v.string()),
-  })
-    .index("by_user", ["userId"])
-    .index("by_connect_code", ["connectCode"]),
-
-  // One row per connected pair of businesses. "a" entered the code, "b" owns it.
-  connections: defineTable({
-    businessAId: v.id("businesses"),
-    businessBId: v.id("businesses"),
-    userAId: v.id("users"),
-    userBId: v.id("users"),
-    // The customer row each side received, describing the other business.
-    customerForAId: v.id("customers"),
-    customerForBId: v.id("customers"),
-    status: v.union(v.literal("active"), v.literal("revoked")),
-    revokedByUserId: v.optional(v.id("users")),
-    revokedAt: v.optional(v.string()),
-  })
-    .index("by_user_a", ["userAId"])
-    .index("by_user_b", ["userBId"])
-    .index("by_business_pair", ["businessAId", "businessBId"]),
+  }).index("by_user", ["userId"]),
 
   customers: defineTable({
     userId: v.id("users"),
@@ -93,10 +73,10 @@ export default defineSchema({
     showShippingAddress: v.optional(v.boolean()),
     // Free-text extra details printed under this customer's Bill To block.
     message: v.optional(v.string()),
-    // Set when this customer is another Scaly business reached via a
-    // connection. The row is still an ordinary customer for invoicing.
-    linkedBusinessId: v.optional(v.id("businesses")),
-    connectionId: v.optional(v.id("connections")),
+    // Unused since business-to-business sending was removed (see businesses).
+    // The row is an ordinary customer.
+    linkedBusinessId: v.optional(v.string()),
+    connectionId: v.optional(v.string()),
   })
     .index("by_user", ["userId"])
     .index("by_user_name", ["userId", "name"])
@@ -170,11 +150,11 @@ export default defineSchema({
     // rows saved before templates existed need no migration. Frozen once the
     // invoice leaves draft (see invoices.update), like the sender snapshot.
     template: v.optional(invoiceTemplateValidator),
-    // Delivery stamp. Set by invoices.send; grants the recipient read access
-    // (listReceived/getReceived) and one write (markPaidByRecipient).
-    sentToUserId: v.optional(v.id("users")),
-    sentToBusinessId: v.optional(v.id("businesses")),
-    sentViaConnectionId: v.optional(v.id("connections")),
+    // Unused since business-to-business sending was removed (see businesses).
+    // They grant nobody access: only `userId` can read an invoice.
+    sentToUserId: v.optional(v.string()),
+    sentToBusinessId: v.optional(v.string()),
+    sentViaConnectionId: v.optional(v.string()),
     sentAt: v.optional(v.string()),
   })
     .index("by_user", ["userId"])
@@ -186,12 +166,7 @@ export default defineSchema({
     // statuses, and month-over-month trends read only the months they need,
     // rather than collecting every invoice the user has ever had.
     .index("by_user_status", ["userId", "status"])
-    .index("by_user_issueDate", ["userId", "issueDate"])
-    // The receiver's Inbox, newest first. The status index below orders by
-    // status before age, so paging through it put old invoices ahead of new ones.
-    .index("by_sent_to_user", ["sentToUserId"])
-    // Drives the receiver's unpaid count without scanning.
-    .index("by_sent_to_user_status", ["sentToUserId", "status"]),
+    .index("by_user_issueDate", ["userId", "issueDate"]),
 
   invoiceLineItems: defineTable({
     invoiceId: v.id("invoices"),
@@ -203,7 +178,6 @@ export default defineSchema({
 
   payments: defineTable({
     userId: v.id("users"),
-    payerId: v.optional(v.id("users")),
     invoiceId: v.id("invoices"),
     amountCents: v.number(),
     paidAt: v.string(),
@@ -216,9 +190,6 @@ export default defineSchema({
     reportingCurrency: v.optional(v.string()),
     reportingAmountCents: v.optional(v.number()),
     reportingRate: v.optional(v.number()),
-    payerReportingCurrency: v.optional(v.string()),
-    payerReportingAmountCents: v.optional(v.number()),
-    payerReportingRate: v.optional(v.number()),
     operationId: v.optional(v.string()),
     requestFingerprint: v.optional(v.string()),
   }).index("by_invoice", ["invoiceId"])
@@ -226,25 +197,8 @@ export default defineSchema({
     .index("by_user", ["userId"])
     // Revenue analytics only ever looks at a rolling window of months; this
     // keeps it from collecting every payment ever recorded.
-    .index("by_user_paidAt", ["userId", "paidAt"])
-    .index("by_payer_paidAt", ["payerId", "paidAt"]),
+    .index("by_user_paidAt", ["userId", "paidAt"]),
 
-  paymentReports: defineTable({
-    invoiceId: v.id("invoices"), userId: v.id("users"), reporterId: v.id("users"),
-    amountCents: v.number(), withholdingCents: v.optional(v.number()),
-    withholdingRate: v.optional(v.number()), withholdingBaseCents: v.optional(v.number()),
-    paidAt: v.string(), method: v.optional(v.string()), reference: v.optional(v.string()),
-    operationId: v.string(), requestFingerprint: v.string(),
-    currency: v.optional(v.string()),
-    reportingCurrency: v.optional(v.string()),
-    reportingAmountCents: v.optional(v.number()),
-    reportingRate: v.optional(v.number()),
-    status: v.union(v.literal("pending"), v.literal("confirmed"), v.literal("rejected")),
-    paymentId: v.optional(v.id("payments")),
-  }).index("by_invoice", ["invoiceId"]).index("by_reporter_operation", ["reporterId", "operationId"])
-    .index("by_reporter_status_paidAt", ["reporterId", "status", "paidAt"])
-    // Drives the issuer's "payments reported to you" inbox section and badge.
-    .index("by_user_status", ["userId", "status"]),
   invoiceEvents: defineTable({
     invoiceId: v.id("invoices"), userId: v.id("users"), actorId: v.optional(v.id("users")),
     kind: v.string(), detail: v.optional(v.string()), at: v.string(),

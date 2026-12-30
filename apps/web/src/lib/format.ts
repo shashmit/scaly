@@ -44,3 +44,12 @@ export function splitMoney(formatted: string): [whole: string, cents: string] {
   const match = /^(.*)([.,]\d{2})$/.exec(formatted);
   return match ? [match[1], match[2]] : [formatted, ""];
 }
+
+/** Short form for chart axes, where the full amount would not fit: "₹4.7M". */
+export function formatMoneyCompact(cents: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency, notation: "compact", maximumFractionDigits: 1 }).format(cents / 100);
+  } catch {
+    return `${currency} ${Math.round(cents / 100).toLocaleString("en-US")}`;
+  }
+}

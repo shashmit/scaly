@@ -8,7 +8,7 @@ import { calculateInvoiceForm, ADJUSTMENTS_HINT, DUE_TERMS, addDays, currencyFor
 import { formatAmount, formatDate, formatMoney, splitMoney } from "./lib/format";
 import { EmptyState } from "./components/EmptyState";
 import { Notice } from "./components/Notice";
-import { CURRENCIES, currencySymbol } from "./lib/constants";
+import { CURRENCIES, DEFAULT_CURRENCY, currencySymbol } from "./lib/constants";
 import { AddCustomerModal } from "./AddCustomerModal";
 import { BusinessModal } from "./BusinessModal";
 import { loadBusinesses, invalidateBusinesses, type Business } from "./lib/business";
@@ -127,7 +127,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       customerId: "",
       issueDate: getLocalDateStr(),
       dueDate: getLocalDateStr(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)),
-      currency: "USD",
+      currency: DEFAULT_CURRENCY,
       lineItems: [{ description: "", quantity: 1, unitPrice: 0 }],
       // Left blank for new invoices: the server assigns the next number in the
       // sequence on save. Was `INV-${Math.random()*10000}`, which had roughly a
@@ -269,10 +269,10 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
         }
 
         // Set default currency if not already modified
-        const defaultCurrency = userRes.user?.defaultCurrency || "USD";
+        const defaultCurrency = userRes.user?.defaultCurrency || DEFAULT_CURRENCY;
         accountCurrency.current = defaultCurrency;
-        // A draft that says USD means USD, whatever the account default is.
-        if (!prefill?.currency && watch("currency") === "USD" && defaultCurrency !== "USD") {
+        // A draft that names a currency keeps it, whatever the account default is.
+        if (!prefill?.currency && watch("currency") === DEFAULT_CURRENCY && defaultCurrency !== DEFAULT_CURRENCY) {
           setValue("currency", defaultCurrency);
         }
       }
@@ -287,7 +287,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   // Update currency when customer changes (only for new invoices). A customer
   // without one hands back the account default, but only if the currency on
   // screen came from the previous customer rather than being picked by hand.
-  const accountCurrency = useRef("USD");
+  const accountCurrency = useRef<string>(DEFAULT_CURRENCY);
   const customerCurrency = useRef<string | null>(null);
   useEffect(() => {
     if (invoiceId || !selectedCustomer) return;
@@ -468,7 +468,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       updateToast(toastId, {
         variant: "success",
         title: invoiceId ? "Changes saved" : "Draft saved",
-        message: "Review it, then issue or send it.",
+        message: "Review it, then issue it.",
         duration: 3500,
         persist: false,
       });
@@ -738,7 +738,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
                   </div>
                   <div className="inv-item-cell inv-item-total">
                     <span className="inv-item-label">Line total</span>
-                    <output>{symbol} {formatAmount(totals.lineCents[index] ?? 0)}</output>
+                    <output>{symbol}{formatAmount(totals.lineCents[index] ?? 0)}</output>
                   </div>
                   <button
                     type="button"
@@ -844,7 +844,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
                 <label className="inv-field-label" htmlFor="invoice-currency">Currency</label>
                 <select id="invoice-currency" {...register("currency")} className="inv-input">
                   {CURRENCIES.map(c => (
-                    <option key={c.code} value={c.code}>{c.code} · {c.name}</option>
+                    <option key={c.code} value={c.code}>{c.code}, {c.name}</option>
                   ))}
                 </select>
               </div>
@@ -930,7 +930,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
             {totals.taxCents > 0 && (
               <div>
                 <dt>
-                  Tax{taxMode === "percent" && Number(taxRate) > 0 ? ` · ${Number(taxRate)}%` : ""}
+                  Tax{taxMode === "percent" && Number(taxRate) > 0 ? ` (${Number(taxRate)}%)` : ""}
                   {taxMode === "percent" && <small>Applied to {money(totals.subtotalCents)}</small>}
                 </dt>
                 <dd>{money(totals.taxCents)}</dd>
@@ -942,7 +942,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
           <div className="inv-due">
             <span className="inv-due-label">{isRecurring ? "Each invoice" : "Amount due"}</span>
             <div className="inv-due-figure">{dueWhole}<span>{dueCents}</span></div>
-            <span className="inv-due-note">{invoiceId ? "Draft · not issued yet" : "Not saved yet"}</span>
+            <span className="inv-due-note">{invoiceId ? "Draft, not issued yet" : "Not saved yet"}</span>
           </div>
 
           <dl className="inv-rows">
@@ -977,7 +977,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
             {loading ? "Saving…" : invoiceId ? "Save changes" : isRecurring ? "Create schedule" : "Save draft"}
           </button>
           <p className="inv-cta-note" role={hasErrors ? "alert" : undefined}>
-            {hasErrors ? "Some details need attention before this can be saved." : "Saving opens the invoice, where you can issue, send or download it."}
+            {hasErrors ? "Some details need attention before this can be saved." : "Saving opens the invoice, where you can issue or download it."}
           </p>
         </aside>
       </div>

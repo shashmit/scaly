@@ -1,3 +1,4 @@
+import { DEFAULT_CURRENCY } from "../../../../convex/lib/finance";
 import { Router } from "express";
 import { z } from "zod";
 import { ApiError } from "../middleware/errorHandler";
@@ -22,7 +23,7 @@ const createInvoiceSchema = z.object({
   invoiceNumber: z.string().min(1).optional(),
   issueDate: z.string().optional(),
   dueDate: z.string().optional(),
-  currency: z.string().default("USD"),
+  currency: z.string().default(DEFAULT_CURRENCY),
   lineItems: z.array(z.object({
     description: z.string(),
     quantity: z.number().positive(),
@@ -78,50 +79,6 @@ router.get("/history", async (req: UserRequest, res, next) => {
 router.get("/history/customers", async (req: UserRequest, res, next) => {
   try {
     res.json(await req.convex!.query(api.invoices.listCustomerTotals, {}));
-  } catch (error) {
-    next(error);
-  }
-});
-
-// Inbox: invoices other businesses sent to me. Registered before /:id on purpose.
-router.get("/inbox", async (req: UserRequest, res, next) => {
-  try {
-    const { cursor, limit } = req.query;
-    const parsedLimit = limit ? Number(limit) : undefined;
-    const rawCursor = typeof cursor === "string" ? cursor : undefined;
-    const sanitizedCursor = rawCursor && rawCursor !== "undefined" && rawCursor !== "null" ? rawCursor : undefined;
-    const result = await req.convex!.query(api.invoices.listReceived, {
-      cursor: sanitizedCursor,
-      limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
-    });
-    res.json({ ...result, invoices: (result.invoices || []).map(withStatusMeta) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.get("/inbox/count", async (req: UserRequest, res, next) => {
-  try {
-    res.json(await req.convex!.query(api.invoices.receivedUnpaidCount, {}));
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.get("/inbox/:id", async (req: UserRequest, res, next) => {
-  try {
-    const invoice = await req.convex!.query(api.invoices.getReceived, { invoiceId: req.params.id as any });
-    if (!invoice) throw new ApiError(404, "Invoice not found");
-    res.json({ invoice: withStatusMeta(invoice) });
-  } catch (error) {
-    next(error);
-  }
-});
-
-router.post("/inbox/:id/paid", async (req: UserRequest, res, next) => {
-  try {
-    await req.convex!.mutation(api.invoices.markPaidByRecipient, { invoiceId: req.params.id as any });
-    res.json({ message: "Invoice marked paid" });
   } catch (error) {
     next(error);
   }
@@ -209,16 +166,6 @@ router.patch("/:id/status", async (req: UserRequest, res, next) => {
     } else {
       next(error);
     }
-  }
-});
-
-// Deliver to the connected business behind this invoice's customer.
-router.post("/:id/send", async (req: UserRequest, res, next) => {
-  try {
-    const result = await req.convex!.mutation(api.invoices.send, { invoiceId: req.params.id as any });
-    res.json(result);
-  } catch (error) {
-    next(error);
   }
 });
 

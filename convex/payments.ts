@@ -2,8 +2,8 @@ import { mutation, query } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { requireUser } from "./lib/auth";
-import { assertIssuedUnpaid, balanceFor, operationKey, paymentDate, validateSettlement } from "./lib/finance";
-import { event, invoicePayments, insertPayment, paidCash, pendingReportsFor, reportedCash, reportingSnapshot } from "./lib/ledger";
+import { DEFAULT_CURRENCY, assertIssuedUnpaid, balanceFor, operationKey, paymentDate, validateSettlement } from "./lib/finance";
+import { invoicePayments, insertPayment, reportedCash } from "./lib/ledger";
 
 type AnalyticsMonth = { month: string; revenue: number; count: number };
 
@@ -99,112 +99,17 @@ export const record = mutation({
   },
 });
 
-export const report = mutation({
-  args: { ...paymentArgs, operationId: v.string() },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.sentToUserId !== user._id) throw new ConvexError("Invoice not found or access denied");
-    operationKey(args.operationId);
-    const requestFingerprint = fingerprint(args);
-    const existing = await ctx.db.query("paymentReports").withIndex("by_reporter_operation", q => q.eq("reporterId", user._id).eq("operationId", args.operationId)).unique();
-    if (existing) {
-      if (existing.requestFingerprint !== requestFingerprint) throw new ConvexError("Operation ID was already used for different payment details");
-      return existing._id;
-    }
-    assertIssuedUnpaid(invoice.status);
-    validateMethod(args.method);
-    const pending = await ctx.db.query("paymentReports").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
-    if (pending.some(r => r.status === "pending")) throw new ConvexError("A payment report is already awaiting confirmation");
-    validateSettlement(args, balanceFor(invoice.totalCents, await invoicePayments(ctx, invoice._id)).remainingCents);
-    const payerSnapshot = await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", args.amountCents);
-    const reportId = await ctx.db.insert("paymentReports", { ...args, paidAt: paymentDate(args.paidAt), userId: invoice.userId, reporterId: user._id, status: "pending", requestFingerprint, currency: invoice.currency, ...payerSnapshot });
-    await event(ctx, invoice, user._id, "payment_reported", `Cash ${args.amountCents}; withholding ${args.withholdingCents ?? 0} ${invoice.currency} cents; awaiting issuer confirmation`);
-    return reportId;
-  },
-});
-
-export const confirmReport = mutation({
-  args: { reportId: v.id("paymentReports"), operationId: v.string() },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    operationKey(args.operationId);
-    const report = await ctx.db.get(args.reportId);
-    if (!report || report.userId !== user._id) throw new ConvexError("Payment report not found or access denied");
-    if (report.status === "confirmed") return report.paymentId;
-    if (report.status !== "pending") throw new ConvexError("This payment report has been rejected");
-    const invoice = await ctx.db.get(report.invoiceId);
-    if (!invoice || invoice.userId !== user._id) throw new ConvexError("Invoice not found");
-    assertIssuedUnpaid(invoice.status);
-    validateSettlement(report, balanceFor(invoice.totalCents, await invoicePayments(ctx, invoice._id)).remainingCents);
-    const paymentId = await insertPayment(ctx, invoice, user._id, {
-      amountCents: report.amountCents, withholdingCents: report.withholdingCents,
-      withholdingRate: report.withholdingRate, withholdingBaseCents: report.withholdingBaseCents,
-      paidAt: report.paidAt, method: report.method, reference: report.reference,
-      payerReportingCurrency: report.reportingCurrency,
-      payerReportingAmountCents: report.reportingAmountCents,
-      payerReportingRate: report.reportingRate,
-    });
-    await ctx.db.patch(report._id, { status: "confirmed", paymentId });
-    return paymentId;
-  },
-});
-
-export const rejectReport = mutation({
-  args: { reportId: v.id("paymentReports"), operationId: v.string() },
-  handler: async (ctx, args) => {
-    const user = await requireUser(ctx);
-    operationKey(args.operationId);
-    const report = await ctx.db.get(args.reportId);
-    if (!report || report.userId !== user._id) throw new ConvexError("Payment report not found or access denied");
-    if (report.status === "rejected") return;
-    if (report.status !== "pending") throw new ConvexError("Confirmed payments cannot be rejected");
-    await ctx.db.patch(report._id, { status: "rejected" });
-    const invoice = await ctx.db.get(report.invoiceId);
-    if (invoice) await event(ctx, invoice, user._id, "payment_rejected");
-  },
-});
-
-/**
- * Reports awaiting the signed-in issuer's confirmation, shaped for the Inbox:
- * who paid, which invoice, and how the cash and TDS split the settlement.
- */
-export const pendingReportsForIssuer = query({
-  args: {},
-  handler: async (ctx) => {
-    const user = await requireUser(ctx);
-    const reports = await pendingReportsFor(ctx, user._id);
-    const rows = [];
-    for (const report of reports) {
-      const invoice = await ctx.db.get(report.invoiceId);
-      if (!invoice) continue;
-      const payerBusiness = invoice.sentToBusinessId ? await ctx.db.get(invoice.sentToBusinessId) : null;
-      const reporter = payerBusiness ? null : await ctx.db.get(report.reporterId);
-      rows.push({
-        reportId: report._id, invoiceId: invoice._id, invoiceNumber: invoice.invoiceNumber, currency: invoice.currency,
-        payerName: payerBusiness?.name ?? reporter?.name ?? invoice.customerName ?? "A connected business",
-        totalCents: invoice.totalCents, amountCents: report.amountCents,
-        withholdingCents: report.withholdingCents ?? 0, withholdingRate: report.withholdingRate,
-        withholdingBaseCents: report.withholdingBaseCents, paidAt: report.paidAt, method: report.method, reference: report.reference,
-        reportedAt: new Date(report._creationTime).toISOString(),
-      });
-    }
-    return rows.sort((a, b) => b.reportedAt.localeCompare(a.reportedAt));
-  },
-});
-
 export const detail = query({
   args: { invoiceId: v.id("invoices") },
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || (invoice.userId !== user._id && invoice.sentToUserId !== user._id)) throw new ConvexError("Invoice not found or access denied");
-    const [payments, reports, events] = await Promise.all([
+    if (!invoice || invoice.userId !== user._id) throw new ConvexError("Invoice not found or access denied");
+    const [payments, events] = await Promise.all([
       invoicePayments(ctx, invoice._id),
-      ctx.db.query("paymentReports").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect(),
       ctx.db.query("invoiceEvents").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect(),
     ]);
-    return { payments, reports, events, balance: balanceFor(invoice.totalCents, payments) };
+    return { payments, events, balance: balanceFor(invoice.totalCents, payments) };
   },
 });
 export const listByInvoice = query({
@@ -248,7 +153,7 @@ export const getRevenueAnalyticsComputed = query({
       if (invoice) receivedInvoiceMap.set(payment.invoiceId, invoice);
     }
 
-    const userCurrency = user.defaultCurrency || "USD";
+    const userCurrency = user.defaultCurrency || DEFAULT_CURRENCY;
     const reportingWarnings = new Set<string>();
     const receivedValues: Array<{ paidAt: string; amount: number }> = [];
 
@@ -271,28 +176,6 @@ export const getRevenueAnalyticsComputed = query({
     }
 
     const received = analyticsSeries(today, receivedValues);
-    const outgoingPayments = await ctx.db
-      .query("payments")
-      .withIndex("by_payer_paidAt", (q) =>
-        q.eq("payerId", user._id).gte("paidAt", windowStart)
-      )
-      .collect();
-    const paidWarnings = new Set<string>();
-    const paidValues: Array<{ paidAt: string; amount: number }> = [];
-    for (const payment of outgoingPayments) {
-      if (payment.method === "manual_adjustment" || payment.method === "recipient_confirmed") {
-        paidWarnings.add("Legacy unverified payment declarations are excluded from cash totals.");
-        continue;
-      }
-      const amount = paidCash(payment, undefined, userCurrency);
-      if (amount === null) {
-        paidWarnings.add("Some historical payments have no saved exchange rate for this reporting currency; cash totals exclude those amounts.");
-        continue;
-      }
-      paidValues.push({ paidAt: payment.paidAt, amount });
-    }
-    const paid = analyticsSeries(today, paidValues);
-
     const currentMonth = received.analytics[0];
     const previousMonth = received.analytics[1];
     const currentRevenue = currentMonth?.revenue ?? 0;
@@ -302,11 +185,6 @@ export const getRevenueAnalyticsComputed = query({
     const currentAvg = currentCount > 0 ? currentRevenue / currentCount : 0;
     const previousAvg = previousCount > 0 ? previousRevenue / previousCount : 0;
     const nextMonthForecast = received.forecastData[0]?.revenue ?? 0;
-    const paidCurrentMonth = paid.analytics[0];
-    const paidPreviousMonth = paid.analytics[1];
-    const paidCurrentAverage = paidCurrentMonth.count > 0 ? paidCurrentMonth.revenue / paidCurrentMonth.count : 0;
-    const paidPreviousAverage = paidPreviousMonth.count > 0 ? paidPreviousMonth.revenue / paidPreviousMonth.count : 0;
-
     const analyticsKpisByType = {
       kpi_month_revenue: {
         label: "Cash Received This Month",
@@ -329,32 +207,11 @@ export const getRevenueAnalyticsComputed = query({
         trend: formatTrend(nextMonthForecast, currentRevenue),
       },
     };
-    const paidKpisByType = {
-      kpi_month_paid: {
-        label: "Paid This Month",
-        valueCents: paidCurrentMonth.revenue,
-        trend: formatTrend(paidCurrentMonth.revenue, paidPreviousMonth.revenue),
-      },
-      kpi_payments_made: {
-        label: "Payments Made",
-        valueCount: paidCurrentMonth.count,
-        trend: formatTrend(paidCurrentMonth.count, paidPreviousMonth.count),
-      },
-      kpi_avg_payment_made: {
-        label: "Average Payment",
-        valueCents: paidCurrentAverage,
-        trend: formatTrend(paidCurrentAverage, paidPreviousAverage),
-      },
-    };
-
     return {
       currency: userCurrency,
-      reportingWarnings: [...new Set([...reportingWarnings, ...paidWarnings])],
+      reportingWarnings: [...reportingWarnings],
       ...received,
       analyticsKpisByType,
-      paidKpisByType,
-      received: { ...received, kpisByType: analyticsKpisByType, reportingWarnings: [...reportingWarnings] },
-      paid: { ...paid, kpisByType: paidKpisByType, reportingWarnings: [...paidWarnings] },
     };
   },
 });

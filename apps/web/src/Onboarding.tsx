@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Check } from "lucide-react";
+import { SidebarScene } from "./components/Sidebar";
 import { BusinessForm } from "./BusinessModal";
 import { CustomerForm } from "./AddCustomerModal";
 import { usersApi } from "./lib/api";
@@ -9,18 +11,14 @@ const STEP_LABEL: Record<OnboardingStep, string> = {
   customer: "First customer",
 };
 
-const STEP_COPY: Record<OnboardingStep, { eyebrow: string; title: string; body: string }> = {
+const STEP_COPY: Record<OnboardingStep, { title: string; body: string }> = {
   business: {
-    eyebrow: "From",
-    title: "Create your invoicing identity",
-    body:
-      "Your business is your unique identity on Scaly—the name and details you use when sending invoices. Once it’s set up, you can invoice anyone, and other Scaly users can use your connect code to send invoices directly to you.",
+    title: "Add the business you invoice as",
+    body: "These details print in the From block of every invoice. You can change them later under Customers.",
   },
   customer: {
-    eyebrow: "Bill to",
     title: "Add your first customer",
-    body:
-      "The assistant drafts invoices against your customers. Add one now so a request like “Bill Acme 12 hours at $95” has someone to bill, or skip and add customers later from the Customers page.",
+    body: "Then you can bill them from the editor, or just ask: “Bill Acme 12 hours at ₹2,000”. You can skip this and add customers later.",
   },
 };
 
@@ -63,43 +61,44 @@ export function Onboarding({
   const copy = STEP_COPY[step];
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
-      <div className="card modal-card onboarding-card">
-        <div className="onboarding-header">
-          <span className="eyebrow">
-            Welcome to Scaly · Step {index + 1} of {steps.length}
-          </span>
-          <ol className="onboarding-steps">
-            {steps.map((s, i) => (
-              <li
-                key={s}
-                className={`onboarding-step${i === index ? " active" : ""}${i < index ? " done" : ""}`}
-                aria-current={i === index ? "step" : undefined}
-              >
-                <span className="onboarding-step-index">{i < index ? "✓" : i + 1}</span>
-                {STEP_LABEL[s]}
-              </li>
-            ))}
-          </ol>
+    <div className="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+      <aside className="onboarding-side">
+        <p className="onboarding-welcome">Welcome to Scaly. {steps.length === 1 ? "One detail" : "Two details"} and you can send your first invoice.</p>
+        <ol className="onboarding-steps">
+          {steps.map((s, i) => (
+            <li
+              key={s}
+              className={`onboarding-step${i === index ? " active" : ""}${i < index ? " done" : ""}`}
+              aria-current={i === index ? "step" : undefined}
+            >
+              <span className="onboarding-step-index">{i < index ? <Check size={14} aria-label="Done" /> : i + 1}</span>
+              {STEP_LABEL[s]}
+            </li>
+          ))}
+        </ol>
+        <SidebarScene />
+      </aside>
+      <div className="onboarding-main">
+        <div className="onboarding-card">
+          <p className="onboarding-count">Step {index + 1} of {steps.length}</p>
+          <h1 id="onboarding-title">{copy.title}</h1>
+          <p className="onboarding-body">{copy.body}</p>
+          {step === "business" ? (
+            <BusinessForm
+              key="business"
+              onSuccess={advance}
+              submitLabel={isLast ? "Save and finish" : "Save and continue"}
+            />
+          ) : (
+            <CustomerForm
+              key="customer"
+              onSuccess={advance}
+              onCancel={skipping ? undefined : skipCustomer}
+              cancelLabel="Skip for now"
+              submitLabel={isLast ? "Add customer and finish" : "Add customer and continue"}
+            />
+          )}
         </div>
-        <span className="eyebrow">{copy.eyebrow}</span>
-        <h2 id="onboarding-title">{copy.title}</h2>
-        <p className="onboarding-body">{copy.body}</p>
-        {step === "business" ? (
-          <BusinessForm
-            key="business"
-            onSuccess={advance}
-            submitLabel={isLast ? "Save and finish" : "Save and continue"}
-          />
-        ) : (
-          <CustomerForm
-            key="customer"
-            onSuccess={advance}
-            onCancel={skipping ? undefined : skipCustomer}
-            cancelLabel="Skip for now"
-            submitLabel={isLast ? "Add customer and finish" : "Add customer and continue"}
-          />
-        )}
       </div>
     </div>
   );

@@ -78,7 +78,6 @@ app.use((req: any, _res, next) => {
   if (req.headers["x-test-user"]) req.convex = { query: async (name: any) => {
     const functionName = getFunctionName(name); calls.push(functionName);
     if (req.headers["x-test-user"] === "owner" && functionName === "invoices:get") return fixture;
-    if (req.headers["x-test-user"] === "recipient" && functionName === "invoices:getReceived") return fixture;
     return null;
   } };
   next();
@@ -89,17 +88,15 @@ const server = app.listen(0);
 afterAll(() => server.close());
 const url = () => `http://127.0.0.1:${(server.address() as any).port}/api/documents/invoices/synthetic/pdf`;
 
-test("document endpoint permits owner and addressed recipient and returns a private PDF", async () => {
-  for (const user of ["owner", "recipient"]) {
-    calls.length = 0;
-    const response = await fetch(url(), { headers: { "x-test-user": user } });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("content-type")).toContain("application/pdf");
-    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf"$/);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await extract(await response.arrayBuffer())).toContain("₹85.50");
-    expect(calls).toEqual(user === "owner" ? ["invoices:get"] : ["invoices:get", "invoices:getReceived"]);
-  }
+test("document endpoint gives the owner a private PDF", async () => {
+  calls.length = 0;
+  const response = await fetch(url(), { headers: { "x-test-user": "owner" } });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("content-type")).toContain("application/pdf");
+  expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.pdf"$/);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await extract(await response.arrayBuffer())).toContain("₹85.50");
+  expect(calls).toEqual(["invoices:get"]);
 });
 
 test("document endpoint rejects anonymous and unrelated callers", async () => {

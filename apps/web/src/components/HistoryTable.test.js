@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { HistoryTable } from "./HistoryTable";
-import { ledgerTabFor } from "../lib/invoiceLedger";
 
 const noop = () => {};
 
@@ -19,10 +18,9 @@ const invoice = {
   statusClass: "status-overdue",
 };
 
-const table = (view, invoices) =>
+const table = (invoices) =>
   renderToStaticMarkup(
     createElement(HistoryTable, {
-      tab: ledgerTabFor(view),
       invoices,
       selectedInvoiceId: null,
       onSelect: noop,
@@ -30,33 +28,25 @@ const table = (view, invoices) =>
     }),
   );
 
-test("the raised side heads its list with the client column", () => {
-  const html = table("history", [invoice]);
-  expect(html).toContain("<th>Client</th>");
-  expect(html).not.toContain("<th>Due</th>");
-  expect(html).toContain("Meridian");
-  expect(html).toContain("$120.00");
+test("the list names the client, the due date and the amount", () => {
+  const html = table([invoice]);
+  for (const text of ["<th>Client</th>", "<th>Due</th>", "Meridian", "Feb 1, 2026", "$120.00"]) expect(html).toContain(text);
 });
 
-test("the received side heads its list with the sender and the due date", () => {
-  const html = table("inbox", [invoice]);
-  expect(html).toContain("<th>From</th>");
-  expect(html).toContain("<th>Due</th>");
-  expect(html).toContain("Kettle Works");
-  expect(html).toContain("Feb 1, 2026");
-  expect(html).not.toContain("<th>Client</th>");
+test("a part-paid invoice shows what is left under its total", () => {
+  expect(table([{ ...invoice, remainingCents: 4000 }])).toContain('<span class="cell-note">$40.00 left</span>');
+  expect(table([{ ...invoice, remainingCents: 12000 }])).not.toContain("cell-note");
 });
 
-test("status renders as a pill carrying its class on both sides", () => {
-  const pill = '<span class="status-pill status-overdue">Overdue</span>';
-  expect(table("history", [invoice])).toContain(pill);
-  expect(table("inbox", [invoice])).toContain(pill);
+test("each row opens from a real button, and carries its status class", () => {
+  const html = table([invoice]);
+  expect(html).toContain('<button type="button" class="row-link">INV-014</button>');
+  expect(html).toContain('<span class="status-pill status-overdue">Overdue</span>');
 });
 
-test("the selected row is marked for the split view", () => {
+test("the open invoice is marked in the list", () => {
   const html = renderToStaticMarkup(
     createElement(HistoryTable, {
-      tab: ledgerTabFor("history"),
       invoices: [invoice],
       selectedInvoiceId: "j1",
       onSelect: noop,
@@ -67,8 +57,6 @@ test("the selected row is marked for the split view", () => {
   expect(html).toContain('aria-current="true"');
 });
 
-test("the empty state spans however many columns the side has", () => {
-  expect(table("history", [])).toContain('colSpan="5"');
-  expect(table("inbox", [])).toContain('colSpan="6"');
-  expect(table("inbox", [])).toContain("nothing here");
+test("an empty list shows its empty state instead of a bare table header", () => {
+  expect(table([])).toBe("<p>nothing here</p>");
 });

@@ -13,12 +13,10 @@ export const DOCUMENT_META = {
 
 /**
  * The manual, at /document. Public on purpose: it explains what the product
- * does before you have an account, and it's the page you send someone when
- * asking them to connect with your code.
+ * does before you have an account.
  *
  * Content order follows the order a real account happens in — set up, invoice,
- * get paid, automate — and ends with the two-business connection flow, which is
- * the only part that needs both sides to do something.
+ * get paid, automate.
  */
 
 const SECTIONS = [
@@ -30,7 +28,6 @@ const SECTIONS = [
   { id: "assistant", label: "The assistant" },
   { id: "recurring", label: "Recurring invoices" },
   { id: "dashboard", label: "Dashboard and analytics" },
-  { id: "connect", label: "Connect two businesses" },
   { id: "settings", label: "Settings" },
   { id: "mcp", label: "Scaly MCP" },
   { id: "reference", label: "Quick reference" },
@@ -49,17 +46,17 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
         <Steps items={[
           { title: "Open your workspace", body: "Choose Sign in to Scaly on the home page. Use Sign up in the form if you’re creating an account." },
           { title: "Add your business", body: "Enter the business you invoice from during setup, or open Customers → Business to add one later." },
-          { title: "Add a customer", body: "Choose Customers → Add customer. If you already have a connect code from another Scaly business, use Connect with code." },
+          { title: "Add a customer", body: "Choose Customers → Add customer and enter the details that should appear under Bill to." },
         ]} />
       </Section>
 
       <Section id="business" title="Your business">
         <p>
-          Under <strong>Customers → Business</strong>, set up the company name, contact details, billing and shipping addresses,
+          This is your own business, the one you bill from. Under <strong>Customers → Business</strong>, set up the company name, contact details, billing and shipping addresses,
           and tax ID. Use <strong>Additional details</strong> for information such as bank instructions that should appear on your invoices.
         </p>
         <p>
-          Each business profile has its own connect code. Use <strong>Make default</strong> to choose the sender preselected on new invoices.
+          Use <strong>Make default</strong> to choose the sender preselected on new invoices.
           <strong> Archive</strong> removes a profile from new invoice choices. Pause or reassign active schedules that use it before archiving.
           Issued invoices keep the sender details they were issued with.
         </p>
@@ -67,25 +64,24 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
 
       <Section id="customers" title="Customers">
         <p>
-          Keep a billing currency, contact details, addresses, and tax information for each customer.
+          Customers are the people and companies you bill. Keep a billing currency, contact details, addresses, and tax information for each customer.
           Use <strong>Show on invoice</strong> beside each address to control whether it appears on the document.
           Changes apply to future invoices. Issued invoices keep their original billing details.
         </p>
         <p>
-          A customer must be free of invoice and schedule references before you can delete it. For customers added through a connect code,
-          use <strong>Disconnect</strong> to stop future in-app deliveries while retaining both businesses’ invoice history.
+          A customer must be free of invoice and schedule references before you can delete it.
         </p>
       </Section>
 
       <Section id="invoice" title="Create an invoice">
         <p>
-          Choose <strong>New invoice</strong> from Dashboard or Invoices. You can also start with an invoice proposal from the assistant.
+          Choose <strong>New invoice</strong> in the sidebar, or the plus button on a phone. You can also start with an invoice proposal from the assistant.
         </p>
         <Steps items={[
           { title: "Choose who’s billing whom", body: "Select your business in From and your customer in Bill to. Use the shortcuts in the pickers to add either record." },
           { title: "Enter the line items and terms", body: "Enter a description, quantity, and unit price for each line. Choose the invoice date, payment terms, and currency. Add a discount or enter tax as a percentage of the subtotal or as a fixed amount." },
           { title: "Preview and save", body: "Open Preview invoice to choose from seven templates. Use Save draft to create an editable invoice. Leave the number blank to use Scaly’s next available number, or enter your own unique number." },
-          { title: "Issue and share", body: "Open the draft and choose Issue invoice. Download PDF to share it yourself. For a connected customer, Send to their business delivers it inside Scaly." },
+          { title: "Issue and share", body: "Open the draft and choose Issue invoice. Then choose Download PDF and share it with your customer by email or message." },
         ]} />
       </Section>
 
@@ -94,7 +90,7 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
           head={["Status", "Meaning"]}
           rows={[
             ["Draft", "Saved and editable. It becomes a receivable when issued."],
-            ["Sent", "Issued and awaiting settlement, including invoices you share yourself."],
+            ["Sent", "Issued and awaiting payment."],
             ["Overdue", "Issued and still open after its due date."],
             ["Paid", "The balance is fully settled by recorded cash and any withholding."],
             ["Void", "Cancelled and retained in the invoice history."],
@@ -102,21 +98,20 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
         />
         <h3 className="doc-h3">Record cash and withholding</h3>
         <p>
-          Open an issued invoice and choose <strong>Record payment</strong>. Enter the amount being settled and the payment date.
+          Open an issued invoice and choose <strong>Record a payment</strong>. Enter the amount being settled and the payment date.
           You can add a method or reference. For a partial payment, enter the portion being settled.
           If the customer withheld tax, choose <strong>Deduct TDS</strong>, enter the rate, and choose the amount it applies to.
           Scaly calculates the cash and withholding from those inputs.
         </p>
         <Callout tone="info" title="Cash and settlement">
           A ₹10,000 balance settled with ₹9,000 cash and ₹1,000 TDS is fully paid. Cash reporting shows ₹9,000.
-          A connected customer’s report affects the balance after the issuer confirms it.
         </Callout>
         <h3 className="doc-h3">Correct an issued invoice</h3>
         <p>
           An issued invoice is locked. Use <strong>Revise invoice</strong> on an unpaid invoice with no settlements
           to void the original and create a linked draft with a new invoice number. Review and issue the replacement separately.
-          Use <strong>Delete invoice</strong> only when you intend to remove the record. Deletion also removes its payments,
-          activity, and access for a connected recipient. Its payments disappear from reports.
+          Use <strong>Delete invoice</strong> only when you intend to remove the record. Deletion also removes its payments
+          and activity, so its payments disappear from reports.
         </p>
       </Section>
 
@@ -171,26 +166,9 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
           Use the charts and monthly breakdowns to review the past 12 months.
         </p>
         <Callout tone="info" title="Reporting currency">
-          Scaly uses the reporting currency in Settings and the saved exchange rates where available.
+          Accounts start in Indian rupees. Scaly uses the reporting currency in Settings and the saved exchange rates where available.
           A warning appears when a total excludes entries without a usable rate or legacy unverified payments.
         </Callout>
-      </Section>
-
-      <Section id="connect" title="Connect two businesses">
-        <p>
-          Open <strong>Customers → Business</strong> and copy your business’s connect code.
-          Share it with the business you want to connect. If it’s shared more widely than intended,
-          use <strong>Regenerate</strong> to replace it. Existing connections keep working.
-        </p>
-        <Steps items={[
-          { title: "Connect the accounts", body: "The other business opens Customers → Connect with code, chooses its sending business if prompted, and enters the code. Each side gets a Connected customer using the other’s business details." },
-          { title: "Send an invoice", body: "Create a draft for the connected customer, then choose Send to their business. The recipient sees it under Invoices → Raised on me and can download the PDF." },
-          { title: "Report and confirm a payment", body: "The recipient opens the received invoice and submits a payment report. The issuer reviews it under Invoices → Raised on me → Payments reported to you, then confirms or rejects it. Confirmation updates the balance and reporting." },
-        ]} />
-        <p>
-          Either business can disconnect from its customer record. Both can still read invoices already delivered.
-          Reconnecting with a valid code restores the existing connection.
-        </p>
       </Section>
 
       <Section id="settings" title="Settings">
@@ -215,10 +193,10 @@ export function Document({ staticRender = false }: { staticRender?: boolean } = 
         <Table
           head={["To", "Go to"]}
           rows={[
-            ["Add a sender or find a connect code", "Customers → Business"],
-            ["Find an invoice or filter by status", "Invoices → Raised by me"],
-            ["Find a received invoice or review a report", "Invoices → Raised on me"],
-            ["Record a payment", "Open an issued invoice → Record payment"],
+            ["Add or edit the business you bill from", "Customers → Business"],
+            ["Find an invoice or filter by status", "Invoices"],
+            ["See totals for each client", "Invoices → By client"],
+            ["Record a payment", "Open an issued invoice → Record a payment"],
             ["Manage scheduled drafts", "Recurring"],
             ["Connect an AI client", "Settings → Scaly MCP"],
           ]}

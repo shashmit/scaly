@@ -4,22 +4,24 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Customers } from "./Customers";
 import { FeedbackProvider } from "./components/Feedback";
 
-test("renders customer actions with the customer table and no search field", () => {
+test("customers come first, with the action beside the title and no search field", () => {
   const html = renderToStaticMarkup(
     createElement(FeedbackProvider, null, createElement(Customers)),
   );
-
-  const tabsIndex = html.indexOf('role="tablist"');
-  const connectIndex = html.indexOf("Connect with code");
-  const addCustomerIndex = html.indexOf("Add customer");
-
+  expect(html).toContain("Add customer");
   expect(html).not.toContain("Search customers...");
-  expect(html).toContain(
-    "Connect with another Scaly business using its code, or add a customer manually.",
+  expect(html).not.toContain("code");
+  const tabs = html.slice(html.indexOf('role="tablist"'));
+  expect(tabs.indexOf(">Customers<")).toBeGreaterThan(-1);
+  expect(tabs.indexOf(">Customers<")).toBeLessThan(tabs.indexOf(">Business<"));
+});
+
+test("the page says who a customer is and whose the business is", () => {
+  const html = renderToStaticMarkup(
+    createElement(FeedbackProvider, null, createElement(Customers)),
   );
-  expect(tabsIndex).toBeGreaterThan(-1);
-  expect(connectIndex).toBeGreaterThan(tabsIndex);
-  expect(addCustomerIndex).toBeGreaterThan(tabsIndex);
+  expect(html).toContain("Customers are the people and companies you bill.");
+  expect(html).toContain("Business is your own business, the one you bill from.");
 });
 
 test("a short customer list carries no pager", () => {

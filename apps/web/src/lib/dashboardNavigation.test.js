@@ -6,14 +6,14 @@ test("standalone pages have top-level URLs registered with the router", () => {
   for (const [view, path] of Object.entries({
     list: "/dashboard", create: "/invoices/new", analytics: "/analytics",
     recurring: "/recurring", history: "/history", customers: "/customers",
-    settings: "/setting", inbox: "/inbox",
+    settings: "/setting",
   })) {
     expect(dashboardPath(view)).toBe(path);
     expect(matchRoutes(dashboardRoutePaths.map(path => ({ path })), path)).not.toBeNull();
   }
   for (const [view, path] of Object.entries({
     view: "/invoices/invoice-1", edit: "/invoices/invoice-1/edit",
-    inbox: "/inbox/invoice-1", history: "/history/invoice-1",
+    history: "/history/invoice-1",
   })) {
     expect(dashboardPath(view, "invoice-1")).toBe(path);
     expect(matchRoutes(dashboardRoutePaths.map(path => ({ path })), path)).not.toBeNull();
@@ -25,10 +25,10 @@ test("old dashboard links redirect to the same page and invoice", () => {
     ["/dashboard/settings", "/setting"], ["/dashboard/setting", "/setting"],
     ["/dashboard/customers", "/customers"], ["/dashboard/analytics", "/analytics"],
     ["/dashboard/recurring", "/recurring"], ["/dashboard/history", "/history"],
-    ["/dashboard/inbox", "/inbox"], ["/dashboard/invoices/new", "/invoices/new"],
+    ["/dashboard/inbox", "/history"], ["/dashboard/invoices/new", "/invoices/new"],
     ["/dashboard/invoices/invoice%20%231", "/invoices/invoice%20%231"],
     ["/dashboard/invoices/invoice-1/edit", "/invoices/invoice-1/edit"],
-    ["/dashboard/inbox/invoice-1", "/inbox/invoice-1"],
+    ["/dashboard/inbox/invoice-1", "/history"],
     ["/dashboard/history/invoice-1", "/history/invoice-1"],
     ["/dashboard/settings/extra", "/dashboard"],
   ]) {
@@ -37,11 +37,18 @@ test("old dashboard links redirect to the same page and invoice", () => {
 });
 
 test("all dashboard sections and invoice routes round trip for direct loads", () => {
-  for (const view of ["list", "create", "analytics", "history", "recurring", "customers", "settings", "inbox"]) {
+  for (const view of ["list", "create", "analytics", "history", "recurring", "customers", "settings"]) {
     expect(parseDashboardPath(dashboardPath(view))).toEqual({ view, selectedInvoiceId: null });
   }
-  for (const view of ["view", "edit", "inbox", "history"]) {
+  for (const view of ["view", "edit", "history"]) {
     expect(parseDashboardPath(dashboardPath(view, "invoice #1"))).toEqual({ view, selectedInvoiceId: "invoice #1" });
+  }
+});
+
+test("bookmarks to the retired inbox open the invoice list", () => {
+  for (const path of ["/inbox", "/inbox/invoice-1"]) {
+    expect(matchRoutes(dashboardRoutePaths.map(path => ({ path })), path)).not.toBeNull();
+    expect(parseDashboardPath(path)).toEqual({ view: "history", selectedInvoiceId: null });
   }
 });
 

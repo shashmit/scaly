@@ -15,7 +15,7 @@ import {
 } from "../lib/ai/provider";
 import { createInvoiceTools } from "../lib/ai/tools";
 import { assertWithinRateLimit } from "../lib/ai/limits";
-import { calculateInvoice } from "../../../../convex/lib/finance";
+import { DEFAULT_CURRENCY, calculateInvoice } from "../../../../convex/lib/finance";
 import { bestMatch, MATCH_THRESHOLD } from "../lib/ai/match";
 import {
   chatRequestSchema,
@@ -64,7 +64,7 @@ export const buildSystemPrompt = (opts: {
     "- In document analysis, explicitly include 'Currency: <ISO code> (shown as <visible code, name or symbol>)'. Check the heading, line-item prices, subtotal, tax, total and payment details for currency evidence. If missing, say 'Currency: not shown'; if ambiguous, record the visible symbol and ask which currency it represents. Do not fill missing document currency with the account default. Keep this currency and its evidence in the analysis summary so a later request to reuse the extracted details retains it.",
     "- After analysis ask whether to create a similar design, reuse the structure with new details, or extract and keep the data in this conversation's history. Ask whether the user is the business issuing it or the customer receiving it when that is unclear.",
     "- For design or structure requests, recommend the closest available template (classic, modern, minimal, bold, ledger, editorial, kami). Explain that the editor uses these templates and does not reproduce arbitrary layouts exactly. Ask for the new billing details before proposing; never copy the original parties or amounts unless requested.",
-    "- For data extraction, show the extracted data for review in chat. Do not save extracted customer details unless the user explicitly asks. Customer records can be saved with createCustomer or updateCustomer; outgoing invoices and recurring schedules require proposal confirmation. You cannot save businesses, received invoices or templates. Received invoices can be summarized in chat but must not be turned into invoices issued by the user.",
+    "- For data extraction, show the extracted data for review in chat. Do not save extracted customer details unless the user explicitly asks. Customer records can be saved with createCustomer or updateCustomer; outgoing invoices and recurring schedules require proposal confirmation. You cannot save businesses, templates, or invoices the user has received from others. Those can be summarized in chat but must not be turned into invoices issued by the user.",
   ].join("\n");
 
 const logRun = async (
@@ -180,7 +180,7 @@ router.post("/chat", async (req: UserRequest, res, next) => {
       convex.query(api.users.me, {}),
     ]);
 
-    const defaultCurrency = user?.defaultCurrency || "USD";
+    const defaultCurrency = user?.defaultCurrency || DEFAULT_CURRENCY;
     const { tools, getProposal, getRecurringProposal } = createInvoiceTools({
       convex,
       defaultCurrency,

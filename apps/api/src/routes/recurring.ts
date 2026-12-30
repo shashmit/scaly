@@ -5,7 +5,7 @@ import { UserRequest } from "../middleware/validateUserContext";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { INVOICE_TEMPLATE_IDS } from "../../../../convex/lib/invoiceTemplate";
-import { dateOnly, SUPPORTED_CURRENCIES } from "../../../../convex/lib/finance";
+import { DEFAULT_CURRENCY, dateOnly, SUPPORTED_CURRENCIES } from "../../../../convex/lib/finance";
 
 const router = Router();
 
@@ -28,7 +28,7 @@ const createRecurringSchema = z.object({
   // Was `z.string().default("USD")` — an unvalidated currency reaches getRate(),
   // which returns 0 for anything it cannot find, silently zeroing the invoice in
   // every dashboard total.
-  currency: z.enum(SUPPORTED_CURRENCIES).default("USD"),
+  currency: z.enum(SUPPORTED_CURRENCIES).default(DEFAULT_CURRENCY),
   taxCents: z.number().int().nonnegative().optional(),
   discountCents: z.number().int().nonnegative().optional(),
   lineItems: z.array(z.object({

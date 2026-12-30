@@ -78,17 +78,6 @@ router.post("/:id/default", async (req: UserRequest, res, next) => {
 });
 
 // Archive / restore. Preferred over deletion: past invoices reference the row.
-router.post("/:id/code/regenerate", async (req: UserRequest, res, next) => {
-  try {
-    const result = await req.convex!.mutation(api.businesses.regenerateCode, {
-      businessId: req.params.id as any,
-    });
-    res.json(result);
-  } catch (error) {
-    next(error);
-  }
-});
-
 router.post("/:id/archive", async (req: UserRequest, res, next) => {
   try {
     const { archived } = z

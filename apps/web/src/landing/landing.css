@@ -13,6 +13,8 @@
   --lp-green: #1b5233;
   --lp-green-deep: #134126;
   --lp-ink: #12173f;
+  /* Shared heading and table rules read this, so docs and blog stay in one ink. */
+  --text-main: var(--lp-ink);
   --lp-ink-soft: rgba(18, 23, 63, 0.62);
   --lp-paper: #f0e9dc;
   --lp-display: "Fraunces", Georgia, serif;

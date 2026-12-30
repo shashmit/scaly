@@ -10,17 +10,16 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../../convex/_generated/api";
 
 export type User = Doc<"users">;
-export type Business = Doc<"businesses">;
+export type Business = Omit<Doc<"businesses">, "connectCode" | "connectCodeRotatedAt">;
 export type Customer = Doc<"customers">;
 export type InvoiceLineItem = Doc<"invoiceLineItems">;
 export type RecurringSchedule = Doc<"recurringInvoices">;
 export type Payment = Doc<"payments">;
-export type PaymentReport = Doc<"paymentReports">;
 export type InvoiceEvent = Doc<"invoiceEvents">;
 export type InvoiceStatus = Doc<"invoices">["status"];
 
 /** An invoice as lists show it: the stored row plus its status presentation. */
-export type InvoiceRow = Doc<"invoices"> & { statusLabel: string; statusClass: string };
+export type InvoiceRow = Doc<"invoices"> & { statusLabel: string; statusClass: string; remainingCents?: number };
 /** An invoice opened on its own, with its line items. */
 export type Invoice = InvoiceRow & { lineItems: InvoiceLineItem[] };
 
