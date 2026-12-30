@@ -1,10 +1,11 @@
+import { ConvexError } from "convex/values";
 export type ProfileChange = { firstName?: string; lastName?: string };
 
 export function validateProfileChange(change: ProfileChange): void {
   if (change.firstName !== undefined || change.lastName !== undefined) {
-    if (![change.firstName, change.lastName].some(n => n?.trim())) throw new Error("Enter your name.");
+    if (![change.firstName, change.lastName].some(n => n?.trim())) throw new ConvexError("Enter your name.");
     for (const name of [change.firstName, change.lastName]) {
-      if (name !== undefined && (name.trim().length > 100 || /[\u0000-\u001f\u007f]/.test(name))) throw new Error("Names must be at most 100 characters without control characters.");
+      if (name !== undefined && (name.trim().length > 100 || /[\u0000-\u001f\u007f]/.test(name))) throw new ConvexError("Names must be at most 100 characters without control characters.");
     }
   }
 }
@@ -32,7 +33,7 @@ export async function fetchClerkProfile(id: string, change: ProfileChange, secre
       if (!response.ok) throw new Error("Provider unavailable");
       return await response.json();
     } catch {
-      throw new Error("Unable to save or sync your profile. Some changes may already be saved; reload your profile and retry.");
+      throw new ConvexError("Unable to save or sync your profile. Some changes may already be saved; reload your profile and retry.");
     }
   };
   let data;

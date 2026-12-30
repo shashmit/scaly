@@ -113,9 +113,15 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
     scheduleDismiss(id, options.duration, options.persist);
   }, [scheduleDismiss]);
 
+  // Only one dialog shows at a time. The one being replaced counts as declined,
+  // so whoever is waiting on it is not left hanging.
+  const openDialog = useCallback((next: DialogState) => {
+    setDialog(previous => { previous?.resolve(false); return next; });
+  }, []);
+
   const showAlert = useCallback((options: DialogOptions) => {
     return new Promise<void>(resolve => {
-      setDialog({
+      openDialog({
         type: "alert",
         resolve: () => resolve(),
         message: options.message,
@@ -128,7 +134,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
 
   const showConfirm = useCallback((options: DialogOptions) => {
     return new Promise<boolean>(resolve => {
-      setDialog({
+      openDialog({
         type: "confirm",
         resolve,
         message: options.message,

@@ -1,5 +1,5 @@
 import { mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { requireUser } from "./lib/auth";
 import { normalizeConnectCode } from "./lib/connectCode";
 import { resolveBusiness } from "./businesses";
@@ -61,29 +61,36 @@ export const connect = mutation({
           .withIndex("by_connect_code", (q) => q.eq("connectCode", code))
           .unique()
       : null;
-    // Archived businesses are hidden behind the same message: don't confirm
-    // they exist.
-    if (!theirs || theirs.archived) {
-      throw new Error("That code doesn't match any business.");
+    // Archived businesses and closed accounts are hidden behind the same
+    // message: don't confirm they exist.
+    const owner = theirs ? await ctx.db.get(theirs.userId) : null;
+    if (!theirs || theirs.archived || !owner || owner.deletedAt !== undefined) {
+      throw new ConvexError("That code doesn't match any business.");
     }
     if (theirs.userId === user._id) {
-      throw new Error("That's one of your own businesses.");
+      throw new ConvexError("That's one of your own businesses.");
     }
 
     const existing = await findPair(ctx.db, mine._id, theirs._id);
     if (existing) {
       // A new handshake refreshes both mirrors, including after a disconnect.
-      for (const [customerId, business] of [
-        [existing.customerForAId, existing.businessAId === mine._id ? theirs : mine],
-        [existing.customerForBId, existing.businessBId === mine._id ? theirs : mine],
-      ] as const) {
+      const mirror = async (customerId: Id<"customers">, ownerUserId: Id<"users">, business: Doc<"businesses">) => {
         const customer = await ctx.db.get(customerId);
-        if (customer?.connectionId === existing._id && customer.linkedBusinessId === business._id) {
+        // The owner deleted this customer. Entering the code again is how they
+        // ask for it back; returning the dead id would leave them without one.
+        if (!customer) {
+          return await ctx.db.insert("customers", { ...customerFromBusiness(ownerUserId, business), connectionId: existing._id });
+        }
+        if (customer.connectionId === existing._id && customer.linkedBusinessId === business._id) {
           await ctx.db.patch(customerId, businessAddresses(business));
         }
-      }
-      const myCustomerId =
-        existing.userAId === user._id ? existing.customerForAId : existing.customerForBId;
+        return customerId;
+      };
+      const iAmA = existing.userAId === user._id;
+      const customerForAId = await mirror(existing.customerForAId, existing.userAId, iAmA ? theirs : mine);
+      const customerForBId = await mirror(existing.customerForBId, existing.userBId, iAmA ? mine : theirs);
+      await ctx.db.patch(existing._id, { customerForAId, customerForBId });
+      const myCustomerId = iAmA ? customerForAId : customerForBId;
       if (existing.status === "active") {
         return { connectionId: existing._id, customerId: myCustomerId, businessName: theirs.name, alreadyConnected: true };
       }
@@ -149,7 +156,7 @@ export const revoke = mutation({
     const user = await requireUser(ctx);
     const c = await ctx.db.get(args.connectionId);
     if (!c || (c.userAId !== user._id && c.userBId !== user._id)) {
-      throw new Error("Connection not found or access denied");
+      throw new ConvexError("Connection not found or access denied");
     }
     if (c.status === "revoked") return;
     await ctx.db.patch(args.connectionId, {

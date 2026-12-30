@@ -41,7 +41,7 @@ export async function nextInvoiceNumber(
     const highest = existing.reduce((max, invoice) => {
       const digits = invoice.invoiceNumber.match(/(\d+)\s*$/);
       const value = digits ? Number(digits[1]) : 0;
-      return Number.isFinite(value) && value > max ? value : max;
+      return Number.isSafeInteger(value) && value > max ? value : max;
     }, 0);
 
     const next = highest + 1;
@@ -53,9 +53,21 @@ export async function nextInvoiceNumber(
     return format(DEFAULT_PREFIX, next);
   }
 
-  const next = counter.lastNumber + 1;
+  // A number typed by hand does not move the counter, so the sequence can walk
+  // into it later. Skip past anything already used rather than issue it twice.
+  const prefix = counter.prefix || DEFAULT_PREFIX;
+  let next = counter.lastNumber + 1;
+  while (await isUsed(db, userId, format(prefix, next))) next += 1;
   await db.patch(counter._id, { lastNumber: next });
-  return format(counter.prefix || DEFAULT_PREFIX, next);
+  return format(prefix, next);
+}
+
+async function isUsed(db: WriterDb, userId: Id<"users">, invoiceNumber: string): Promise<boolean> {
+  const clash = await db
+    .query("invoices")
+    .withIndex("by_user_invoiceNumber", (q) => q.eq("userId", userId).eq("invoiceNumber", invoiceNumber))
+    .first();
+  return clash !== null;
 }
 
 function format(prefix: string, value: number): string {

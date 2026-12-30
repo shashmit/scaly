@@ -1,6 +1,13 @@
 import { mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { requireUser } from "./lib/auth";
+
+/** An emptied form field arrives as "". Store it as absent, so "no email" has one meaning. */
+function cleared<T extends Record<string, unknown>>(fields: T): T {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key, value === "" ? undefined : value])
+  ) as T;
+}
 
 export const list = query({
   args: {
@@ -49,7 +56,8 @@ export const create = mutation({
     const user = await requireUser(ctx);
     // Returns the id directly. This used to return { customerId, error }, and
     // callers passing that wrapper into a v.id("customers") validator failed.
-    return await ctx.db.insert("customers", { ...args, userId: user._id });
+    if (!args.name.trim()) throw new ConvexError("A customer name is required");
+    return await ctx.db.insert("customers", { ...cleared(args), userId: user._id });
   },
 });
 
@@ -78,7 +86,8 @@ export const getByName = query({
       .withIndex("by_user_name", (q) =>
         q.eq("userId", user._id).eq("name", args.name)
       )
-      .unique();
+      // Names are not unique; .unique() would throw on two customers called the same.
+      .first();
   },
 });
 
@@ -104,10 +113,11 @@ export const update = mutation({
     const customer = await ctx.db.get(customerId);
 
     if (!customer || customer.userId !== user._id) {
-      throw new Error("Customer not found or access denied");
+      throw new ConvexError("Customer not found or access denied");
     }
 
-    await ctx.db.patch(customerId, updates);
+    if (updates.name !== undefined && !updates.name.trim()) throw new ConvexError("A customer name is required");
+    await ctx.db.patch(customerId, cleared(updates));
   },
 });
 
@@ -120,7 +130,7 @@ export const remove = mutation({
     const customer = await ctx.db.get(args.customerId);
 
     if (!customer || customer.userId !== user._id) {
-      throw new Error("Customer not found or access denied");
+      throw new ConvexError("Customer not found or access denied");
     }
 
     // Deleting a customer used to orphan their invoices, leaving rows that still
@@ -145,14 +155,14 @@ export const remove = mutation({
     ]);
 
     if (invoices.length > 0) {
-      throw new Error(
-        `Cannot delete ${customer.name}: they still have invoices. Delete or void those invoices first.`
+      throw new ConvexError(
+        `Cannot delete ${customer.name}: they still have invoices. Delete those invoices first.`
       );
     }
 
     if (schedules.length > 0) {
-      throw new Error(
-        `Cannot delete ${customer.name}: they have a recurring invoice schedule. Cancel it first.`
+      throw new ConvexError(
+        `Cannot delete ${customer.name}: they have a recurring invoice schedule. Delete the schedule first.`
       );
     }
 

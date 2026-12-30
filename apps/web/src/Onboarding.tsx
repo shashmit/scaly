@@ -40,6 +40,7 @@ export function Onboarding({
   onComplete: () => void;
 }) {
   const [index, setIndex] = useState(0);
+  const [skipping, setSkipping] = useState(false);
   const step = steps[index];
   if (!step) return null;
 
@@ -48,7 +49,6 @@ export function Onboarding({
     if (isLast) onComplete();
     else setIndex(index + 1);
   };
-  const [skipping, setSkipping] = useState(false);
   const skipCustomer = async () => {
     setSkipping(true);
     try {

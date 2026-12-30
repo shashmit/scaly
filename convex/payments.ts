@@ -1,5 +1,5 @@
 import { mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { requireUser } from "./lib/auth";
 import { assertIssuedUnpaid, balanceFor, operationKey, paymentDate, validateSettlement } from "./lib/finance";
@@ -72,7 +72,7 @@ function fingerprint(args: Record<string, unknown>) {
   return JSON.stringify(Object.fromEntries(Object.entries(args).filter(([k,v]) => k !== "operationId" && v !== undefined).sort(([a],[b]) => a.localeCompare(b))));
 }
 function validateMethod(method?: string) {
-  if (method === "manual_adjustment" || method === "recipient_confirmed") throw new Error("Reserved payment method");
+  if (method === "manual_adjustment" || method === "recipient_confirmed") throw new ConvexError("Reserved payment method");
 }
 export const record = mutation({
   args: paymentArgs,
@@ -80,13 +80,13 @@ export const record = mutation({
     const user = await requireUser(ctx);
     operationKey(args.operationId);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.userId !== user._id) throw new Error("Invoice not found or access denied");
+    if (!invoice || invoice.userId !== user._id) throw new ConvexError("Invoice not found or access denied");
     const requestFingerprint = fingerprint(args);
     if (args.operationId) {
       operationKey(args.operationId);
       const existing = await ctx.db.query("payments").withIndex("by_user_operation", q => q.eq("userId", user._id).eq("operationId", args.operationId)).unique();
       if (existing) {
-        if (existing.requestFingerprint !== requestFingerprint) throw new Error("Operation ID was already used for different payment details");
+        if (existing.requestFingerprint !== requestFingerprint) throw new ConvexError("Operation ID was already used for different payment details");
         return existing._id;
       }
     }
@@ -104,18 +104,18 @@ export const report = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.sentToUserId !== user._id) throw new Error("Invoice not found or access denied");
+    if (!invoice || invoice.sentToUserId !== user._id) throw new ConvexError("Invoice not found or access denied");
     operationKey(args.operationId);
     const requestFingerprint = fingerprint(args);
     const existing = await ctx.db.query("paymentReports").withIndex("by_reporter_operation", q => q.eq("reporterId", user._id).eq("operationId", args.operationId)).unique();
     if (existing) {
-      if (existing.requestFingerprint !== requestFingerprint) throw new Error("Operation ID was already used for different payment details");
+      if (existing.requestFingerprint !== requestFingerprint) throw new ConvexError("Operation ID was already used for different payment details");
       return existing._id;
     }
     assertIssuedUnpaid(invoice.status);
     validateMethod(args.method);
     const pending = await ctx.db.query("paymentReports").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
-    if (pending.some(r => r.status === "pending")) throw new Error("A payment report is already awaiting confirmation");
+    if (pending.some(r => r.status === "pending")) throw new ConvexError("A payment report is already awaiting confirmation");
     validateSettlement(args, balanceFor(invoice.totalCents, await invoicePayments(ctx, invoice._id)).remainingCents);
     const payerSnapshot = await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", args.amountCents);
     const reportId = await ctx.db.insert("paymentReports", { ...args, paidAt: paymentDate(args.paidAt), userId: invoice.userId, reporterId: user._id, status: "pending", requestFingerprint, currency: invoice.currency, ...payerSnapshot });
@@ -130,11 +130,11 @@ export const confirmReport = mutation({
     const user = await requireUser(ctx);
     operationKey(args.operationId);
     const report = await ctx.db.get(args.reportId);
-    if (!report || report.userId !== user._id) throw new Error("Payment report not found or access denied");
+    if (!report || report.userId !== user._id) throw new ConvexError("Payment report not found or access denied");
     if (report.status === "confirmed") return report.paymentId;
-    if (report.status !== "pending") throw new Error("This payment report has been rejected");
+    if (report.status !== "pending") throw new ConvexError("This payment report has been rejected");
     const invoice = await ctx.db.get(report.invoiceId);
-    if (!invoice || invoice.userId !== user._id) throw new Error("Invoice not found");
+    if (!invoice || invoice.userId !== user._id) throw new ConvexError("Invoice not found");
     assertIssuedUnpaid(invoice.status);
     validateSettlement(report, balanceFor(invoice.totalCents, await invoicePayments(ctx, invoice._id)).remainingCents);
     const paymentId = await insertPayment(ctx, invoice, user._id, {
@@ -156,9 +156,9 @@ export const rejectReport = mutation({
     const user = await requireUser(ctx);
     operationKey(args.operationId);
     const report = await ctx.db.get(args.reportId);
-    if (!report || report.userId !== user._id) throw new Error("Payment report not found or access denied");
+    if (!report || report.userId !== user._id) throw new ConvexError("Payment report not found or access denied");
     if (report.status === "rejected") return;
-    if (report.status !== "pending") throw new Error("Confirmed payments cannot be rejected");
+    if (report.status !== "pending") throw new ConvexError("Confirmed payments cannot be rejected");
     await ctx.db.patch(report._id, { status: "rejected" });
     const invoice = await ctx.db.get(report.invoiceId);
     if (invoice) await event(ctx, invoice, user._id, "payment_rejected");
@@ -198,7 +198,7 @@ export const detail = query({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || (invoice.userId !== user._id && invoice.sentToUserId !== user._id)) throw new Error("Invoice not found or access denied");
+    if (!invoice || (invoice.userId !== user._id && invoice.sentToUserId !== user._id)) throw new ConvexError("Invoice not found or access denied");
     const [payments, reports, events] = await Promise.all([
       invoicePayments(ctx, invoice._id),
       ctx.db.query("paymentReports").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect(),
@@ -212,7 +212,7 @@ export const listByInvoice = query({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.userId !== user._id) throw new Error("Invoice not found or access denied");
+    if (!invoice || invoice.userId !== user._id) throw new ConvexError("Invoice not found or access denied");
     return invoicePayments(ctx, invoice._id);
   },
 });

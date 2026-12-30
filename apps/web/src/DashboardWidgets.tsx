@@ -168,7 +168,7 @@ export function KPIWidget({
 }
 
 /** How many rows the dashboard shows before pointing at the full list. */
-const RECENT_LIMIT = 8;
+export const RECENT_LIMIT = 8;
 
 export function RecentInvoicesWidget({ invoices, selectedInvoices = [], toggleSelection, toggleSelectAll, onNewInvoice, onDownloadSelected, onViewInvoice, onEditInvoice, onViewAll }: WidgetProps) {
   const shown = invoices.slice(0, RECENT_LIMIT);
@@ -208,7 +208,7 @@ export function RecentInvoicesWidget({ invoices, selectedInvoices = [], toggleSe
                   <input
                     type="checkbox"
                     aria-label="Select all invoices"
-                    checked={invoices.length > 0 && selectedInvoices.length === invoices.length}
+                    checked={shown.length > 0 && shown.every((invoice) => selectedInvoices.includes(invoice._id))}
                     onChange={toggleSelectAll}
                   />
                 </th>

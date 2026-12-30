@@ -98,9 +98,9 @@ const createQueryString = (params?: Record<string, string | number | boolean | n
 
 // Customer API
 export const businessesApi = {
-  list: () =>
+  list: (options?: { includeArchived?: boolean }) =>
     apiRequest<{ businesses: Business[]; defaultBusinessId: string | null }>(
-      "/api/businesses"
+      `/api/businesses${options?.includeArchived ? "?includeArchived=true" : ""}`
     ),
   create: (data: any) =>
     apiRequest<{ businessId: string }>("/api/businesses", {

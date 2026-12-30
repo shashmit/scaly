@@ -207,7 +207,7 @@ export function Customers() {
                   <TableCell>{customer.email || <span className="text-muted">—</span>}</TableCell>
                   <TableCell>{customer.phone || <span className="text-muted">—</span>}</TableCell>
                   <TableCell>{customer.billingAddress ? (customer.billingAddress.split(',')[1] || customer.billingAddress).trim() : <span className="text-muted">—</span>}</TableCell>
-                  <TableCell>{customer.currency || "USD"}</TableCell>
+                  <TableCell>{customer.currency || <span className="text-muted">Default</span>}</TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -307,7 +307,7 @@ export function Customers() {
           customer={editingCustomer}
           onSuccess={(newCustomer) => {
             if (editingCustomer) {
-              setCustomers(customers.map(c => c._id === newCustomer._id ? { ...newCustomer, _id: c._id } : c));
+              setCustomers(customers.map(c => c._id === newCustomer._id ? { ...c, ...newCustomer } : c));
             } else {
               setCustomers([...customers, newCustomer]);
             }

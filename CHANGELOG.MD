@@ -2,6 +2,25 @@
 
 This document covers changes made since Friday, September 4, 2026 at 4:00 PM IST. It includes committed work and the current uncommitted working tree.
 
+## December 30, 2026 — Flow audit
+
+### Fixed
+
+- Refusals from the backend now reach the reader in production instead of a generic error.
+- Automatic invoice numbers skip any number already typed by hand.
+- An invoice that fails to load for editing shows an error with Retry, never a blank form that could overwrite it.
+- Percentage tax rounds in decimal. The buyer's GST number still prints when ship-to is hidden.
+- Editing a schedule in a short month no longer moves its billing day for good.
+- Clearing a customer field saves, and editing a customer no longer pins their currency to USD.
+- Archived businesses are listed and can be restored. Re-entering a connect code brings back a deleted customer.
+- Chat drafts keep their currency and due date, and open even when the editor is already on screen.
+- Lists refresh after a payment, ignore stale filter results, and "select all" covers only the rows shown.
+
+### Changed
+
+- An invoice with a reported payment waiting for an answer cannot be voided or revised until it is confirmed or rejected.
+- The recipient's list reads a new `by_sent_to_user` index, so deploy Convex before the API and web app.
+
 ## Unreleased — December 2, 2026
 
 ### Scaly MCP

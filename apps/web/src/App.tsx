@@ -19,6 +19,7 @@ import {
   KPI_WIDGETS,
   WIDGET_LABELS,
   toDashboardLayout,
+  RECENT_LIMIT,
 } from "./DashboardWidgets";
 
 import { MobileShell, Sidebar } from './components/Sidebar';
@@ -97,6 +98,8 @@ export function Dashboard() {
   const [confirmingProposal, setConfirmingProposal] = useState<string | null>(null);
   // A chat draft on its way into the invoice editor.
   const [invoicePrefill, setInvoicePrefill] = useState<InvoicePrefill | null>(null);
+  // Remounts an editor that is already open, which reads its draft only once.
+  const [prefillVersion, setPrefillVersion] = useState(0);
   const [chatConversationId, setChatConversationId] = useState<string | null>(null);
   const [chatSending, setChatSending] = useState(false);
 
@@ -315,6 +318,7 @@ export function Dashboard() {
       taxCents: proposal.taxCents,
       discountCents: proposal.discountCents,
     });
+    setPrefillVersion(version => version + 1);
     setView("create");
     setChatOpen(false);
   };
@@ -469,15 +473,17 @@ export function Dashboard() {
   };
 
   const handleDownloadSelected = async () => {
-    if (selectedInvoices.length === 0) return;
-    const totalSelected = selectedInvoices.length;
+    // An invoice deleted since it was ticked is no longer there to download.
+    const available = selectedInvoices.filter(id => invoices.some(invoice => invoice._id === id));
+    if (available.length === 0) { setSelectedInvoices([]); return; }
+    const totalSelected = available.length;
     const toastId = showLoading({
       title: "Generating PDFs",
       message: `Preparing ${totalSelected} invoice${totalSelected === 1 ? "" : "s"}...`,
     });
 
     try {
-      for (const id of selectedInvoices) {
+      for (const id of available) {
         const response = await invoicesApi.get(id);
         if (response.invoice) {
           await generateInvoicePDF(response.invoice);
@@ -512,11 +518,10 @@ export function Dashboard() {
   };
 
   const toggleSelectAll = () => {
-    if (selectedInvoices.length === invoices.length) {
-      setSelectedInvoices([]);
-    } else {
-      setSelectedInvoices(invoices.map(i => i._id));
-    }
+    // Only the rows on screen: selecting invoices nobody can see would then
+    // download up to a hundred PDFs.
+    const shown = invoices.slice(0, RECENT_LIMIT).map(i => i._id);
+    setSelectedInvoices(shown.every(id => selectedInvoices.includes(id)) ? [] : shown);
   };
 
   const saveDashboardLayout = async (newLayout: WidgetType[]) => {
@@ -587,7 +592,7 @@ export function Dashboard() {
     if (error && !user) {
       return (
         <div className="page page-padded page-content">
-          <Notice tone="error" title="The dashboard could not load" action={<button onClick={loadData} className="secondaryButton">Retry</button>}>
+          <Notice tone="error" title="The dashboard could not load" action={<button onClick={() => window.location.reload()} className="secondaryButton">Retry</button>}>
             {error}
           </Notice>
         </div>
@@ -623,7 +628,7 @@ export function Dashboard() {
     if (view === "create" || view === "edit") {
       return (
         <CreateInvoice 
-          key={view === "edit" ? selectedInvoiceId : "new"}
+          key={view === "edit" ? selectedInvoiceId : `new-${prefillVersion}`}
           invoiceId={selectedInvoiceId || undefined}
           prefill={view === "create" ? invoicePrefill || undefined : undefined}
           onCancel={() => goBack("history")}
@@ -864,7 +869,7 @@ export function Dashboard() {
       />}
       <main className={`main-content${view === "list" ? " main-content--chat-dashboard" : ""}`}>
       {error && user && (
-        <Notice tone="error" title="The dashboard could not refresh" action={<button className="secondaryButton" onClick={loadData}>Retry</button>}>
+        <Notice tone="error" title="The dashboard could not refresh" action={<button className="secondaryButton" onClick={() => window.location.reload()}>Retry</button>}>
           {error}
         </Notice>
       )}

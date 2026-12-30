@@ -52,7 +52,7 @@ export function BusinessProfile() {
   const load = async () => {
     try {
       setLoading(true);
-      const res = await businessesApi.list();
+      const res = await businessesApi.list({ includeArchived: true });
       setBusinesses((res.businesses ?? []) as Row[]);
       setDefaultId(res.defaultBusinessId ?? null);
     } catch (err) {
@@ -196,7 +196,8 @@ export function BusinessProfile() {
                   <TableCell>{row.phone || "-"}</TableCell>
                   <TableCell>{row.taxId || "-"}</TableCell>
                   <TableCell>
-                    {row.connectCode ? (
+                    {/* An archived business cannot be connected to, so its code is not offered. */}
+                    {row.connectCode && !row.archived ? (
                       <div className="code-chip-row">
                         <code className="code-chip">{row.connectCode}</code>
                         <button

@@ -26,6 +26,33 @@ export class ApiError extends Error {
   }
 }
 
+/** "lineItems.0.unitPriceCents" -> "line items 1 unit price". */
+function fieldName(path: Array<string | number>) {
+  return path
+    .map((part) => typeof part === "number" ? String(part + 1) : part.replace(/Cents$|Id$/, "").replace(/([A-Z])/g, " $1").toLowerCase())
+    .join(" ");
+}
+
+/** Names the first field a zod check refused; "Validation error" alone tells nobody what to fix. */
+function validationMessage(details: unknown): string | null {
+  const issue = Array.isArray(details) ? details[0] : null;
+  if (!issue || typeof issue.message !== "string" || !Array.isArray(issue.path)) return null;
+  const field = fieldName(issue.path);
+  return field ? `Check the ${field}: ${issue.message}` : issue.message;
+}
+
+/**
+ * The sentence a Convex function refused with. Production strips the message
+ * from a plain Error, so rules throw ConvexError and the text arrives as
+ * `data`; a development deployment also spells it out in the message.
+ */
+function ruleMessage(err: Error): string | null {
+  const data = (err as Error & { data?: unknown }).data;
+  if (typeof data === "string" && data.trim()) return data.trim();
+  const match = /Uncaught (?:Convex)?Error: ([^\n]+)/.exec(err.message);
+  return match ? match[1].trim() : null;
+}
+
 export function errorHandler(
   err: Error,
   req: Request,
@@ -50,19 +77,23 @@ export function errorHandler(
     // the ones that mean the server itself is unhealthy.
     if (err.statusCode >= 500) logError("api_error", { ...context, status: err.statusCode, error: describeError(err) });
     return res.status(err.statusCode).json({
-      error: err.message,
+      error: (err.message === "Validation error" && validationMessage(err.details)) || err.message,
       details: err.details,
     });
   }
 
   // A Convex function threw on purpose (ownership, validation, a business
-  // rule). The useful sentence is after "Uncaught Error:"; the request id and
-  // stack around it are noise to the person reading the toast. These are the
-  // caller's mistake, so 400, not 500.
-  const ruleError = /Uncaught Error: ([^\n]+)/.exec(err.message);
-  if (ruleError) {
-    return res.status(400).json({ error: ruleError[1].trim() });
+  // rule). The request id and stack around the sentence are noise to the person
+  // reading the toast. These are the caller's mistake, so 400, not 500.
+  const refused = ruleMessage(err);
+  if (refused) {
+    return res.status(400).json({ error: refused });
   }
+
+  // express.json() refusing the body: also the caller's mistake.
+  const bodyError = (err as Error & { type?: string }).type;
+  if (bodyError === "entity.too.large") return res.status(413).json({ error: "That request is too large." });
+  if (bodyError === "entity.parse.failed") return res.status(400).json({ error: "The request body is not valid JSON." });
 
   // Convex infrastructure errors
   if (err.message.includes("Convex")) {
