@@ -2,6 +2,13 @@
 
 This document covers changes made since Friday, September 4, 2026 at 4:00 PM IST. It includes committed work and the current uncommitted working tree.
 
+## December 30, 2026 — Landing page
+
+- The headline sits in the sky of the poster, so the tram and road are no longer covered. "Create an account" leads; "Sign in" is in the header.
+- Visitors can write an invoice on the page in any of the seven real templates, then follow that same invoice from draft to paid. Nothing they type is stored.
+- Seven stacked feature cards became one section, and the page is about a quarter shorter.
+- Removed the styles the old sections used, and retouched a flaw in the hero artwork.
+
 ## December 30, 2026 — Flow audit
 
 ### Fixed
