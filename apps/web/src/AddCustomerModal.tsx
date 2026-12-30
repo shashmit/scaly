@@ -57,7 +57,9 @@ export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submi
       shippingAddress: customer.shippingAddress || "",
       taxId: customer.taxId || customer.customerTaxId || "",
       gstNumber: customer.gstNumber || customer.customerGst || "",
-      currency: customer.currency || "USD",
+      // Blank is "Account default". Showing USD here used to save it as the
+      // customer's own currency the first time anything else was edited.
+      currency: customer.currency || "",
       // Absent on customers created before the toggles existed, which means show.
       showBillingAddress: customer.showBillingAddress ?? true,
       showShippingAddress: customer.showShippingAddress ?? true,
@@ -76,10 +78,12 @@ export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submi
     });
     try {
       setLoading(true);
-      const payload = Object.fromEntries(
+      // Editing sends emptied fields as "" so the server clears them; dropping
+      // them left the old value saved while the table showed it gone.
+      const payload = isEdit ? data : Object.fromEntries(
         Object.entries(data).filter(([_, v]) => v !== "")
       );
-      
+
       let res: any;
       if (isEdit) {
         await customersApi.update(customer._id, payload);
@@ -97,17 +101,18 @@ export function CustomerForm({ onSuccess, onCancel, cancelLabel, customer, submi
         persist: false,
       });
     } catch (err) {
+      const reason = err instanceof Error && err.message ? err.message : "Please try again.";
       console.error(isEdit ? "Failed to update customer" : "Failed to create customer", err);
       updateToast(toastId, {
         variant: "error",
         title: isEdit ? "Update failed" : "Create failed",
-        message: isEdit ? "Unable to update customer." : "Unable to create customer.",
+        message: reason,
         duration: 4000,
         persist: false,
       });
       await showAlert({
         title: isEdit ? "Update failed" : "Create failed",
-        message: isEdit ? "Unable to update customer. Please try again." : "Unable to create customer. Please try again.",
+        message: reason,
         variant: "error",
       });
     } finally {

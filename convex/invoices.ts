@@ -1,5 +1,5 @@
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import { calculateInvoice, validateInvoiceDates, assertTransition, assertIssuedUnpaid, balanceFor, operationKey } from "./lib/finance";
 import { event, invoicePayments, pendingReportsFor, reportingSnapshot, reportedCash } from "./lib/ledger";
@@ -64,9 +64,20 @@ async function assertNumberUnused(
     )
     .first();
   if (clash) {
-    throw new Error(`Invoice number ${invoiceNumber} is already in use`);
+    throw new ConvexError(`Invoice number ${invoiceNumber} is already in use`);
   }
   return invoiceNumber;
+}
+
+/**
+ * The recipient says they have paid and is waiting for an answer. Voiding the
+ * invoice underneath that report would leave it impossible to confirm.
+ */
+async function assertNoPendingReport(ctx: MutationCtx, invoiceId: Doc<"invoices">["_id"]) {
+  const reports = await ctx.db.query("paymentReports").withIndex("by_invoice", q => q.eq("invoiceId", invoiceId)).collect();
+  if (reports.some(report => report.status === "pending")) {
+    throw new ConvexError("Confirm or reject the reported payment on this invoice first.");
+  }
 }
 
 export const list = query({
@@ -118,7 +129,7 @@ export async function listInvoicePage(
   direction: "outgoing" | "received" = "outgoing",
 ) {
   let pageQuery = direction === "received"
-    ? ctx.db.query("invoices").withIndex("by_sent_to_user_status", (q) => q.eq("sentToUserId", user._id)).order("desc")
+    ? ctx.db.query("invoices").withIndex("by_sent_to_user", (q) => q.eq("sentToUserId", user._id)).order("desc")
     : ctx.db.query("invoices").withIndex("by_user", (q) => q.eq("userId", user._id)).order("desc");
 
   if (args.status) {
@@ -191,8 +202,8 @@ export async function createInvoiceForUser(ctx: MutationCtx, user: Doc<"users">,
     validateInvoiceDates(args);
     // Get customer details for snapshot
     const customer = await ctx.db.get(args.customerId);
-    if (!customer) throw new Error("Customer not found");
-    if (customer.userId !== user._id) throw new Error("Access denied to customer");
+    if (!customer) throw new ConvexError("Customer not found");
+    if (customer.userId !== user._id) throw new ConvexError("Access denied to customer");
 
     const business = await resolveBusiness(ctx.db, user, args.businessId);
 
@@ -282,24 +293,24 @@ export const confirmProposal = mutation({
     const fingerprint = JSON.stringify(canonical({ proposal: args.proposal, resolved: args.resolved }));
     const existing = await ctx.db.query("invoiceOperations").withIndex("by_user_operation", q => q.eq("userId", user._id).eq("operationId", args.operationId)).unique();
     if (existing) {
-      if (existing.fingerprint !== fingerprint) throw new Error("Operation ID was already used for a different invoice proposal");
+      if (existing.fingerprint !== fingerprint) throw new ConvexError("Operation ID was already used for a different invoice proposal");
       return existing.invoiceId;
     }
     const { customerName, businessName, ...fields } = args.proposal;
-    if (!customerName.trim() || customerName.length > 200) throw new Error("A customer name is required (maximum 200 characters)");
+    if (!customerName.trim() || customerName.length > 200) throw new ConvexError("A customer name is required (maximum 200 characters)");
     calculateInvoice(fields);
     validateInvoiceDates(fields);
     let businessId = args.resolved?.businessId;
     if (!businessId && businessName) {
       const matches = (await ctx.db.query("businesses").withIndex("by_user", q => q.eq("userId", user._id)).collect()).filter(b => !b.archived && b.name.toLowerCase() === businessName.trim().toLowerCase());
-      if (matches.length !== 1) throw new Error("Select the sender business before confirming this proposal");
+      if (matches.length !== 1) throw new ConvexError("Select the sender business before confirming this proposal");
       businessId = matches[0]._id;
     }
     await resolveBusiness(ctx.db, user, businessId);
     let customerId = args.resolved?.customerId;
     if (!customerId) {
       const matches = await ctx.db.query("customers").withIndex("by_user_name", q => q.eq("userId", user._id).eq("name", customerName.trim())).collect();
-      if (matches.length > 1) throw new Error("Select which customer should receive this invoice");
+      if (matches.length > 1) throw new ConvexError("Select which customer should receive this invoice");
       customerId = matches[0]?._id ?? await ctx.db.insert("customers", { userId: user._id, name: customerName.trim() });
     }
     const invoiceId = await createInvoiceForUser(ctx, user, { ...fields, customerId, businessId, issueDate: fields.issueDate ?? new Date().toISOString().slice(0,10) });
@@ -334,14 +345,14 @@ export const update = mutation({
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
     if (!invoice || invoice.userId !== user._id) {
-      throw new Error("Invoice not found or access denied");
+      throw new ConvexError("Invoice not found or access denied");
     }
 
-    if (invoice.status !== "draft" || invoice.sentAt) throw new Error("Issued invoices are locked. Create a revision to correct this invoice.");
+    if (invoice.status !== "draft" || invoice.sentAt) throw new ConvexError("Issued invoices are locked. Create a revision to correct this invoice.");
     validateInvoiceDates(args);
     const customer = await ctx.db.get(args.customerId);
-    if (!customer) throw new Error("Customer not found");
-    if (customer.userId !== user._id) throw new Error("Access denied to customer");
+    if (!customer) throw new ConvexError("Customer not found");
+    if (customer.userId !== user._id) throw new ConvexError("Access denied to customer");
 
     // Only unissued drafts reach this mutation; refresh the party snapshot.
     const identitySnapshot = {
@@ -357,7 +368,7 @@ export const update = mutation({
     // the invoice's current value first means saving without changing it does
     // not collide with itself.
     const invoiceNumber = args.invoiceNumber.trim();
-    if (!invoiceNumber) throw new Error("Invoice number is required");
+    if (!invoiceNumber) throw new ConvexError("Invoice number is required");
     if (invoiceNumber !== invoice.invoiceNumber) {
       await assertNumberUnused(ctx, user._id, invoiceNumber);
     }
@@ -431,18 +442,19 @@ export const updateStatus = mutation({
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
     if (!invoice || invoice.userId !== user._id) {
-      throw new Error("Invoice not found or access denied");
+      throw new ConvexError("Invoice not found or access denied");
     }
     assertTransition(invoice.status, args.status, invoice.dueDate);
     if (invoice.status === args.status) return;
     const payments = await invoicePayments(ctx, invoice._id);
-    if (args.status === "void" && payments.length) throw new Error("An invoice with settlements cannot be voided. Its payment history must be retained.");
+    if (args.status === "void") await assertNoPendingReport(ctx, invoice._id);
+    if (args.status === "void" && payments.length) throw new ConvexError("An invoice with settlements cannot be voided. Its payment history must be retained.");
     let snapshot = {};
     if (args.status === "sent") {
       const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
       const totals = calculateInvoice({ ...invoice, lineItems: items });
       validateInvoiceDates(invoice);
-      if (totals.totalCents !== invoice.totalCents) throw new Error("Invoice totals do not match its line items");
+      if (totals.totalCents !== invoice.totalCents) throw new ConvexError("Invoice totals do not match its line items");
       snapshot = await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", invoice.totalCents);
     }
     await ctx.db.patch(args.invoiceId, { status: args.status, ...snapshot });
@@ -459,7 +471,7 @@ export const remove = mutation({
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
     if (!invoice || invoice.userId !== user._id) {
-      throw new Error("Invoice not found or access denied");
+      throw new ConvexError("Invoice not found or access denied");
     }
     // Any invoice can be deleted, issued and paid ones included. The owner is
     // warned in the UI that this removes its payments from revenue reporting and
@@ -631,19 +643,21 @@ export const send = mutation({
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
     if (!invoice || invoice.userId !== user._id) {
-      throw new Error("Invoice not found or access denied");
+      throw new ConvexError("Invoice not found or access denied");
     }
     if (invoice.status === "void") {
-      throw new Error("A void invoice can't be sent.");
+      throw new ConvexError("A void invoice can't be sent.");
     }
     const customer = await ctx.db.get(invoice.customerId);
-    if (!customer) throw new Error("Customer not found");
+    if (!customer) throw new ConvexError("Customer not found");
     const connection = await activeConnectionForCustomer(ctx.db, customer);
     if (!connection) {
-      throw new Error(`You're no longer connected to ${customer.name}.`);
+      throw new ConvexError(`You're no longer connected to ${customer.name}.`);
     }
     const recipientBusiness = await ctx.db.get(customer.linkedBusinessId!);
-    if (!recipientBusiness) throw new Error("Connected business no longer exists");
+    if (!recipientBusiness) throw new ConvexError("Connected business no longer exists");
+    const recipient = await ctx.db.get(recipientBusiness.userId);
+    if (!recipient || recipient.deletedAt !== undefined) throw new ConvexError(`${customer.name} no longer uses Scaly.`);
 
     // Idempotent: a second Send returns the original stamp.
     if (invoice.sentAt) {
@@ -653,7 +667,7 @@ export const send = mutation({
     const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
     const totals = calculateInvoice({ ...invoice, lineItems: items });
     validateInvoiceDates(invoice);
-    if (totals.totalCents !== invoice.totalCents) throw new Error("Invoice totals do not match its line items");
+    if (totals.totalCents !== invoice.totalCents) throw new ConvexError("Invoice totals do not match its line items");
     const snapshot = invoice.status === "draft" ? await reportingSnapshot(ctx, invoice.currency, user.defaultCurrency ?? "USD", invoice.totalCents) : {};
     await ctx.db.patch(args.invoiceId, {
       ...snapshot,
@@ -714,7 +728,7 @@ export const receivedUnpaidCount = query({
  */
 export const markPaidByRecipient = mutation({
   args: { invoiceId: v.id("invoices") },
-  handler: async () => { throw new Error("Report a payment with its cash and withholding amounts. The issuer must confirm receipt."); },
+  handler: async () => { throw new ConvexError("Report a payment with its cash and withholding amounts. The issuer must confirm receipt."); },
 });
 
 export const revise = mutation({
@@ -722,13 +736,14 @@ export const revise = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const invoice = await ctx.db.get(args.invoiceId);
-    if (!invoice || invoice.userId !== user._id) throw new Error("Invoice not found or access denied");
+    if (!invoice || invoice.userId !== user._id) throw new ConvexError("Invoice not found or access denied");
     if (invoice.revisedToId) {
-      if (!await ctx.db.get(invoice.revisedToId)) throw new Error("The replacement draft no longer exists; this invoice's revision history must be retained.");
+      if (!await ctx.db.get(invoice.revisedToId)) throw new ConvexError("The replacement draft no longer exists; this invoice's revision history must be retained.");
       return { invoiceId: invoice.revisedToId };
     }
     assertIssuedUnpaid(invoice.status);
-    if ((await invoicePayments(ctx, invoice._id)).length) throw new Error("Cannot replace an invoice with settlements");
+    await assertNoPendingReport(ctx, invoice._id);
+    if ((await invoicePayments(ctx, invoice._id)).length) throw new ConvexError("Cannot replace an invoice with settlements");
     const items = await ctx.db.query("invoiceLineItems").withIndex("by_invoice", q => q.eq("invoiceId", invoice._id)).collect();
     const invoiceId = await createInvoiceForUser(ctx, user, {
       customerId: invoice.customerId, businessId: invoice.businessId, currency: invoice.currency,

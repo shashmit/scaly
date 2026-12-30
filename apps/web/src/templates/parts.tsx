@@ -35,6 +35,7 @@ export function BillTo({ view, label = "Bill to", className }: Props & { label?:
           {view.billTo.address && <p className="tpl-pre">{view.billTo.address}</p>}
           {view.billTo.email && <p>{view.billTo.email}</p>}
           {view.billTo.phone && <p>{view.billTo.phone}</p>}
+          {view.billTo.gstNumber && <p className="tpl-aside">GST {view.billTo.gstNumber}</p>}
           {view.billTo.message && <p className="tpl-aside tpl-pre">{view.billTo.message}</p>}
         </>
       ) : (

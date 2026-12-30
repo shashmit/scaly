@@ -2,7 +2,7 @@ import { action, internalMutation, query, mutation } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { fetchClerkProfile } from "./lib/clerkProfile";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { ensureUser, getUser, requireUser } from "./lib/auth";
 import { invoiceTemplateValidator, type InvoiceTemplateId } from "./lib/invoiceTemplate";
@@ -22,14 +22,14 @@ export const syncProfile = action({
   },
   handler: async (ctx, args): Promise<Doc<"users">> => {
     const user = await ctx.runQuery(api.users.me, {});
-    if (!user) throw new Error("Account unavailable.");
+    if (!user) throw new ConvexError("Account unavailable.");
     const secret = process.env.CLERK_SECRET_KEY;
-    if (!secret) throw new Error("Profile updates are not configured. Contact support.");
+    if (!secret) throw new ConvexError("Profile updates are not configured. Contact support.");
     const profile = await fetchClerkProfile(user.clerkUserId, args, secret);
     try { await ctx.runMutation(internal.users.upsertFromClerk, profile); }
-    catch { throw new Error("Your profile changed at the sign-in provider, but Scaly could not sync it. Reload your profile to retry syncing."); }
+    catch { throw new ConvexError("Your profile changed at the sign-in provider, but Scaly could not sync it. Reload your profile to retry syncing."); }
     const saved = await ctx.runQuery(api.users.me, {});
-    if (!saved) throw new Error("Account unavailable.");
+    if (!saved) throw new ConvexError("Account unavailable.");
     return saved;
   },
 });
@@ -49,11 +49,11 @@ export const ensure = mutation({
 export const softDelete = mutation({
   args: { confirmation: v.string() },
   handler: async (ctx, args) => {
-    if (args.confirmation !== DELETE_ACCOUNT_CONFIRMATION) throw new Error(`Type "${DELETE_ACCOUNT_CONFIRMATION}" exactly to confirm.`);
+    if (args.confirmation !== DELETE_ACCOUNT_CONFIRMATION) throw new ConvexError(`Type "${DELETE_ACCOUNT_CONFIRMATION}" exactly to confirm.`);
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Unauthenticated");
     const user = await ctx.db.query("users").withIndex("by_clerk_id", q => q.eq("clerkUserId", identity.subject)).unique();
-    if (!user) throw new Error("Account not found");
+    if (!user) throw new ConvexError("Account not found");
     const deletedAt = user.deletedAt ?? new Date().toISOString();
     if (user.deletedAt === undefined) await ctx.db.patch(user._id, { deletedAt });
     return { deletedAt };
@@ -90,6 +90,9 @@ export const updateSettings = mutation({
     }
     if (args.theme !== undefined) updates.theme = args.theme;
     if (args.defaultBusinessId !== undefined) {
+      const business = await ctx.db.get(args.defaultBusinessId);
+      if (!business || business.userId !== user._id) throw new ConvexError("Business not found or access denied");
+      if (business.archived) throw new ConvexError("Cannot default to an archived business");
       updates.defaultBusinessId = args.defaultBusinessId;
     }
     if (args.defaultInvoiceTemplate !== undefined) {

@@ -1,5 +1,5 @@
 import { mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { businessAddresses, validateBusinessAddresses } from "./lib/businessAddresses";
 import { requireUser } from "./lib/auth";
 import { generateConnectCode, formatConnectCode } from "./lib/connectCode";
@@ -27,7 +27,7 @@ export async function resolveBusiness(
   if (businessId) {
     const explicit = await db.get(businessId);
     if (!explicit || explicit.userId !== user._id) {
-      throw new Error("Business not found or access denied");
+      throw new ConvexError("Business not found or access denied");
     }
     return explicit;
   }
@@ -47,7 +47,7 @@ export async function resolveBusiness(
     .collect();
   const usable = owned.find((b) => !b.archived);
   if (!usable) {
-    throw new Error(
+    throw new ConvexError(
       "No sender business configured. Add one under Customers → Business before creating an invoice."
     );
   }
@@ -81,7 +81,7 @@ async function unusedConnectCode(db: ReaderDb): Promise<string> {
       .unique();
     if (!clash) return code;
   }
-  throw new Error("Could not allocate a connect code, please retry");
+  throw new ConvexError("Could not allocate a connect code, please retry");
 }
 
 /** Display shape: the stored code formatted, never the raw form. */
@@ -176,7 +176,7 @@ export const update = mutation({
 
     const business = await ctx.db.get(businessId);
     if (!business || business.userId !== user._id) {
-      throw new Error("Business not found or access denied");
+      throw new ConvexError("Business not found or access denied");
     }
 
     // Editing a business does NOT touch invoices already issued from it — their
@@ -210,10 +210,10 @@ export const setDefault = mutation({
     const user = await requireUser(ctx);
     const business = await ctx.db.get(args.businessId);
     if (!business || business.userId !== user._id) {
-      throw new Error("Business not found or access denied");
+      throw new ConvexError("Business not found or access denied");
     }
     if (business.archived) {
-      throw new Error("Cannot default to an archived business");
+      throw new ConvexError("Cannot default to an archived business");
     }
     await ctx.db.patch(user._id, { defaultBusinessId: args.businessId });
   },
@@ -229,7 +229,7 @@ export const regenerateCode = mutation({
     const user = await requireUser(ctx);
     const business = await ctx.db.get(args.businessId);
     if (!business || business.userId !== user._id) {
-      throw new Error("Business not found or access denied");
+      throw new ConvexError("Business not found or access denied");
     }
     const connectCode = await unusedConnectCode(ctx.db);
     await ctx.db.patch(args.businessId, {
@@ -250,7 +250,7 @@ export const archive = mutation({
     const user = await requireUser(ctx);
     const business = await ctx.db.get(args.businessId);
     if (!business || business.userId !== user._id) {
-      throw new Error("Business not found or access denied");
+      throw new ConvexError("Business not found or access denied");
     }
 
     if (args.archived) {
@@ -265,7 +265,7 @@ export const archive = mutation({
         )
         .take(1);
       if (schedule.length > 0) {
-        throw new Error(
+        throw new ConvexError(
           "This business is used by an active recurring schedule. Pause or reassign the schedule first."
         );
       }
@@ -296,7 +296,7 @@ export const remove = mutation({
     const user = await requireUser(ctx);
     const business = await ctx.db.get(args.businessId);
     if (!business || business.userId !== user._id) {
-      throw new Error("Business not found or access denied");
+      throw new ConvexError("Business not found or access denied");
     }
 
     const [invoices, schedules] = await Promise.all([
@@ -313,9 +313,21 @@ export const remove = mutation({
     ]);
 
     if (invoices.length > 0 || schedules.length > 0) {
-      throw new Error(
+      throw new ConvexError(
         "This business has invoices or schedules attached. Archive it instead of deleting."
       );
+    }
+
+    // The other side still has a customer pointing here. End the connection so
+    // it reads as disconnected rather than failing when they press Send.
+    const [asA, asB] = await Promise.all([
+      ctx.db.query("connections").withIndex("by_user_a", (q) => q.eq("userAId", user._id)).collect(),
+      ctx.db.query("connections").withIndex("by_user_b", (q) => q.eq("userBId", user._id)).collect(),
+    ]);
+    for (const connection of [...asA, ...asB]) {
+      if (connection.status !== "active") continue;
+      if (connection.businessAId !== args.businessId && connection.businessBId !== args.businessId) continue;
+      await ctx.db.patch(connection._id, { status: "revoked", revokedByUserId: user._id, revokedAt: new Date().toISOString() });
     }
 
     await (ctx.db as WriterDb).delete(args.businessId);

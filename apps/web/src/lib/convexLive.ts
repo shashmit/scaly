@@ -93,6 +93,11 @@ export function reportDeletedAccount(error: unknown) {
 
 /** A person-readable message from a Convex error, without the request id and stack. */
 export function liveErrorMessage(error: Error): string {
+  // A refusal carries its sentence as data; production redacts everything else
+  // to "Server Error", which tells the reader nothing.
+  const data = (error as Error & { data?: unknown }).data;
+  if (typeof data === "string" && data.trim()) return data.trim();
   const rule = /Uncaught (?:Convex)?Error: ([^\n]+)/.exec(error.message);
+  if (!rule && /Server Error\s*$/.test(error.message.trim())) return "Something went wrong while loading.";
   return (rule ? rule[1] : error.message).trim() || "Something went wrong while loading.";
 }

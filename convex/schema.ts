@@ -187,7 +187,10 @@ export default defineSchema({
     // rather than collecting every invoice the user has ever had.
     .index("by_user_status", ["userId", "status"])
     .index("by_user_issueDate", ["userId", "issueDate"])
-    // Drives the receiver's Inbox and unpaid count without scanning.
+    // The receiver's Inbox, newest first. The status index below orders by
+    // status before age, so paging through it put old invoices ahead of new ones.
+    .index("by_sent_to_user", ["sentToUserId"])
+    // Drives the receiver's unpaid count without scanning.
     .index("by_sent_to_user_status", ["sentToUserId", "status"]),
 
   invoiceLineItems: defineTable({

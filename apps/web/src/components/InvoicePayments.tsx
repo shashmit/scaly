@@ -44,18 +44,20 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
   const operation = useRef(createOperationIdentity());
   const reportOperations = useRef(new Map<string, ReturnType<typeof createOperationIdentity>>());
   const money: Money = (cents) => formatMoney(cents, invoice.currency);
-  const refresh = async () => {
-    const data = await paymentsApi.listByInvoice(invoice._id);
+  // The form always starts from what is still owed after the latest change.
+  const show = (data: Ledger) => {
     setLedger(data);
-    return data;
+    setGross((data.balance.remainingCents / 100).toFixed(2));
   };
+  const refresh = async () => show(await paymentsApi.listByInvoice(invoice._id));
   useEffect(() => {
     let current = true;
     paymentsApi.listByInvoice(invoice._id).then(data => {
-      if (current) { setLedger(data); setGross((data.balance.remainingCents / 100).toFixed(2)); }
+      if (current) show(data);
     }).catch(err => { if (current) setError(err.message || "Unable to load payments."); });
     return () => { current = false; };
-  }, [invoice._id]);
+    // Issuing, sending or voiding adds to the activity below without remounting.
+  }, [invoice._id, invoice.status, invoice.sentAt]);
 
   const remaining = ledger?.balance.remainingCents ?? 0;
   const majorToCents = (value: string) => {
@@ -67,7 +69,9 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
   let validation = "";
   try { settlement = calculateSettlement({ grossCents, baseCents, rate: rate.trim() ? Number(rate) : NaN, remainingCents: remaining, deductTds }); }
   catch (err) { validation = (err as Error).message; }
-  const canPay = (mode === "received" || !readOnly) && ["sent", "overdue"].includes(invoice.status) && remaining > 0;
+  // One report at a time: the sender has to answer it before another is accepted.
+  const reportPending = mode === "received" && Boolean(ledger?.reports.some(report => report.status === "pending"));
+  const canPay = !reportPending && (mode === "received" || !readOnly) && ["sent", "overdue"].includes(invoice.status) && remaining > 0;
   const payload = { invoiceId: invoice._id, ...settlement, withholdingRate: deductTds ? Number(rate) : 0, withholdingBaseCents: deductTds ? baseCents : 0, paidAt, method: method.trim() || undefined, reference: reference.trim() || undefined };
   // Register each edit, including edits made after an uncertain network result.
   const operationId = operation.current.forPayload(JSON.stringify({ ...payload, gross, rate, base, customBase, deductTds }));
@@ -80,8 +84,7 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
       await (mode === "received" ? paymentsApi.report : paymentsApi.record)({ ...payload, operationId });
       operation.current.succeeded();
       setAwaitingRefresh(true);
-      const data = await refresh();
-      setGross(mode === "received" ? "" : (data.balance.remainingCents / 100).toFixed(2));
+      await refresh();
       await onChanged();
       setAwaitingRefresh(false);
       setFormOpen(false);
@@ -105,7 +108,7 @@ export function InvoicePayments({ invoice, mode, readOnly, counterparty, onChang
   };
   const refreshDetails = async () => {
     setBusy(true);
-    try { await refresh(); await onChanged(); setError(""); setAwaitingRefresh(false); setGross(""); }
+    try { await refresh(); await onChanged(); setError(""); setAwaitingRefresh(false); }
     catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   };

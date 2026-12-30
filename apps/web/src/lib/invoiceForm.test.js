@@ -65,3 +65,27 @@ describe("payment terms", () => {
     expect(termLabel("2026-11-11", undefined)).toBe("Not set");
   });
 });
+
+test("a percentage tax rounds half up in decimal, not in floating point", async () => {
+  const { taxFromRate } = await import("./invoiceForm");
+  // 1.4% of 102.50 is exactly 1.435.
+  expect(taxFromRate(10250, 1.4)).toBe(144);
+});
+
+describe("opening a chat draft", () => {
+  test("without a due date the default term stands", async () => {
+    const { prefillTerm } = await import("./invoiceForm");
+    expect(prefillTerm("2026-11-11", { issueDate: "2026-12-01" })).toBeNull();
+    expect(prefillTerm("2026-11-11", { issueDate: "2026-12-01", dueDate: "2026-12-15" })).toBe("14");
+    expect(prefillTerm("2026-11-11", { dueDate: "2026-11-11" })).toBe("0");
+  });
+
+  test("the draft's currency wins for its own customer only", async () => {
+    const { currencyForCustomer } = await import("./invoiceForm");
+    const draft = { customerId: "a", currency: "USD" };
+    expect(currencyForCustomer({ _id: "a", currency: "EUR" }, draft)).toBe("USD");
+    expect(currencyForCustomer({ _id: "b", currency: "EUR" }, draft)).toBe("EUR");
+    expect(currencyForCustomer({ _id: "b" }, draft)).toBeNull();
+    expect(currencyForCustomer(undefined, draft)).toBeNull();
+  });
+});

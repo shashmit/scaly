@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query, internalMutation, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireUser } from "./lib/auth";
@@ -38,7 +38,7 @@ async function createScheduleForUser(ctx: MutationCtx, user: Doc<"users">, args:
   validateInvoiceDates({ currency: args.currency, issueDate: startDate });
   const totals = calculateInvoice(args);
   const customer = await ctx.db.get(args.customerId);
-  if (!customer || customer.userId !== user._id) throw new Error("Customer not found or access denied");
+  if (!customer || customer.userId !== user._id) throw new ConvexError("Customer not found or access denied");
   const business = await resolveBusiness(ctx.db, user, args.businessId);
   const template = pickRecurringTemplate(args.template, user.defaultInvoiceTemplate);
   const generate = shouldGenerateFirst(startDate, today, args.generateFirstImmediately);
@@ -87,21 +87,21 @@ export const confirmProposal = mutation({
     const fingerprint = JSON.stringify(canonical({ proposal: args.proposal, resolved: args.resolved }));
     const existing = await ctx.db.query("recurringOperations").withIndex("by_user_operation", q => q.eq("userId", user._id).eq("operationId", args.operationId)).unique();
     if (existing) {
-      if (existing.fingerprint !== fingerprint) throw new Error("Operation ID was already used for a different recurring proposal");
+      if (existing.fingerprint !== fingerprint) throw new ConvexError("Operation ID was already used for a different recurring proposal");
       return { recurringId: existing.recurringId, invoiceId: null, duplicate: true };
     }
     const { customerName, businessName, ...fields } = args.proposal;
-    if (!customerName.trim() || customerName.length > 200) throw new Error("A customer name is required (maximum 200 characters)");
+    if (!customerName.trim() || customerName.length > 200) throw new ConvexError("A customer name is required (maximum 200 characters)");
     let businessId = args.resolved?.businessId;
     if (!businessId && businessName) {
       const matches = (await ctx.db.query("businesses").withIndex("by_user", q => q.eq("userId", user._id)).collect()).filter(b => !b.archived && b.name.toLowerCase() === businessName.trim().toLowerCase());
-      if (matches.length !== 1) throw new Error("Select the sender business before confirming this schedule");
+      if (matches.length !== 1) throw new ConvexError("Select the sender business before confirming this schedule");
       businessId = matches[0]._id;
     }
     let customerId = args.resolved?.customerId;
     if (!customerId) {
       const matches = await ctx.db.query("customers").withIndex("by_user_name", q => q.eq("userId", user._id).eq("name", customerName.trim())).collect();
-      if (matches.length > 1) throw new Error("Select which customer this schedule should bill");
+      if (matches.length > 1) throw new ConvexError("Select which customer this schedule should bill");
       customerId = matches[0]?._id ?? await ctx.db.insert("customers", { userId: user._id, name: customerName.trim() });
     }
     const result = await createScheduleForUser(ctx, user, { ...fields, customerId, businessId });
@@ -129,14 +129,14 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const recurring = await ctx.db.get(args.id);
-    if (!recurring || recurring.userId !== user._id) throw new Error("Recurring invoice not found or access denied");
+    if (!recurring || recurring.userId !== user._id) throw new ConvexError("Recurring invoice not found or access denied");
     if (args.nextRunDate !== undefined) {
       dateOnly(args.nextRunDate, "Next run date");
-      if (recurring.lastRunDate && args.nextRunDate <= recurring.lastRunDate) throw new Error("Next run date must follow the last generated occurrence");
+      if (recurring.lastRunDate && args.nextRunDate <= recurring.lastRunDate) throw new ConvexError("Next run date must follow the last generated occurrence");
     }
     if (args.customerId !== undefined) {
       const customer = await ctx.db.get(args.customerId);
-      if (!customer || customer.userId !== user._id) throw new Error("Customer not found or access denied");
+      if (!customer || customer.userId !== user._id) throw new ConvexError("Customer not found or access denied");
     }
     if (args.businessId !== undefined) await resolveBusiness(ctx.db, user, args.businessId);
     // Amounts are validated as a whole, so a new line set is checked against the kept tax and discount.
@@ -146,11 +146,19 @@ export const update = mutation({
       taxCents: args.taxCents ?? recurring.taxCents, discountCents: args.discountCents ?? recurring.discountCents,
     }) : null;
     if (args.currency !== undefined) validateInvoiceDates({ currency: args.currency });
+    // The edit form sends the date it was opened with. Treating that as a new
+    // choice would pin a 31st-of-the-month schedule to the 28th for good when it
+    // is edited in February, so the billing day moves only with the date itself,
+    // or when leaving a weekly cadence, whose starting day means nothing monthly.
+    const movesBillingDay = args.nextRunDate !== undefined && args.nextRunDate !== recurring.nextRunDate
+      || recurring.interval === "weekly" && args.interval !== undefined && args.interval !== "weekly";
+    const nextRunDate = args.nextRunDate ?? recurring.nextRunDate;
     await ctx.db.patch(args.id, {
       ...(args.interval !== undefined ? { interval: args.interval } : {}),
       ...(args.status !== undefined ? { status: args.status } : {}),
       ...(args.note !== undefined ? { note: args.note } : {}),
-      ...(args.nextRunDate !== undefined ? { nextRunDate: args.nextRunDate, anchorDay: Number(args.nextRunDate.slice(8, 10)) } : {}),
+      ...(args.nextRunDate !== undefined ? { nextRunDate: args.nextRunDate } : {}),
+      ...(movesBillingDay ? { anchorDay: Number(nextRunDate.slice(8, 10)) } : {}),
       ...(args.status === "active" ? { lastError: undefined } : {}),
       ...(args.customerId !== undefined ? { customerId: args.customerId } : {}),
       ...(args.businessId !== undefined ? { businessId: args.businessId } : {}),
@@ -167,7 +175,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const recurring = await ctx.db.get(args.id);
-    if (!recurring || recurring.userId !== user._id) throw new Error("Recurring invoice not found or access denied");
+    if (!recurring || recurring.userId !== user._id) throw new ConvexError("Recurring invoice not found or access denied");
     await ctx.db.delete(args.id);
   },
 });
@@ -176,12 +184,12 @@ const occurrenceArgs = { id: v.id("recurringInvoices"), expectedRunDate: v.strin
 
 /** Bills the schedule's pending occurrence dated `issueDate` and advances it one period. */
 async function issueOccurrence(ctx: MutationCtx, recurring: Doc<"recurringInvoices">, issueDate: string) {
-  if (recurring.lastRunDate && issueDate <= recurring.lastRunDate) throw new Error("Occurrence already generated");
+  if (recurring.lastRunDate && issueDate <= recurring.lastRunDate) throw new ConvexError("Occurrence already generated");
   const anchorDay = recurring.anchorDay ?? Number(recurring.nextRunDate.slice(8, 10));
   const nextRunDate = nextRecurringDate(recurring.nextRunDate, recurring.interval, anchorDay);
   const user = await ctx.db.get(recurring.userId);
-  if (!user) throw new Error("Schedule owner is unavailable");
-  if (!recurring.businessId) throw new Error("Schedule needs a pinned sender business");
+  if (!user) throw new ConvexError("Schedule owner is unavailable");
+  if (!recurring.businessId) throw new ConvexError("Schedule needs a pinned sender business");
   const invoiceId = await createInvoiceForUser(ctx, user, {
     customerId: recurring.customerId, businessId: recurring.businessId,
     template: pickRecurringTemplate(recurring.template, user.defaultInvoiceTemplate),
@@ -217,12 +225,12 @@ export const generateNow = mutation({
   handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     const recurring = await ctx.db.get(args.id);
-    if (!recurring || recurring.userId !== user._id) throw new Error("Recurring invoice not found or access denied");
-    if (recurring.status === "cancelled") throw new Error("Restart this schedule before generating an invoice");
+    if (!recurring || recurring.userId !== user._id) throw new ConvexError("Recurring invoice not found or access denied");
+    if (recurring.status === "cancelled") throw new ConvexError("Restart this schedule before generating an invoice");
     const today = new Date().toISOString().slice(0, 10);
     const scheduled = dateOnly(recurring.nextRunDate, "Next run date");
     const issueDate = scheduled <= today ? scheduled : today;
-    if (recurring.lastRunDate && issueDate <= recurring.lastRunDate) throw new Error("This schedule already generated an invoice today");
+    if (recurring.lastRunDate && issueDate <= recurring.lastRunDate) throw new ConvexError("This schedule already generated an invoice today");
     const invoiceId = await issueOccurrence(ctx, recurring, issueDate);
     return { invoiceId, issueDate };
   },

@@ -336,7 +336,10 @@ router.post("/recurring/confirm", async (req: UserRequest, res, next) => {
 
     res.status(201).json({
       conversationId,
-      message: result.invoiceId
+      // A retried confirm finds the schedule the first attempt created.
+      message: result.duplicate
+        ? `The ${proposal.interval} schedule for ${proposal.customerName} is already set up.`
+        : result.invoiceId
         ? `${capitalize(proposal.interval)} schedule started for ${proposal.customerName}. The first invoice is ready now.`
         : `${capitalize(proposal.interval)} schedule started for ${proposal.customerName}. The first invoice goes out on ${proposal.startDate}.`,
       recurring: {

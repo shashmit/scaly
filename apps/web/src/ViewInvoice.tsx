@@ -49,6 +49,7 @@ export const invoiceActionPlacement = (
 export function ViewInvoice({ invoiceId, onBack, onOpenList, onEdit, onDeleteSuccess, onStatusChange, isSidePanel, readOnly = false, mode = "owner", paymentsAside = false }: ViewInvoiceProps) {
   const [invoice, setInvoice] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [connection, setConnection] = useState<{ connectionId: string; otherBusinessName: string; status: string } | null>(null);
   const [sending, setSending] = useState(false);
   const { showConfirm, showLoading, updateToast, showAlert, showToast } = useFeedback();
@@ -78,9 +79,11 @@ export function ViewInvoice({ invoiceId, onBack, onOpenList, onEdit, onDeleteSuc
     loadInvoice();
   }, [invoiceId]);
 
-  const loadInvoice = async () => {
+  /** Reloading behind an open invoice keeps it on screen instead of flashing the loader. */
+  const loadInvoice = async (background = false) => {
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
+      setLoadError(null);
       const res = mode === "received"
         ? await invoicesApi.getReceived(invoiceId)
         : await invoicesApi.get(invoiceId);
@@ -92,9 +95,17 @@ export function ViewInvoice({ invoiceId, onBack, onOpenList, onEdit, onDeleteSuc
       }
     } catch (err) {
       console.error("Failed to load invoice", err);
+      const reason = err instanceof Error ? err.message : "";
+      if (reason !== "Invoice not found") setLoadError(reason || "Check your connection and try again.");
     } finally {
       setLoading(false);
     }
+  };
+
+  /** A payment can settle the invoice, so lists behind this view must hear about it. */
+  const paymentsChanged = async () => {
+    await loadInvoice(true);
+    onStatusChange?.(invoice?.status ?? "");
   };
 
   const handleDownload = async () => {
@@ -196,7 +207,7 @@ export function ViewInvoice({ invoiceId, onBack, onOpenList, onEdit, onDeleteSuc
     try {
       setSending(true);
       await invoicesApi.updateStatus(invoiceId, status);
-      await loadInvoice(); onStatusChange?.(status);
+      await loadInvoice(true); onStatusChange?.(status);
       if (status === "sent") showToast({ variant: "success", title: "Invoice issued", message: `${invoice.invoiceNumber} now counts as outstanding.`, duration: 3500 });
     } catch (err: any) {
       showToast({ variant: "error", title: "Status update failed", message: err.message });
@@ -209,7 +220,7 @@ export function ViewInvoice({ invoiceId, onBack, onOpenList, onEdit, onDeleteSuc
     try {
       setSending(true);
       const result = await invoicesApi.revise(invoiceId);
-      await loadInvoice(); onStatusChange?.("void"); onEdit?.(result.invoiceId);
+      await loadInvoice(true); onStatusChange?.("void"); onEdit?.(result.invoiceId);
     } catch (err: any) {
       showToast({ variant: "error", title: "Revision failed", message: err.message });
     } finally { setSending(false); }
@@ -217,6 +228,14 @@ export function ViewInvoice({ invoiceId, onBack, onOpenList, onEdit, onDeleteSuc
 
   if (loading) {
     return <Loader label="Loading invoice..." />;
+  }
+
+  if (!invoice && loadError) {
+    return (
+      <Notice tone="error" title="This invoice could not be loaded" action={<button type="button" className="secondaryButton" onClick={() => void loadInvoice()}>Retry</button>}>
+        {loadError}
+      </Notice>
+    );
   }
 
   if (!invoice) {
@@ -420,10 +439,10 @@ export function ViewInvoice({ invoiceId, onBack, onOpenList, onEdit, onDeleteSuc
         </div>
         {paymentsAside ? (
           <aside className="invoice-detail-aside">
-            <InvoicePayments key={invoiceId} invoice={invoice} mode={mode} readOnly={readOnly} counterparty={connection?.otherBusinessName} onChanged={loadInvoice} />
+            <InvoicePayments key={invoiceId} invoice={invoice} mode={mode} readOnly={readOnly} counterparty={connection?.otherBusinessName} onChanged={paymentsChanged} />
           </aside>
         ) : (
-          <InvoicePayments key={invoiceId} invoice={invoice} mode={mode} readOnly={readOnly} counterparty={connection?.otherBusinessName} onChanged={loadInvoice} />
+          <InvoicePayments key={invoiceId} invoice={invoice} mode={mode} readOnly={readOnly} counterparty={connection?.otherBusinessName} onChanged={paymentsChanged} />
         )}
       </div>
     </div>

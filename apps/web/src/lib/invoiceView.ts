@@ -14,6 +14,8 @@ export interface InvoiceViewBillTo {
   email: string;
   phone: string;
   message: string;
+  /** Set only when Ship To, where this normally prints, is hidden. */
+  gstNumber?: string;
 }
 export interface InvoiceViewShipTo {
   address: string;
@@ -133,6 +135,8 @@ export function buildInvoiceView(input: BuildInvoiceViewInput): InvoiceView {
         email: customer.email ?? "",
         phone: customer.phone ?? "",
         message: customer.message ?? "",
+        // Hiding the delivery address must not drop the buyer's tax number.
+        gstNumber: showShipping ? undefined : customer.gstNumber || undefined,
       }
     : null;
 

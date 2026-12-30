@@ -1,12 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./components/ui/dialog";
 import { useController, useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { customersApi, invoicesApi, usersApi, recurringApi } from "./lib/api";
-import { calculateInvoiceForm, ADJUSTMENTS_HINT, DUE_TERMS, addDays, draftTotals, inferTaxRate, taxFromRate, termFor, termLabel } from "./lib/invoiceForm";
+import { calculateInvoiceForm, ADJUSTMENTS_HINT, DUE_TERMS, addDays, currencyForCustomer, draftTotals, inferTaxRate, prefillTerm, taxFromRate, termFor, termLabel } from "./lib/invoiceForm";
 import { formatAmount, formatDate, formatMoney, splitMoney } from "./lib/format";
 import { EmptyState } from "./components/EmptyState";
+import { Notice } from "./components/Notice";
 import { CURRENCIES, currencySymbol } from "./lib/constants";
 import { AddCustomerModal } from "./AddCustomerModal";
 import { BusinessModal } from "./BusinessModal";
@@ -96,6 +97,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(!!invoiceId);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showAddCustomerModal, setShowAddCustomerModal] = useState(false);
   const [businesses, setBusinesses] = useState<(Business & { _id: string })[]>([]);
   const [showBusinessModal, setShowBusinessModal] = useState(false);
@@ -118,7 +120,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   const templateLocked = Boolean(invoiceId) && editingStatus !== "draft";
   const { showConfirm, showLoading, updateToast, showAlert, showToast } = useFeedback();
 
-  const { register, control, handleSubmit, watch, formState: { errors, isDirty }, setValue, reset } = useForm<InvoiceFormValues>({
+  const { register, control, handleSubmit, watch, formState: { errors, isDirty }, setValue, setError, reset } = useForm<InvoiceFormValues>({
     resolver: zodResolver(invoiceSchema),
     defaultValues: {
       businessId: "",
@@ -186,6 +188,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   }, []);
 
   const loadData = async () => {
+    setLoadError(null);
     try {
       const [customersRes, userRes, businessRes] = await Promise.all([
         customersApi.list(),
@@ -246,7 +249,8 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
           if (prefill.discountCents != null) setValue("discount", prefill.discountCents / 100);
           const prefillSubtotal = draftTotals({ lineItems: (prefill.lineItems ?? []).map(item => ({ quantity: item.quantity, unitPrice: item.unitPriceCents / 100 })) }).subtotalCents;
           restoreAdjustments(prefillSubtotal, prefill.taxCents ?? 0, prefill.discountCents ?? 0);
-          if (prefill.issueDate || prefill.dueDate) setTerm(termFor(prefill.issueDate ?? getLocalDateStr(), prefill.dueDate));
+          const drafted = prefillTerm(getLocalDateStr(), prefill);
+          if (drafted) setTerm(drafted);
           if (prefill.note) setNoteOpen(true);
           if (prefill.template) setValue("template", resolveTemplateId(prefill.template));
           if (prefill.lineItems?.length) {
@@ -266,23 +270,32 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
 
         // Set default currency if not already modified
         const defaultCurrency = userRes.user?.defaultCurrency || "USD";
-        if (watch("currency") === "USD" && defaultCurrency !== "USD") {
+        accountCurrency.current = defaultCurrency;
+        // A draft that says USD means USD, whatever the account default is.
+        if (!prefill?.currency && watch("currency") === "USD" && defaultCurrency !== "USD") {
           setValue("currency", defaultCurrency);
         }
       }
     } catch (err) {
       console.error("Failed to load data", err);
+      setLoadError(err instanceof Error ? err.message : "Check your connection and try again.");
     } finally {
       setInitialLoading(false);
     }
   };
 
-  // Update currency when customer changes (only for new invoices)
+  // Update currency when customer changes (only for new invoices). A customer
+  // without one hands back the account default, but only if the currency on
+  // screen came from the previous customer rather than being picked by hand.
+  const accountCurrency = useRef("USD");
+  const customerCurrency = useRef<string | null>(null);
   useEffect(() => {
-    if (!invoiceId && selectedCustomer?.currency) {
-      setValue("currency", selectedCustomer.currency);
-    }
-  }, [selectedCustomerId, invoiceId]);
+    if (invoiceId || !selectedCustomer) return;
+    const next = currencyForCustomer(selectedCustomer, prefill);
+    if (next) setValue("currency", next);
+    else if (customerCurrency.current && customerCurrency.current === watch("currency")) setValue("currency", accountCurrency.current);
+    customerCurrency.current = next;
+  }, [selectedCustomer?._id, invoiceId]);
 
   const handleDownloadPDF = async () => {
     const data = allValues;
@@ -363,16 +376,17 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
       });
     } catch (err) {
       console.error("Failed to delete invoice", err);
+      const reason = err instanceof Error ? err.message : "Unable to delete the invoice.";
       updateToast(toastId, {
         variant: "error",
         title: "Delete failed",
-        message: "Unable to delete the invoice.",
+        message: reason,
         duration: 4000,
         persist: false,
       });
       await showAlert({
         title: "Delete failed",
-        message: "Unable to delete the invoice.",
+        message: reason,
         variant: "error",
       });
     } finally {
@@ -382,6 +396,11 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
 
   const onSubmit = async (data: InvoiceFormValues) => {
     if (invoiceId && editingStatus !== "draft") return;
+    // Blank asks the server for a number, which only a new invoice can do.
+    if (invoiceId && !data.invoiceNumber.trim()) {
+      setError("invoiceNumber", { message: "Enter an invoice number" }, { shouldFocus: true });
+      return;
+    }
     const toastId = showLoading({
       title: invoiceId ? "Updating invoice" : "Saving invoice",
       message: "Finalizing invoice details...",
@@ -482,6 +501,22 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
     return <Loader label="Loading..." />;
   }
 
+  // Never show a blank editor for an invoice that failed to load: saving it
+  // would replace the real contents.
+  if (invoiceId && loadError) {
+    return (
+      <div className="page page-padded page-content">
+        <Notice
+          tone="error"
+          title="This invoice could not be opened"
+          action={<button type="button" className="secondaryButton" onClick={() => { setInitialLoading(true); void loadData(); }}>Retry</button>}
+        >
+          {loadError}
+        </Notice>
+      </div>
+    );
+  }
+
   if (invoiceId && editingStatus !== "draft") {
     return (
       <div className="page page-padded page-content">
@@ -500,6 +535,7 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
   const money = (cents: number) => formatMoney(cents, selectedCurrency);
   const filledLines = (lineItems ?? []).map((item, index) => ({ description: (item.description ?? "").trim(), cents: totals.lineCents[index] ?? 0 })).filter(line => line.description || line.cents > 0);
   const hasErrors = Object.keys(errors).length > 0;
+  const partiesUnavailable = !invoiceId && loadError;
   const title = invoiceId ? `Invoice ${allValues.invoiceNumber || ""}`.trim() : isRecurring ? "New recurring invoice" : "New invoice";
 
   return (
@@ -576,6 +612,12 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
           )}
         </div>
       </header>
+
+      {partiesUnavailable && (
+        <Notice tone="error" title="Your customers and businesses could not be loaded" action={<button type="button" className="secondaryButton" onClick={() => void loadData()}>Retry</button>}>
+          {loadError}
+        </Notice>
+      )}
 
       <div className="inv-layout">
         {/* The invoice itself: one sheet, read top to bottom in the order the
@@ -814,7 +856,12 @@ export function CreateInvoice({ invoiceId, prefill, onCancel, onSuccess, onView,
               <h2 id="inv-schedule-label" className="inv-label">Schedule</h2>
               <div className="inv-option-row">
                 <label className="inv-check" htmlFor="isRecurring">
-                  <input type="checkbox" id="isRecurring" checked={isRecurring} onChange={(e) => setIsRecurring(e.target.checked)} />
+                  <input type="checkbox" id="isRecurring" checked={isRecurring} onChange={(e) => {
+                    setIsRecurring(e.target.checked);
+                    // The date fields are hidden while repeating, so an invalid
+                    // hand-set due date could block saving with nothing to fix.
+                    if (e.target.checked && dueDate && issueDate && dueDate < issueDate) setTerm("30");
+                  }} />
                   Repeat this invoice
                 </label>
                 {isRecurring ? (

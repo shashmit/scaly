@@ -67,7 +67,28 @@ export function termDays(issueDate?: string, dueDate?: string): number | null {
 /** Tax worked out from a percentage of the subtotal, in whole cents. */
 export function taxFromRate(subtotalCents: number, ratePercent: number): number {
   if (!Number.isFinite(ratePercent) || ratePercent <= 0 || subtotalCents <= 0) return 0;
-  return Math.round((subtotalCents * ratePercent) / 100);
+  // Decimal-exact and half up, like every other amount. In floating point 1.4%
+  // of 102.50 lands a hair under 1.435 and rounds down a cent.
+  try { return roundedProduct(ratePercent, subtotalCents, 100); } catch { return 0; }
+}
+
+/** The payment terms a chat draft opens with. A draft that names no due date keeps the default term. */
+export function prefillTerm(today: string, prefill: { issueDate?: string; dueDate?: string }): string | null {
+  return prefill.dueDate ? termFor(prefill.issueDate ?? today, prefill.dueDate) : null;
+}
+
+/**
+ * The currency to bill a newly chosen customer in: a chat draft's own currency
+ * for the customer it was drafted for, else the customer's saved one. Null
+ * means the customer has no say and the current choice stands.
+ */
+export function currencyForCustomer(
+  customer: { _id: string; currency?: string } | undefined,
+  prefill?: { customerId?: string; currency?: string },
+): string | null {
+  if (!customer) return null;
+  if (prefill?.currency && prefill.customerId === customer._id) return prefill.currency;
+  return customer.currency || null;
 }
 
 /**

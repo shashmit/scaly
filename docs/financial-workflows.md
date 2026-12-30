@@ -6,7 +6,7 @@ Convex is the authoritative boundary for money, dates, ownership, status transit
 
 Drafts can be edited. Issuing or sending locks all invoice fields. Issued unpaid invoices may become overdue or void, but cannot return to draft. A payment can settle an issued unpaid invoice; setting `paid` directly is rejected. Paid and void states are terminal.
 
-An unpaid invoice without settlements can be revised. The original becomes void and links to a new editable draft with a new invoice number. The replacement must be issued or sent separately. Invoices with settlements cannot be rewritten or voided. The owner can permanently delete an invoice in any state. Deletion removes its line items, payments, reports, events, and retry records, and unlinks any revision. The invoice also disappears from the recipient's records and its payments no longer count in reporting.
+An unpaid invoice without settlements can be revised. The original becomes void and links to a new editable draft with a new invoice number. The replacement must be issued or sent separately. Invoices with settlements cannot be rewritten or voided, and neither can one with a reported payment still waiting to be confirmed or rejected. The owner can permanently delete an invoice in any state. Deletion removes its line items, payments, reports, events, and retry records, and unlinks any revision. The invoice also disappears from the recipient's records and its payments no longer count in reporting.
 
 ## Payments and TDS
 

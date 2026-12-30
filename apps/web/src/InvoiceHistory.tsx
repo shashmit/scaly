@@ -98,18 +98,25 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
     if (tab.showPaymentReports) loadReports();
   }, [tab.id, status]);
 
+  // Tabs, filters and pages can change faster than the API answers. Only the
+  // newest request may fill the table.
+  const pageRequest = useRef(0);
   const loadPage = async (state: PagerState) => {
+    const request = ++pageRequest.current;
     try {
       setLoading(true);
       setError(null);
       const cursor = pagerCursor(state);
       const res = await tab.fetchPage({ cursor: cursor ?? undefined, limit: pageSize, status: status ?? undefined });
+      if (request !== pageRequest.current) return;
+      // Deleting the last invoice on a later page leaves that page empty.
+      if (!res.invoices?.length && state.index > 0) return void loadPage(pagerBack(state));
       setInvoices(res.invoices || []);
       setPager(pagerLoaded(state, res));
     } catch (err: any) {
-      setError(err.message || "Failed to load invoice history");
+      if (request === pageRequest.current) setError(err.message || "Failed to load invoice history");
     } finally {
-      setLoading(false);
+      if (request === pageRequest.current) setLoading(false);
     }
   };
 
@@ -299,7 +306,15 @@ export function InvoiceHistory({ tab, selectedInvoiceId = null, onSelect: setSel
   // received side can only report what it paid. The list comes back on close.
   if (selectedInvoiceId) {
     const received = tab.detailMode === "received";
-    const refresh = () => { loadPage(pager); if (tab.showPaymentReports) loadReports(); onChanged?.(); };
+    const refresh = () => {
+      loadPage(pager);
+      if (tab.showPaymentReports) loadReports();
+      // Client totals and the invoices already listed under them are now stale.
+      setExpanded({});
+      setGroupStates({});
+      if (viewMode === "clients") loadClients(); else setClients(null);
+      onChanged?.();
+    };
     return (
       <div className="page page-padded page-content inbox-page inbox-detail-page">
         <ViewInvoice

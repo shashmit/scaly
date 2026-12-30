@@ -9,6 +9,7 @@ import { CURRENCIES } from "./lib/constants";
 import { useBusinesses } from "./lib/business";
 import { formatDate, formatMoney } from "./lib/format";
 import { Notice } from "./components/Notice";
+import { addDays } from "./lib/invoiceForm";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -158,11 +159,11 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
         duration: 3000,
         persist: false,
       });
-    } catch (err) {
+    } catch (err: any) {
       updateToast(toastId, {
         variant: "error",
         title: "Update failed",
-        message: "Unable to update status.",
+        message: err?.message || "Unable to update status.",
         duration: 4000,
         persist: false,
       });
@@ -253,11 +254,11 @@ export function RecurringInvoices({ onBack, onCreate, onOpenInvoice }: { onBack?
         duration: 3000,
         persist: false,
       });
-    } catch (err) {
+    } catch (err: any) {
       updateToast(toastId, {
         variant: "error",
         title: "Delete failed",
-        message: "Unable to delete schedule.",
+        message: err?.message || "Unable to delete schedule.",
         duration: 4000,
         persist: false,
       });
@@ -455,7 +456,7 @@ function RecurringScheduleModal({ item, customers, businesses, editing, generati
   useEffect(() => { if (editing) setForm(scheduleToForm(item)); }, [editing]);
 
   const customerName = customers.find(c => c._id === (editing ? form.customerId : item.customerId))?.name || "Unknown Customer";
-  const businessName = businesses.find(b => b._id === item.businessId)?.name || "Default sender";
+  const businessName = businesses.find(b => b._id === item.businessId)?.name || (item.businessId ? "Archived business" : "Default sender");
   const shown = editing ? scheduleFormToPayload(form) : item;
   let totals: ReturnType<typeof calculateInvoice> | null = null;
   try { totals = calculateInvoice(shown); } catch { totals = null; }
@@ -497,6 +498,7 @@ function RecurringScheduleModal({ item, customers, businesses, editing, generati
                 <label className="field-label" htmlFor="rec-business">From</label>
                 <select id="rec-business" className="field-input" value={form.businessId} onChange={e => setForm({ ...form, businessId: e.target.value })}>
                   {!form.businessId && <option value="">Default sender</option>}
+                  {form.businessId && !businesses.some(b => b._id === form.businessId) && <option value={form.businessId}>Archived business</option>}
                   {businesses.filter(b => !b.archived || b._id === form.businessId).map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
                 </select>
               </div>
@@ -510,7 +512,7 @@ function RecurringScheduleModal({ item, customers, businesses, editing, generati
               </div>
               <div>
                 <label className="field-label" htmlFor="rec-next">Next invoice</label>
-                <input id="rec-next" type="date" className="field-input" value={form.nextRunDate} min={item.lastRunDate || undefined} onChange={e => setForm({ ...form, nextRunDate: e.target.value })} />
+                <input id="rec-next" type="date" className="field-input" value={form.nextRunDate} required min={item.lastRunDate ? addDays(item.lastRunDate, 1) : undefined} onChange={e => setForm({ ...form, nextRunDate: e.target.value })} />
               </div>
             </div>
             <div>

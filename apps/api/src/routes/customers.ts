@@ -9,14 +9,15 @@ const router = Router();
 
 const createCustomerSchema = z.object({
   name: z.string().min(1),
-  email: z.string().email().optional(),
+  // "" clears a saved value; the edit form sends it for an emptied field.
+  email: z.string().email().or(z.literal("")).optional(),
   phone: z.string().optional(),
   billingAddress: z.string().optional(),
   shippingAddress: z.string().optional(),
   taxId: z.string().optional(),
   gstNumber: z.string().optional(),
   paymentTermsDays: z.number().int().positive().optional(),
-  currency: z.string().length(3).optional(),
+  currency: z.string().length(3).or(z.literal("")).optional(),
   // Whether each address prints on the invoice. Absent means show.
   showBillingAddress: z.boolean().optional(),
   showShippingAddress: z.boolean().optional(),

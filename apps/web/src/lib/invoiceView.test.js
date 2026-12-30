@@ -160,3 +160,13 @@ describe("lines and totals", () => {
     expect(view.note).toBe("");
   });
 });
+
+test("the buyer's GST number survives hiding the delivery address, and prints once", () => {
+  const customer = { name: "Acme", gstNumber: "29ABCDE1234F1Z5" };
+  const hidden = buildInvoiceView({ invoice: { lineItems: savedLines }, customer: { ...customer, showShippingAddress: false }, currencySymbol: "$" });
+  expect(hidden.shipTo).toBeNull();
+  expect(hidden.billTo.gstNumber).toBe("29ABCDE1234F1Z5");
+  const shown = buildInvoiceView({ invoice: { lineItems: savedLines }, customer, currencySymbol: "$" });
+  expect(shown.billTo.gstNumber).toBeUndefined();
+  expect(shown.shipTo.gstNumber).toBe("29ABCDE1234F1Z5");
+});
