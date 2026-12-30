@@ -2,9 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SignIn, SignUp } from "@clerk/clerk-react";
 import "./landing.css";
+import "./home.css";
 import { usePageMeta } from "../lib/pageMeta";
 import { LANDING_FAQ } from "./faq";
 import { FooterLinks } from "./PublicFooter";
+import { DEMO_DRAFT, type DemoDraft } from "./demo";
+import { TryInvoice } from "./TryInvoice";
+import { Hill, Route } from "./Route";
 
 export const LANDING_META = {
   title: "Scaly — Invoicing and Payment Tracking for Small Teams",
@@ -13,55 +17,28 @@ export const LANDING_META = {
   path: "/",
 };
 
-// Content stays visible without animation support or when motion is reduced.
-function useStepReveals() {
-  const ref = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const list = ref.current;
-    if (!list || !("IntersectionObserver" in window)) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let observer: IntersectionObserver | undefined;
-    const setup = () => {
-      observer?.disconnect();
-      list.removeAttribute("data-reveal-ready");
-      if (motion.matches) return;
-      observer = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          entry.target.classList.add("is-revealed");
-          observer?.unobserve(entry.target);
-        });
-      }, { threshold: 0.15 });
-      list.setAttribute("data-reveal-ready", "");
-      Array.from(list.children).forEach((step) => observer?.observe(step));
-    };
-    setup();
-    motion.addEventListener("change", setup);
-    return () => {
-      observer?.disconnect();
-      motion.removeEventListener("change", setup);
-      list.removeAttribute("data-reveal-ready");
-    };
-  }, []);
-  return ref;
-}
-
 /**
- * Signed-out landing. The sign-in ticket sits in the middle of an illustrated
- * landscape. Below the fold, an invoice sequence, a feature stack, and an
- * illustrated footer with a closing sign-in.
+ * Signed-out landing. The headline sits in the sky of the poster; signing in
+ * swaps it for the ticket in place. Below, one invoice the visitor can edit
+ * carries through the page: written, then followed until it is paid.
  */
 export function Landing() {
   usePageMeta(LANDING_META);
-  const stepsRef = useStepReveals();
-
+  const [draft, setDraft] = useState<DemoDraft>(DEMO_DRAFT);
   const ticketRef = useRef<HTMLDivElement>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [authMode, setAuthMode] = useState<"sign-in" | "sign-up">("sign-in");
-  const openSignIn = () => {
-    setAuthMode("sign-in");
+  const openAuth = (mode: "sign-in" | "sign-up") => {
+    setAuthMode(mode);
     setSigningIn(true);
   };
+  // The form opens in the hero, so buttons further down bring the reader up to it.
+  useEffect(() => {
+    if (!signingIn) return;
+    ticketRef.current?.focus({ preventScroll: true });
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
+  }, [signingIn]);
   const closeAuth = () => {
     setSigningIn(false);
     setAuthMode("sign-in");
@@ -125,15 +102,18 @@ export function Landing() {
               How it works
             </a>
             <a className="lp-navlink" href="#inside">
-              What's inside
+              What’s inside
             </a>
             <Link className="lp-navlink" to="/document">
               Docs
             </Link>
+            <button type="button" className="lp-navlink lh-nav-signin" onClick={() => openAuth("sign-in")}>
+              Sign in
+            </button>
           </nav>
         </header>
 
-      <section className="lp-hero">
+      <section className={`lp-hero lh-hero${signingIn ? " lh-hero--auth" : ""}`}>
         {/* AVIF first, WebP next, the original JPEG last; a phone gets the
             960px file. `display: contents` keeps the image a direct layout
             child of the hero, as the stylesheet expects. */}
@@ -153,22 +133,10 @@ export function Landing() {
             aria-hidden="true"
           />
         </picture>
+        {signingIn ? (
         <div className="lp-stage">
-          <div className={`lp-ticket${signingIn ? " lp-ticket--open" : ""}`} ref={ticketRef}>
-            <span className="lp-eyebrow lp-mono">Scaly · invoicing for freelancers and small teams</span>
-            <h1 className="lp-title">
-              Draft invoices.
-              <br />
-              <em>Track payments.</em>
-            </h1>
-            {!signingIn && (
-              <p className="lp-lede">
-                Make invoices by hand or with AI, share them as PDFs or through Scaly,
-                and see what’s been paid and what’s still owed.
-              </p>
-            )}
-            <div className="lp-tear" aria-hidden="true" />
-            {signingIn ? (
+          <div className="lp-ticket lp-ticket--open" ref={ticketRef} tabIndex={-1}>
+            <h1 className="sr-only">{authMode === "sign-in" ? "Sign in" : "Create an account"}</h1>
               <div className="lp-ticket-form">
                 {authMode === "sign-in" ? (
                   <SignIn
@@ -200,82 +168,46 @@ export function Landing() {
                   Back
                 </button>
               </div>
-            ) : (
-              <>
-                <button type="button" className="lp-signin" onClick={openSignIn}>
-                  Sign in to Scaly
-                  <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-                <p className="lp-fineprint">New to Scaly? Choose Sign up on the next screen.</p>
-              </>
-            )}
           </div>
         </div>
+        ) : (
+          <div className="lh-wrap lh-sky">
+            <h1>Write the invoice. <span>See what’s owed.</span></h1>
+            <div className="lh-sky-side">
+              <p>Scaly is invoicing for freelancers and small teams. Write an invoice yourself or describe it to the assistant, share the PDF, and record payments as they arrive.</p>
+              <div className="lh-actions">
+                <button type="button" className="lh-button lh-button--cream" onClick={() => openAuth("sign-up")}>Create an account</button>
+                <a className="lh-button lh-button--line" href="#try">Try it first</a>
+              </div>
+            </div>
+          </div>
+        )}
+        <Hill />
       </section>
 
-      <section className="lp-how" id="how">
-        <div className="lp-how-inner">
-          <header className="lp-section-intro">
-            <h2 className="lp-h2">From draft<br /><em>to paid.</em></h2>
-            <p className="lp-what-lede">Here’s how an AI-assisted invoice goes from a prompt to a recorded payment.</p>
-            <span className="lp-journey-note lp-mono"><TramMark /> You decide when to save and issue an invoice.</span>
-          </header>
-          <ol className="lp-steps" ref={stepsRef}>
-            {STEPS.map((s, i) => (
-              <li key={s.title} className="lp-step">
-                <span className="lp-step-num lp-mono">{i + 1}</span>
-                <div className="lp-step-body">
-                  <h3>{s.title}</h3>
-                  <p>{s.body}</p>
-                </div>
-                <div className="lp-step-example">
-                  <span className="lp-step-example-label lp-mono">{s.exampleLabel}</span>
-                  {s.example}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+      <TryInvoice draft={draft} onChange={setDraft} onStart={() => openAuth("sign-up")} />
+      <Route draft={draft} />
 
-      <section className="lp-what" id="inside">
-        <div className="lp-what-inner">
-          <header className="lp-section-intro">
-            <h2 className="lp-h2">Your invoicing<br /><em>workspace.</em></h2>
-            <p className="lp-what-lede">Keep customer records, recurring drafts, and payment history together.</p>
-            <span className="lp-stack-hint lp-mono" aria-hidden="true">Keep scrolling <span>↓</span></span>
-          </header>
-          <ul className="lp-grid">
-            {FEATURES.map((f, i) => (
-              <li key={`${f.label}-${f.title}`} className="lp-feature" style={{ ["--stack-index" as string]: i }}>
-                <div className="lp-feature-tab">
-                  <span className="lp-feature-label lp-mono">{f.label}</span>
-                </div>
-                <div className="lp-feature-art" aria-hidden="true">
-                  <img
-                    src={f.illustration}
-                    alt=""
-                    width="768"
-                    height="512"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </div>
-                <div className="lp-feature-copy">
-                  <h3>{f.title}</h3>
-                  <p>{f.body}</p>
-                </div>
+      <section className="lh-inside" id="inside" aria-labelledby="lh-inside-title">
+        <Hill flip />
+        <div className="lh-wrap">
+          <h2 className="lh-h2" id="lh-inside-title">Everything around the invoice</h2>
+          <ul className="lh-features">
+            {FEATURES.map((feature) => (
+              <li key={feature.title}>
+                <img src={feature.illustration} alt="" width="768" height="512" loading="lazy" decoding="async" />
+                <h3>{feature.title}</h3>
+                <p>{feature.body}</p>
               </li>
             ))}
           </ul>
         </div>
       </section>
 
-      <section className="lp-faq" id="faq" aria-labelledby="lp-faq-title">
+      <section className="lp-faq lh-faq" id="faq" aria-labelledby="lp-faq-title">
+        <Hill />
         <div className="lp-faq-inner">
-          <h2 className="lp-h2" id="lp-faq-title">Common questions</h2>
+          <h2 className="lh-h2" id="lp-faq-title">Common questions</h2>
           <div className="lp-faq-list">
             {LANDING_FAQ.map((item) => (
               <details key={item.q} className="lp-faq-item">
@@ -295,20 +227,8 @@ export function Landing() {
         </picture>
       <section className="lp-cta" aria-label="Get started with Scaly">
         <div className="lp-cta-inner">
-          <h2 className="lp-cta-title">
-            Create your<br />
-            <em>first invoice.</em>
-          </h2>
-          <button type="button" className="lp-signin lp-signin--cta" onClick={() => {
-            openSignIn();
-            // Only the below-the-fold CTA needs to navigate back to the form.
-            ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}>
-            Sign in to Scaly
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path d="M4 10h11M11 5l5 5-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
+          <h2 className="lh-h2">Create your first invoice</h2>
+          <button type="button" className="lh-button lh-button--cream" onClick={() => openAuth("sign-up")}>Create an account</button>
         </div>
       </section>
 
@@ -401,68 +321,41 @@ function TramMark() {
   );
 }
 
-const STEPS = [
-  {
-    title: "Describe the work",
-    body: "Tell the assistant who to bill, what you did, and what to charge. Include the currency and any tax you want to add.",
-    exampleLabel: "You say",
-    example: <p className="lp-example-prompt">“Invoice Kaveri Studio ₹40,000 for brand design, plus 18% GST.”</p>,
-  },
-  {
-    title: "Check the draft",
-    body: "Check the customer, line items, and tax in the proposal. Save it as a draft or open it in the editor to make changes first.",
-    exampleLabel: "Your draft",
-    example: <div className="lp-example-invoice"><span>Kaveri Studio <small>Brand design · GST included</small></span><strong>₹47,200</strong><span className="lp-example-status">Waiting for your review</span></div>,
-  },
-  {
-    title: "Issue it and log the payment",
-    body: "Issue the invoice and share the PDF yourself, or send it inside Scaly to a connected customer. Record the payment when it arrives and Scaly updates the balance.",
-    exampleLabel: "Payment received",
-    example: <div className="lp-example-paid"><span className="lp-example-check" aria-hidden="true">✓</span><span>₹47,200 <small>Paid · UPI</small></span><span className="lp-mono">All settled.</span></div>,
-  },
-];
-
+// The first three get the wide columns: they are what a spreadsheet can't do.
 const FEATURES = [
   {
-    label: "Create and export",
-    title: "Invoices",
-    body: "Add line items, payment terms, a discount, and tax as a percentage or fixed amount. Preview the invoice and download it as a PDF in one of seven templates.",
-    illustration: "/illustrations/invoices.webp",
-  },
-  {
-    label: "Draft with AI",
     title: "AI assistant",
     body: "Ask Scaly to draft an invoice or a recurring schedule for review. Attach a PDF or image to extract details, or ask what’s overdue.",
     illustration: "/illustrations/ai-assistant.webp",
   },
   {
-    label: "Client records",
-    title: "Customers",
-    body: "Save a customer’s billing currency, addresses, and tax details. Invoice in eight currencies and choose which of your business profiles appears as the sender.",
-    illustration: "/illustrations/customers.webp",
-  },
-  {
-    label: "Scheduled billing",
-    title: "Recurring",
-    body: "Set a weekly, monthly, quarterly, six-monthly, or yearly schedule. Scaly prepares each draft with the sender and template you chose.",
-    illustration: "/illustrations/recurring.webp",
-  },
-  {
-    label: "Cash flow",
-    title: "Dashboard and analytics",
-    body: "Check overdue balances and cash received this month. Switch between Received and Paid in Analytics for a 12-month view of recorded cash.",
-    illustration: "/illustrations/dashboard.webp",
-  },
-  {
-    label: "Payment tracking",
     title: "Payments and history",
-    body: "Log full or partial payments on issued invoices. Record cash received and tax deducted at source separately so the balance reflects both.",
+    body: "Log full or partial payments on issued invoices. Cash received and tax deducted at source are recorded separately, so the balance reflects both.",
     illustration: "/illustrations/history.webp",
   },
   {
-    label: "Scaly network",
     title: "Business connections",
-    body: "Connect with another business using a code. Delivered invoices appear under Raised on me, where the recipient can report a payment for the issuer to confirm.",
+    body: "Connect with another business using a code. Your invoices arrive in their Scaly, where they can report a payment for you to confirm.",
     illustration: "/illustrations/business-connections.webp",
+  },
+  {
+    title: "Invoices",
+    body: "Line items, payment terms, a discount, and tax as a percentage or amount. Download the PDF in one of seven templates.",
+    illustration: "/illustrations/invoices.webp",
+  },
+  {
+    title: "Recurring",
+    body: "Weekly to yearly schedules. Scaly prepares each draft for you to review and issue.",
+    illustration: "/illustrations/recurring.webp",
+  },
+  {
+    title: "Customers",
+    body: "Billing currency, addresses, and tax details, saved once. Invoice as any of your businesses.",
+    illustration: "/illustrations/customers.webp",
+  },
+  {
+    title: "Dashboard and analytics",
+    body: "Overdue balances, cash received this month, and a 12-month view of money in and out.",
+    illustration: "/illustrations/dashboard.webp",
   },
 ];

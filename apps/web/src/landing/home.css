@@ -1,0 +1,232 @@
+/* ---------------------------------------------------------------------------
+   Landing page body. The poster is the brand, so the page is built from it:
+   the headline sits in its sky, and each section below is the next hill, in
+   one of its inks. Classes are prefixed `lh-`; the header, ticket, FAQ and
+   footer it shares with other public pages live in landing.css.
+   --------------------------------------------------------------------------- */
+
+/* The app styles bare headings with its theme ink; here they take the section's. */
+.lh-sky h1, .lh-h2, .lh-stops h3, .lh-features h3 { color: inherit; }
+
+.lh-wrap { width: min(1200px, 100% - 2 * clamp(1.25rem, 4vw, 3rem)); margin-inline: auto; }
+
+.lh-h2 {
+  font-family: var(--lp-display);
+  font-weight: 500;
+  font-size: clamp(2.25rem, 5vw, 4rem);
+  line-height: 1.02;
+  letter-spacing: -0.012em;
+  font-variation-settings: "opsz" 96;
+  text-wrap: balance;
+}
+.lh-lede { font-size: 1.125rem; line-height: 1.55; max-width: 34rem; }
+.lp .lh-lede { margin-top: 1.25rem; }
+
+.lh-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0.75rem 1.5rem;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  font: 600 1.05rem/1.2 var(--lp-body);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.lh-button--cream { background: var(--lp-cream); color: #102f29; }
+.lh-button--cream:hover { background: #fff; }
+.lh-button--line { border-color: var(--lp-cream); color: var(--lp-cream); }
+.lh-button--line:hover { background: var(--lp-cream); color: #102f29; }
+.lh-button:focus-visible,
+.lh-field :focus-visible,
+.lh-templates button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* A hill rises over the section above it and is filled by its own. */
+.lh-hill {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% - 1px);
+  width: 100%;
+  height: clamp(40px, 7vw, 110px);
+  pointer-events: none;
+}
+.lh-hill--flip { transform: scaleX(-1); }
+
+.lh-try, .lh-route, .lh-inside { position: relative; scroll-margin-top: 4rem; }
+
+/* Hero ---------------------------------------------------------------------
+   The art keeps its own proportions at the foot of the hero and the sky's ink
+   carries on above it, so there is always clear sky behind the words. */
+.lh-hero {
+  --lh-art: max(56.3vw, 62svh);
+  min-height: max(100svh, 56.3vw + 40px);
+  padding-top: clamp(6.5rem, 9vw, 8.25rem);
+  background: #0133a9;
+}
+.lh-hero .lp-hero-image {
+  top: auto;
+  bottom: 0;
+  height: var(--lh-art);
+  object-position: 47% bottom;
+  -webkit-mask-image: linear-gradient(transparent, #000 14%);
+  mask-image: linear-gradient(transparent, #000 14%);
+}
+.lh-hero::after { content: none; }
+.lh-hero .lh-hill { bottom: -1px; z-index: 2; color: var(--lp-green-deep); }
+.lh-hero--auth .lp-stage { padding-bottom: 8rem; }
+.lh-hero--auth .lp-ticket:focus { outline: none; }
+
+/* The words push the hero taller rather than ever running into the clouds,
+   which start 30% of the way down the art. */
+.lh-sky {
+  margin-bottom: calc(var(--lh-art) * 0.72);
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 23rem);
+  align-items: end;
+  gap: 1.75rem clamp(2rem, 5vw, 5rem);
+}
+.lh-sky h1 {
+  font-family: var(--lp-display);
+  font-weight: 500;
+  font-size: clamp(3.1rem, 6.7vw, 6.5rem);
+  line-height: 0.98;
+  letter-spacing: -0.02em;
+  font-variation-settings: "opsz" 120;
+}
+.lh-sky h1 span { display: block; }
+.lh-sky-side p { font-size: 1.0625rem; line-height: 1.5; }
+.lh-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+
+/* Write one here ---------------------------------------------------------- */
+.lh-try {
+  background: var(--lp-green-deep);
+  color: var(--lp-cream);
+  padding: clamp(3rem, 6vw, 5rem) 0 clamp(8rem, 15vw, 14rem);
+}
+.lh-try-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(2.5rem, 6vw, 5.5rem); align-items: start; }
+.lh-form { display: grid; grid-template-columns: 1.6fr 1.1fr 0.9fr; gap: 1rem 0.75rem; margin-top: 2rem; }
+.lh-field { display: grid; gap: 0.4rem; font-size: 0.9rem; font-weight: 600; min-width: 0; }
+.lh-field--wide { grid-column: 1 / -1; }
+.lh-field input,
+.lh-field select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.6rem 0.8rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--lp-cream);
+  color: #102f29;
+  font: 500 1.0625rem/1.3 var(--lp-body);
+}
+.lp .lh-say { margin-top: 2rem; font-size: 0.95rem; }
+.lp .lh-prompt {
+  margin: 0.6rem 0 2rem;
+  font: 400 1.45rem/1.35 var(--lp-display);
+  overflow-wrap: anywhere;
+}
+.lh-templates { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 1rem; }
+.lh-templates button {
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--lp-cream);
+  font: 600 0.95rem/1.2 var(--lp-body);
+  cursor: pointer;
+}
+.lh-templates button:hover { background: rgba(255, 222, 176, 0.14); }
+.lh-templates button[aria-pressed="true"] { background: var(--lp-orange); color: #09241c; }
+/* The tallest template sets the height, so switching never moves the page. */
+.lh-paper { display: grid; min-height: 660px; background: #fff; box-shadow: 0 34px 60px -30px rgba(0, 0, 0, 0.65); }
+.lh-paper .invoice-tpl { --tpl-block: 2.5rem; --tpl-inline: 2.5rem; }
+
+/* Four stops -------------------------------------------------------------- */
+.lh-route {
+  background: var(--lp-orange);
+  color: #09241c;
+  padding: clamp(2.5rem, 5vw, 4rem) 0 clamp(8rem, 15vw, 14rem);
+}
+.lh-route > .lh-hill { color: var(--lp-orange); }
+.lh-line { position: relative; height: 62px; margin-top: clamp(2.5rem, 5vw, 4rem); border-bottom: 4px solid #09241c; }
+.lh-tram { position: absolute; bottom: 0; left: calc(75% + 2.5rem); }
+.lh-line[data-run="waiting"] .lh-tram { left: 0; }
+.lh-line[data-run="go"] .lh-tram { transition: left 2.6s cubic-bezier(0.45, 0.05, 0.25, 1); }
+.lh-stops { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem; }
+.lh-stops li { position: relative; padding-top: 1.75rem; }
+.lh-stops li::before {
+  content: "";
+  position: absolute;
+  top: -13px;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  border: 4px solid #09241c;
+  border-radius: 50%;
+  background: var(--lp-cream);
+}
+.lh-stops h3 { font: 500 1.75rem/1.1 var(--lp-display); letter-spacing: -0.015em; }
+.lp .lh-owed { margin-top: 0.4rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lh-bar { display: flex; height: 10px; margin: 0.85rem 0 1rem; overflow: hidden; border-radius: 5px; background: rgba(9, 36, 28, 0.24); }
+.lh-bar span { transition: width 0.3s ease; }
+.lh-bar-cash { background: #09241c; }
+.lh-bar-tax { background: var(--lp-cream); }
+.lh-stops li > p:last-child { line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Everything around it ----------------------------------------------------- */
+.lh-inside {
+  background: var(--lp-cobalt);
+  color: var(--lp-cream);
+  padding: clamp(2.5rem, 5vw, 4rem) 0 clamp(8rem, 15vw, 14rem);
+}
+.lh-inside > .lh-hill { color: var(--lp-cobalt); }
+.lh-features { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(2.5rem, 4vw, 4rem) clamp(1.5rem, 3vw, 2.5rem); }
+.lp .lh-features { margin-top: clamp(2.5rem, 5vw, 4rem); }
+.lh-features li { grid-column: span 3; }
+.lh-features li:nth-child(-n + 3) { grid-column: span 4; }
+.lh-features img { display: block; width: 100%; max-width: 220px; height: auto; margin: 0 0 0.25rem -1.5rem; }
+.lh-features li:nth-child(-n + 3) img { max-width: 320px; margin-left: -2.25rem; }
+.lh-features h3 { font: 500 1.3rem/1.2 var(--lp-display); }
+.lh-features li:nth-child(-n + 3) h3 { font-size: 1.75rem; }
+.lh-features p { max-width: 36ch; line-height: 1.55; }
+.lp .lh-features p { margin-top: 0.6rem; }
+
+/* Shared pieces, tuned for this page --------------------------------------- */
+.lh-faq { position: relative; padding-top: clamp(2.5rem, 5vw, 4rem); }
+.lp .lh-faq .lh-h2 { margin-bottom: 2.25rem; }
+.lh-faq > .lh-hill { color: var(--lp-paper); }
+.lh-nav-signin { background: transparent; font-family: inherit; line-height: inherit; cursor: pointer; text-align: left; }
+/* Clerk prints its own title, which changes with each step. */
+.lh-hero .lp-ck-title { font-size: clamp(1.6rem, 3vw, 2rem) !important; font-weight: 500 !important; }
+.lh-hero .lp-ticket--open { padding-top: 2.25rem; }
+.lp-foot--cta .lp-cta-inner { max-width: 900px; }
+
+@media (max-width: 960px) {
+  .lh-sky, .lh-try-grid { grid-template-columns: minmax(0, 1fr); }
+  .lh-sky-side { max-width: 34rem; }
+  .lh-sky h1 { font-size: clamp(2.5rem, 13.2vw, 5.5rem); }
+  .lh-stops { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 2rem; }
+  .lh-line { display: none; }
+  .lh-stops { margin-top: 2.5rem; }
+  .lh-stops li { border-top: 4px solid #09241c; }
+  .lh-features li, .lh-features li:nth-child(-n + 3) { grid-column: span 6; }
+}
+@media (max-width: 600px) {
+  /* The line turns downhill: stops hang off it on the left. */
+  .lh-stops { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lh-stops li { border-top: 0; border-left: 4px solid #09241c; padding: 0 0 2.25rem 1.75rem; }
+  .lh-stops li:last-child { border-left-color: transparent; padding-bottom: 0; }
+  .lh-stops li::before { top: 2px; left: -13px; }
+  .lh-features li, .lh-features li:nth-child(-n + 3) { grid-column: 1 / -1; }
+  .lh-features li:nth-child(n + 4) img { display: none; }
+  .lh-paper { min-height: 560px; }
+  .lh-paper .invoice-tpl { --tpl-block: 1.5rem; --tpl-inline: 1.25rem; }
+  .lh-actions .lh-button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lh-button, .lh-bar span { transition: none; }
+}

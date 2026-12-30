@@ -10,7 +10,7 @@ async function login(page: Page, role: "OWNER" | "OTHER") {
   const config = requireQAConfig();
   await setupClerkTestingToken({ page });
   await page.goto("/");
-  await page.getByRole("button", { name: "Sign in to Scaly", exact: true }).first().click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
   await page.getByLabel("Email address", { exact: true }).fill(config[`QA_${role}_EMAIL`]);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Password", { exact: true }).fill(config[`QA_${role}_PASSWORD`]);

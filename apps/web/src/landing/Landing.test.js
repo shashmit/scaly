@@ -59,3 +59,13 @@ test("the blog is linked from the landing footer, not its header", () => {
   expect(header).not.toContain('href="/blog"');
   expect(footer).toContain('href="/blog"');
 });
+
+test("a new visitor is offered an account first, and can try an invoice without one", () => {
+  const html = renderToStaticMarkup(
+    createElement(StaticRouter, { location: "/" }, createElement(Landing)),
+  );
+  expect(html).toContain("Create an account");
+  expect(html.indexOf("Create an account")).toBeLessThan(html.indexOf('id="try"'));
+  expect(html).toContain('aria-pressed="true"');
+  for (const stop of ["Draft", "Issued", "Part paid", "Paid"]) expect(html).toContain(`<h3>${stop}</h3>`);
+});
